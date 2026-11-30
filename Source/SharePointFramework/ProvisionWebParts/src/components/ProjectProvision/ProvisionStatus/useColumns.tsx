@@ -45,6 +45,9 @@ export const useColumns = (toast: any): TableColumnDefinition<IRequestItem>[] =>
             {request.status === Status.SpaceCreated ? (
               <Link
                 href={request.siteUrl}
+                // SharePoint's page router takes clicks on links to pages in the tenant and
+                // swaps the page in place, where the new site's extensions do not start.
+                data-interception='off'
                 onClick={(e) => {
                   context.setState({ showProvisionStatus: false })
                   e.preventDefault()
