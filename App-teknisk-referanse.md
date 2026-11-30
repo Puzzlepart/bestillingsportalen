@@ -243,7 +243,7 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `MinimumOwners`                  | Minimum antall eiere; ugyldig verdi faller tilbake til 1.                   |
 | `UseNamingConventions`           | Velger global navnekonvensjon fremfor typekonvensjon.                       |
 | `NamingConvention`               | Prefiks, suffiks og attributtbasert navngivning.                            |
-| `EnableExternalSharingByDefault` | Skal styre standardverdi for ekstern deling. Se kjent begrensning nedenfor. |
+| `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
 
 `ProjectProvision` bruker PnPjs session-cache for innstillinger, provisjoneringstyper, maler og merker. En endring i SharePoint kan derfor kreve ny fane eller nettleserøkt før den leses på nytt. Gjesteforespørsler og `TeamsAppConfig.json` omfattes ikke av denne cachen.
 
@@ -668,18 +668,17 @@ Følgende punkter beskriver dagens implementasjon, ikke bare planlagt funksjon:
 
 1. **Intern kanal har ingen standard backend-handling.** Flagget videresendes, men `ConfigureSpace` oppretter eller fjerner ingen kanal.
 2. **Intern kanal er skjult og deaktivert som standard.** Både feltdefinisjon, globale innstillinger og `readOnlyGroupLogic` må harmonere for at brukeren skal kunne velge den.
-3. **Standard ekstern deling har en typeuoverensstemmelse.** Innstillingsleseren konverterer `true` til boolsk `true`, mens standardverdilogikken sammenligner med tekstverdien `'true'`. `EnableExternalSharingByDefault` aktiverer derfor ikke standardvalget i dagens klientkode.
-4. **Statusfilter er ikke implementert.** Søk og sortering fungerer, men filterkommandoen er deaktivert.
-5. **Innstillingsredigering er ikke implementert.** `ProvisionSettings` er i praksis skrivebeskyttet.
-6. **Typekonfigurasjon er additiv.** Den kan skjule og kreve flere felt, men ikke oppheve `hidden` eller `required` fra grunnfeltet.
-7. **Teams-konfigurasjon valideres bare syntaktisk.** Ukjente eller ugyldige egenskaper kan lagres så lenge JSON-en er gyldig.
-8. **Graph-oppslagsfeil tolkes som ikke funnet.** Tillatelses- eller tjenestefeil i gjesteoppslaget kan derfor se ut som en ny bruker.
-9. **Status er ikke sanntid.** SharePoint-triggerne poller og gir forsinkelse.
-10. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses.
-11. **Klienttelemetri er begrenset.** Det finnes ingen sentral klientlogging eller Application Insights-korrelasjon.
-12. **Automatisert testdekning er smal.** De viktigste integrasjonsgrensene verifiseres primært gjennom reelle tenanttester.
-13. **Statuskolonnenes wrapper-defaults avviker fra komponent-defaults.** Manglende lagrede egenskaper for enkelte gjestekolonner tolkes som `false` av webpart-wrapperen.
-14. **`InviteGuests` leveres ikke som egen Teams-appfane.** SPFx-manifestet støtter Teams-hosting, men den pakkede personlige Teams-appen eksponerer bare `ProjectProvision`.
+3. **Statusfilter er ikke implementert.** Søk og sortering fungerer, men filterkommandoen er deaktivert.
+4. **Innstillingsredigering er ikke implementert.** `ProvisionSettings` er i praksis skrivebeskyttet.
+5. **Typekonfigurasjon er additiv.** Den kan skjule og kreve flere felt, men ikke oppheve `hidden` eller `required` fra grunnfeltet.
+6. **Teams-konfigurasjon valideres bare syntaktisk.** Ukjente eller ugyldige egenskaper kan lagres så lenge JSON-en er gyldig.
+7. **Graph-oppslagsfeil tolkes som ikke funnet.** Tillatelses- eller tjenestefeil i gjesteoppslaget kan derfor se ut som en ny bruker.
+8. **Status er ikke sanntid.** SharePoint-triggerne poller og gir forsinkelse.
+9. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses.
+10. **Klienttelemetri er begrenset.** Det finnes ingen sentral klientlogging eller Application Insights-korrelasjon.
+11. **Automatisert testdekning er smal.** De viktigste integrasjonsgrensene verifiseres primært gjennom reelle tenanttester.
+12. **Statuskolonnenes wrapper-defaults avviker fra komponent-defaults.** Manglende lagrede egenskaper for enkelte gjestekolonner tolkes som `false` av webpart-wrapperen.
+13. **`InviteGuests` leveres ikke som egen Teams-appfane.** SPFx-manifestet støtter Teams-hosting, men den pakkede personlige Teams-appen eksponerer bare `ProjectProvision`.
 
 Tekniske feil bør vurderes opp mot [Feilhåndtering](./Error-handling.md), mens sikkerhetsendringer alltid må vurderes mot [Datatilgang og sikkerhet](./Data-access-security.md).
 

@@ -41,6 +41,7 @@ Disse feilene i den gamle flyten er rettet i Logic Appen:
 
 Rettet i tillegg:
 
+- **`EnableExternalSharingByDefault` hadde ingen virkning**: Innstillingen skal krysse av «ekstern deling» som standard i bestillingsskjemaet, men valget sto alltid av. Webdelen leser `true` fra Provisioning Request Settings som en boolsk verdi, mens standardverdien ble sammenlignet med teksten `'true'`. Nå gir innstillingen `true` avkrysset som standard, også når feltet er skjult for bestilleren.
 - **Gjeste-e-posten lenket til området også når gjesten ikke hadde tilgang til det**: E-posten fra `ProcessGuestRequest` sa alltid «Du har fått tilgang til området» og lenket til områdets forside. En gjest som bare ble lagt i en SharePoint-gruppe uten tilgang til selve området, for eksempel en gruppe som bare har tilgang til enkelte bibliotek, endte på «ingen tilgang». `AddGuestToSite` finner nå ut hva gruppene gjesten ble lagt i, faktisk gir tilgang til, og Logic Appen velger e-post ut fra det:
   - Har gjesten tilgang til området (rollen Gjest, eller en gruppe med rettigheter på området), er e-posten som før.
   - Har gruppen bare tilgang til enkelte bibliotek eller lister, lister e-posten opp disse med lenke til hvert av dem. Nye gjester godtar gjestetilgangen første gang de åpner en lenke.
