@@ -22,13 +22,17 @@ export const IconPicker: React.FC<{
   return (
     // Field passes id and aria-labelledby to its child through the rest props.
     <div {...field} role='group' className={styles.iconPicker}>
-      <ToggleButton size='small' checked={!value} onClick={() => onChange('')}>
+      <ToggleButton
+        appearance='subtle'
+        className={styles.iconNone}
+        checked={!value}
+        onClick={() => onChange('')}>
         {strings.Parties.IconNone}
       </ToggleButton>
       {[...added, ...PARTY_ICONS].map((icon) => (
         <ToggleButton
           key={icon}
-          size='small'
+          appearance='subtle'
           className={styles.iconButton}
           checked={value === icon}
           onClick={() => onChange(icon)}>

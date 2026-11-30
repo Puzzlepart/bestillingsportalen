@@ -138,7 +138,7 @@ describe('buildNewPartyOperations', () => {
       'break LevAB',
       'add LevAB:20:Contributor',
       'add LevAB:10:Reader',
-      'nav Dokumentsamhandling/Leverandør – Leverandør A'
+      'nav Dokumentsamhandling/Leverandør A (Leverandør)'
     ])
     expect(context).toEqual({ groupId: PARTY, listId: 'LevAB' })
 
@@ -317,7 +317,7 @@ describe('buildNewPartyOperations with an icon', () => {
     )
     expect(result.ok).toBe(true)
     expect(writer.calls).toContain('createLibrary LevAB')
-    expect(writer.calls).toContain('nav Samarbeidsparter/🚚 Leverandør – Leverandør A')
+    expect(writer.calls).toContain('nav Samarbeidsparter/🚚 Leverandør A (Leverandør)')
   })
 })
 

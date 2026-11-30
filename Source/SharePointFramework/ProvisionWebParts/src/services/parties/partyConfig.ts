@@ -48,7 +48,7 @@ export const DEFAULT_PART_TYPES: IPartyType[] = [
   {
     key: 'konsulent',
     label: 'Konsulent',
-    libraryTitle: 'Konsulent – {name}',
+    libraryTitle: '{name} (Konsulent)',
     libraryUrl: 'Kon{code}',
     folders: [],
     ownLibraryRole: 'Contributor'
@@ -56,7 +56,7 @@ export const DEFAULT_PART_TYPES: IPartyType[] = [
   {
     key: 'leverandor',
     label: 'Leverandør',
-    libraryTitle: 'Leverandør – {name}',
+    libraryTitle: '{name} (Leverandør)',
     libraryUrl: 'Lev{code}',
     folders: [],
     ownLibraryRole: 'Contributor'
@@ -64,7 +64,7 @@ export const DEFAULT_PART_TYPES: IPartyType[] = [
   {
     key: 'intern',
     label: 'Intern',
-    libraryTitle: 'Intern – {name}',
+    libraryTitle: '{name} (Intern)',
     libraryUrl: 'Int{code}',
     folders: [],
     ownLibraryRole: 'Contributor'
@@ -98,7 +98,7 @@ export const parsePartTypes = (json: string | undefined): IPartyType[] => {
         (t): IPartyType => ({
           key: t.key,
           label: t.label,
-          libraryTitle: typeof t.libraryTitle === 'string' ? t.libraryTitle : `${t.label} – {name}`,
+          libraryTitle: typeof t.libraryTitle === 'string' ? t.libraryTitle : `{name} (${t.label})`,
           libraryUrl: typeof t.libraryUrl === 'string' ? t.libraryUrl : '{code}',
           folders: Array.isArray(t.folders) ? t.folders.filter((f) => typeof f === 'string') : [],
           ownLibraryRole: isPartyRole(t.ownLibraryRole) ? t.ownLibraryRole : 'Contributor',

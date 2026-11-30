@@ -39,7 +39,7 @@ describe('parsePartTypes', () => {
       {
         key: 'rad',
         label: 'Rådgiver',
-        libraryTitle: 'Rådgiver – {name}',
+        libraryTitle: '{name} (Rådgiver)',
         libraryUrl: '{code}',
         folders: [],
         ownLibraryRole: 'Reader'

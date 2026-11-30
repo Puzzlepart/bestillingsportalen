@@ -60,8 +60,8 @@ describe('defineNewParty', () => {
       groupTitle: 'Kaiprosjekt – Leverandør A',
       groupDescription: 'Samarbeidspart: Leverandør. Opprettet med Samarbeidsparter.',
       library: {
-        title: 'Leverandør – Leverandør A',
-        navigationTitle: 'Leverandør – Leverandør A',
+        title: 'Leverandør A (Leverandør)',
+        navigationTitle: 'Leverandør A (Leverandør)',
         urlName: 'LevLevA',
         serverRelativeUrl: '/sites/kai/LevLevA',
         description: 'Samarbeidspart: Leverandør. Eget bibliotek for Kaiprosjekt – Leverandør A.',
@@ -83,8 +83,8 @@ describe('defineNewParty', () => {
     expect(def.groupDescription).toBe(
       'Samarbeidspart: Leverandør. Ikon: 🚚. Opprettet med Samarbeidsparter.'
     )
-    expect(def.library.title).toBe('Leverandør – Leverandør A')
-    expect(def.library.navigationTitle).toBe('🚚 Leverandør – Leverandør A')
+    expect(def.library.title).toBe('Leverandør A (Leverandør)')
+    expect(def.library.navigationTitle).toBe('🚚 Leverandør A (Leverandør)')
     expect(def.library.serverRelativeUrl).toBe('/sites/kai/LevLevA')
   })
 

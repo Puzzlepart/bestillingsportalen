@@ -44,7 +44,7 @@ export const normalizePartyIcon = (value: unknown): string | undefined => {
   return icon
 }
 
-/** Puts the icon in front of a title, e.g. "🚚 Leverandør – Leverandør A". */
+/** Puts the icon in front of a title, e.g. "🚚 Leverandør A (Leverandør)". */
 export const withPartyIcon = (icon: string | undefined, title: string): string =>
   icon ? `${icon} ${title}` : title
 
