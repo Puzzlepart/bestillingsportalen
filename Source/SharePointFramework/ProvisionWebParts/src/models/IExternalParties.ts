@@ -29,6 +29,8 @@ export interface IPartyType {
   libraryUrl: string
   folders: string[]
   ownLibraryRole: PartyRole
+  /** Icon (emoji) suggested for new parties of this type. */
+  icon?: string
 }
 
 export interface IParty {
@@ -39,6 +41,8 @@ export interface IParty {
   name: string
   /** Party type label from the marker, e.g. "Leverandør". Empty for the external project manager. */
   type: string
+  /** Icon (emoji) from the marker. Shown in front of the name and in the menu link. */
+  icon?: string
   memberCount: number
   isExternalProjectManager: boolean
 }

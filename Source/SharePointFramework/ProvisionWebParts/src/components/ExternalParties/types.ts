@@ -48,6 +48,7 @@ export interface IExternalPartiesData {
 export type DrawerState =
   | { kind: 'none' }
   | { kind: 'party'; partyId: number }
+  | { kind: 'icon'; partyId: number }
   | { kind: 'epl' }
   | { kind: 'grant'; partyId?: number }
   | { kind: 'new' }

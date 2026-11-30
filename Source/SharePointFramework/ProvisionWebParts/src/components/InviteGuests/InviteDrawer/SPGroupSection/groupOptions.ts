@@ -1,5 +1,6 @@
 import type { ISiteGroup } from '../../../../services/SiteService'
-import { parsePartyType } from '../../../../services/parties/partyMarker'
+import { withPartyIcon } from '../../../../services/parties/partyIcons'
+import { parsePartyIcon, parsePartyType } from '../../../../services/parties/partyMarker'
 import {
   DEFAULT_GROUP_PREFIX,
   resolveGroupPrefix,
@@ -13,6 +14,8 @@ export interface IGroupOption {
   group: ISiteGroup
   /** The name shown in the list: the group title without «<site title> – ». */
   displayName: string
+  /** The party's icon (emoji) from Samarbeidsparter, when it has one. */
+  icon?: string
   /** Party type for parties, otherwise the permission level, e.g. «Lese». */
   secondary?: string
 }
@@ -47,7 +50,12 @@ export const buildGroupOptions = (
     if (isFixed) {
       sections.fixed.push({ group, displayName, secondary: group.PermissionLevel })
     } else if (partyType) {
-      sections.parties.push({ group, displayName, secondary: partyType })
+      sections.parties.push({
+        group,
+        displayName,
+        icon: parsePartyIcon(group.Description),
+        secondary: partyType
+      })
     } else {
       sections.other.push({ group, displayName, secondary: group.PermissionLevel })
     }
@@ -60,11 +68,15 @@ export const buildGroupOptions = (
     .filter((s) => s.options.length > 0)
 }
 
-/** The display name for a selected group title, or the title itself. */
+/** The name shown for an option: the party's icon, when it has one, and the short name. */
+export const optionLabel = (option: IGroupOption): string =>
+  withPartyIcon(option.icon, option.displayName)
+
+/** The label for a selected group title, or the title itself. */
 export const groupDisplayName = (sections: IGroupOptionSection[], title: string): string => {
   for (const s of sections) {
     const match = s.options.find((o) => o.group.Title === title)
-    if (match) return match.displayName
+    if (match) return optionLabel(match)
   }
   return title
 }

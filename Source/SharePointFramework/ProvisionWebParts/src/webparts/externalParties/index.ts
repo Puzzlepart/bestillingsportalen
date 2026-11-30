@@ -40,6 +40,8 @@ export interface IExternalPartiesWebPartProps {
   guestInvitationUrl: string
   /** Show «Hele området» in the tree. Missing means on. */
   allowSiteAccess?: boolean
+  /** Let owners choose an icon for a party. Missing means on. */
+  allowIcons?: boolean
 }
 
 export default class ExternalPartiesWebPart extends BaseClientSideWebPart<IExternalPartiesWebPartProps> {
@@ -205,6 +207,15 @@ export default class ExternalPartiesWebPart extends BaseClientSideWebPart<IExter
                 PropertyPaneTextField('navigationHeading', {
                   label: strings.Parties.NavigationHeadingLabel,
                   description: strings.Parties.NavigationHeadingDescription
+                }),
+                PropertyPaneToggle('allowIcons', {
+                  label: strings.Parties.AllowIconsLabel,
+                  checked: this.properties.allowIcons !== false,
+                  onText: strings.Parties.AllowIconsOn,
+                  offText: strings.Parties.AllowIconsOff
+                }),
+                PropertyPaneLabel('allowIconsDescription', {
+                  text: strings.Parties.AllowIconsDescription
                 }),
                 PropertyPaneTextField('guestInvitationUrl', {
                   label: strings.Parties.GuestInvitationUrlLabel,

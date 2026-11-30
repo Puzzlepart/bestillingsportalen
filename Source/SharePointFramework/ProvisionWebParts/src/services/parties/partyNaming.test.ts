@@ -61,6 +61,7 @@ describe('defineNewParty', () => {
       groupDescription: 'Samarbeidspart: Leverandør. Opprettet med Samarbeidsparter.',
       library: {
         title: 'Leverandør – Leverandør A',
+        navigationTitle: 'Leverandør – Leverandør A',
         urlName: 'LevLevA',
         serverRelativeUrl: '/sites/kai/LevLevA',
         description: 'Samarbeidspart: Leverandør. Eget bibliotek for Kaiprosjekt – Leverandør A.',
@@ -68,6 +69,34 @@ describe('defineNewParty', () => {
         role: 'Contributor'
       }
     })
+  })
+
+  it('puts the icon in the group description and the menu link, not in the library', () => {
+    const def = defineNewParty(
+      { name: 'Leverandør A', type: leverandor, ownLibrary: true, code: 'LevA', icon: ' 🚚 ' },
+      'Kaiprosjekt',
+      '/sites/kai',
+      '{sitename} – '
+    )
+    expect(def.icon).toBe('🚚')
+    expect(def.groupTitle).toBe('Kaiprosjekt – Leverandør A')
+    expect(def.groupDescription).toBe(
+      'Samarbeidspart: Leverandør. Ikon: 🚚. Opprettet med Samarbeidsparter.'
+    )
+    expect(def.library.title).toBe('Leverandør – Leverandør A')
+    expect(def.library.navigationTitle).toBe('🚚 Leverandør – Leverandør A')
+    expect(def.library.serverRelativeUrl).toBe('/sites/kai/LevLevA')
+  })
+
+  it('ignores an icon that cannot be stored in the marker', () => {
+    const def = defineNewParty(
+      { name: 'A', type: leverandor, ownLibrary: true, code: 'LevA', icon: 'a. b' },
+      'K',
+      '/sites/k',
+      ''
+    )
+    expect(def.icon).toBeUndefined()
+    expect(def.library.navigationTitle).toBe(def.library.title)
   })
 
   it('has no library without ownLibrary', () => {

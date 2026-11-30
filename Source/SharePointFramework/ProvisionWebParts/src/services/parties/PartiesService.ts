@@ -6,7 +6,7 @@ import '@pnp/sp/site-users/web'
 import '@pnp/sp/files'
 
 import type { IParty } from '../../models/IExternalParties'
-import { parsePartyType } from './partyMarker'
+import { parsePartyIcon, parsePartyType } from './partyMarker'
 import { resolveGroupPrefix, stripGroupPrefix } from './partyConfig'
 
 export interface IPartiesSiteInfo {
@@ -101,6 +101,7 @@ export class PartiesService {
           title: g.Title,
           name: stripGroupPrefix(g.Title, prefix),
           type: type || '',
+          icon: parsePartyIcon(g.Description),
           memberCount: 0,
           isExternalProjectManager: isEpl
         } as IParty

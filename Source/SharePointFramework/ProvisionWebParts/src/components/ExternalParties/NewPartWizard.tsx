@@ -30,6 +30,7 @@ import { format } from '../../utils/format'
 import { AccessPreview } from './AccessPreview'
 import { AccessTree, type AccessMap } from './AccessTree'
 import { useExternalPartiesContext } from './context'
+import { IconPicker } from './IconPicker'
 import { OperationProgress } from './OperationProgress'
 import { roleText } from './operationText'
 import { DrawerShell } from './PartyDrawers'
@@ -96,6 +97,8 @@ export const NewPartWizard: React.FC = () => {
   const [typeKey, setTypeKey] = React.useState(types[0]?.key)
   const [ownLibrary, setOwnLibrary] = React.useState(true)
   const [code, setCode] = React.useState<string>()
+  // undefined follows the icon the type suggests. An empty string is «no icon».
+  const [icon, setIcon] = React.useState<string>()
   const [showErrors, setShowErrors] = React.useState(false)
   const [desired, setDesired] = React.useState<AccessMap>({})
   const { run, start } = useOperationRun()
@@ -104,15 +107,17 @@ export const NewPartWizard: React.FC = () => {
 
   const type = types.find((t) => t.key === typeKey) || types[0]
   const effectiveCode = code ?? suggestLibraryCode(name)
+  // Without icons, new parties get none: not the one the type suggests either.
+  const effectiveIcon = config.allowIcons ? (icon ?? type?.icon ?? '') : ''
   const definition = React.useMemo(
     () =>
       defineNewParty(
-        { name, type, ownLibrary, code: effectiveCode },
+        { name, type, ownLibrary, code: effectiveCode, icon: effectiveIcon },
         site.title,
         site.serverRelativeUrl,
         config.groupPrefix
       ),
-    [name, type, ownLibrary, effectiveCode, site, config.groupPrefix]
+    [name, type, ownLibrary, effectiveCode, effectiveIcon, site, config.groupPrefix]
   )
 
   const nameKey = validatePartyName(name)
@@ -213,6 +218,11 @@ export const NewPartWizard: React.FC = () => {
             ))}
           </RadioGroup>
         </Field>
+        {config.allowIcons && (
+          <Field label={strings.Parties.IconLabel} hint={strings.Parties.IconHint}>
+            <IconPicker value={effectiveIcon} extra={[type?.icon]} onChange={setIcon} />
+          </Field>
+        )}
         <Field hint={strings.Parties.OwnLibraryHint}>
           <Checkbox
             checked={ownLibrary}
@@ -249,6 +259,9 @@ export const NewPartWizard: React.FC = () => {
                 {config.navigationHeading && (
                   <SummaryRow label={strings.Parties.SummaryMenu}>
                     {format(strings.Parties.SummaryMenuText, config.navigationHeading)}
+                    {definition.icon && (
+                      <span className={styles.secondary}>{definition.library.navigationTitle}</span>
+                    )}
                   </SummaryRow>
                 )}
               </>

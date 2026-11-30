@@ -3,7 +3,8 @@ import type { IAccessPlan } from './accessPlanner'
 import { partyRoleToKind } from './accessModel'
 import type { IOperation } from './operationRunner'
 import type { INewPartyDefinition } from './partyNaming'
-import { PARTY_MARKER_PREFIX } from './partyMarker'
+import { normalizePartyIcon, withoutPartyIcon, withPartyIcon } from './partyIcons'
+import { PARTY_MARKER_PREFIX, setPartyIcon } from './partyMarker'
 
 /** A library, or a folder in a library, that role assignments are set on. */
 export interface ISecurableRef {
@@ -40,6 +41,17 @@ export interface IPartiesWriter {
   removePrincipal(ref: ISecurableRef, principalId: number): Promise<void>
   /** Adds the link under the heading. Creates the heading when it is missing. */
   ensureNavigationLink(heading: string, title: string, url: string): Promise<boolean>
+  updateGroupDescription(groupId: number, description: string): Promise<void>
+  /** The first quick launch link to the URL, on the top level or under a heading. */
+  findNavigationLink(url: string): Promise<INavigationLinkRef | undefined>
+  setNavigationLinkTitle(link: INavigationLinkRef, title: string): Promise<void>
+}
+
+/** A quick launch link. parentId is the heading it is under, when it has one. */
+export interface INavigationLinkRef {
+  id: number
+  parentId?: number
+  title: string
 }
 
 /** A group by id and title. The title is written to the activity log. */
@@ -53,7 +65,7 @@ export interface IPrincipalRef {
 /** Error with a code the UI can translate. */
 export class PartyOperationError extends Error {
   constructor(
-    public readonly code: 'GroupExists' | 'LibraryUrlInUse' | 'LibraryTitleInUse',
+    public readonly code: 'GroupExists' | 'GroupMissing' | 'LibraryUrlInUse' | 'LibraryTitleInUse',
     message: string
   ) {
     super(message)
@@ -201,7 +213,7 @@ export const buildNewPartyOperations = (
       run: async () =>
         (await writer.ensureNavigationLink(
           options.navigationHeading,
-          library.title,
+          library.navigationTitle,
           library.serverRelativeUrl
         ))
           ? 'done'
@@ -299,3 +311,51 @@ export const buildAccessOperations = (
         }
     }
   })
+
+/**
+ * Operations that set, change or remove the icon of a party that exists. The
+ * icon is saved in the group description. The menu link to the party's own
+ * library gets the icon in front of its title, when the link is there: the
+ * rest of the title is kept, so a link an owner has renamed keeps its name.
+ */
+export const buildSetIconOperations = (
+  writer: IPartiesWriter,
+  party: { title: string; name: string; icon?: string },
+  icon: string | undefined,
+  ownLibraryUrl?: string
+): IOperation[] => {
+  const next = normalizePartyIcon(icon)
+  const ops: IOperation[] = [
+    {
+      id: 'icon',
+      label: { action: 'setIcon', target: party.name },
+      log: { targetType: 'Group', principal: party.title },
+      run: async () => {
+        const group = await writer.findGroup(party.title)
+        if (!group) throw new PartyOperationError('GroupMissing', party.title)
+        const description = setPartyIcon(group.description, next)
+        if (description === group.description) return 'skipped'
+        await writer.updateGroupDescription(group.id, description)
+        return 'done'
+      }
+    }
+  ]
+  if (ownLibraryUrl) {
+    ops.push({
+      id: 'navigation',
+      label: { action: 'updateNavigationLink', target: party.name },
+      log: { targetType: 'Navigation', targetUrl: ownLibraryUrl },
+      run: async () => {
+        const link = await writer.findNavigationLink(ownLibraryUrl)
+        if (!link) return 'skipped'
+        // The new icon is removed too, so a second run never doubles it.
+        const base = withoutPartyIcon(next, withoutPartyIcon(party.icon, link.title))
+        const title = withPartyIcon(next, base)
+        if (title === link.title) return 'skipped'
+        await writer.setNavigationLinkTitle(link, title)
+        return 'done'
+      }
+    })
+  }
+  return ops
+}

@@ -15,6 +15,8 @@ export type OperationAction =
   | 'removeRole'
   | 'ensureExternalProjectManager'
   | 'addNavigationLink'
+  | 'setIcon'
+  | 'updateNavigationLink'
 
 /** Structured label, formatted by the UI so the services hold no texts. */
 export interface IOperationLabel {

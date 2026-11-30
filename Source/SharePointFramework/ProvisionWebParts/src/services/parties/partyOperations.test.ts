@@ -8,6 +8,7 @@ import { defineNewParty } from './partyNaming'
 import {
   buildAccessOperations,
   buildNewPartyOperations,
+  buildSetIconOperations,
   type INewPartyContext,
   type IPartiesWriter,
   type ISecurableRef
@@ -26,6 +27,7 @@ class FakeWriter implements IPartiesWriter {
   public roles = new Map<string, RoleKind[]>()
   public failOn?: string
   public links = new Set<string>()
+  public navLinks = new Map<string, { id: number; title: string }>()
 
   private _key = (ref: ISecurableRef): string =>
     `${ref.listId}${ref.itemId ? `#${ref.itemId}` : ''}`
@@ -80,6 +82,21 @@ class FakeWriter implements IPartiesWriter {
   public async removePrincipal(ref: ISecurableRef, principalId: number) {
     this._call(`remove ${this._key(ref)}:${principalId}`)
     this.roles.delete(`${this._key(ref)}:${principalId}`)
+  }
+  public async updateGroupDescription(groupId: number, description: string) {
+    this._call(`describe ${groupId}: ${description}`)
+    this.groups.forEach((group) => {
+      if (group.id === groupId) group.description = description
+    })
+  }
+  public async findNavigationLink(url: string) {
+    return this.navLinks.get(url)
+  }
+  public async setNavigationLinkTitle(link: { id: number }, title: string) {
+    this._call(`navTitle ${link.id}: ${title}`)
+    this.navLinks.forEach((l) => {
+      if (l.id === link.id) l.title = title
+    })
   }
   public async ensureNavigationLink(heading: string, title: string) {
     if (this.links.has(`${heading}/${title}`)) return false
@@ -277,5 +294,78 @@ describe('buildAccessOperations', () => {
     )
     expect(second.ok).toBe(true)
     expect(second.states.map((s) => s.status)).toEqual(['skipped', 'done'])
+  })
+})
+
+describe('buildNewPartyOperations with an icon', () => {
+  it('uses the title with the icon for the menu link only', async () => {
+    const writer = new FakeWriter()
+    const withIcon = defineNewParty(
+      {
+        name: 'Leverandør A',
+        type: DEFAULT_PART_TYPES[1],
+        ownLibrary: true,
+        code: 'AB',
+        icon: '🚚'
+      },
+      'Kai',
+      '/sites/k',
+      '{sitename} – '
+    )
+    const result = await runOperations(
+      buildNewPartyOperations(writer, withIcon, { navigationHeading: 'Samarbeidsparter' })
+    )
+    expect(result.ok).toBe(true)
+    expect(writer.calls).toContain('createLibrary LevAB')
+    expect(writer.calls).toContain('nav Samarbeidsparter/🚚 Leverandør – Leverandør A')
+  })
+})
+
+describe('buildSetIconOperations', () => {
+  const party = { title: 'Kai – Leverandør A', name: 'Leverandør A' }
+  const url = '/sites/k/LevAB'
+  const setup = (description: string, linkTitle?: string): FakeWriter => {
+    const writer = new FakeWriter()
+    writer.groups.set(party.title, { id: PARTY, description })
+    if (linkTitle) writer.navLinks.set(url, { id: 7, title: linkTitle })
+    return writer
+  }
+
+  it('sets the icon on the group and the menu link, and does nothing on a second run', async () => {
+    const writer = setup('Samarbeidspart: Leverandør. Opprettet med Samarbeidsparter.', 'Lev A')
+    const ops = (): ReturnType<typeof buildSetIconOperations> =>
+      buildSetIconOperations(writer, party, '🚚', url)
+    expect((await runOperations(ops())).ok).toBe(true)
+    expect(writer.calls).toEqual([
+      `describe ${PARTY}: Samarbeidspart: Leverandør. Ikon: 🚚. Opprettet med Samarbeidsparter.`,
+      'navTitle 7: 🚚 Lev A'
+    ])
+    writer.calls = []
+    const second = await runOperations(ops())
+    expect(second.states.map((s) => s.status)).toEqual(['skipped', 'skipped'])
+    expect(writer.calls).toEqual([])
+  })
+
+  it('changes and removes an icon, and keeps the rest of the link title', async () => {
+    const writer = setup('Samarbeidspart: Leverandør. Ikon: 🚚. Opprettet.', '🚚 Lev A')
+    await runOperations(buildSetIconOperations(writer, { ...party, icon: '🚚' }, '🟦', url))
+    expect(writer.groups.get(party.title).description).toBe(
+      'Samarbeidspart: Leverandør. Ikon: 🟦. Opprettet.'
+    )
+    expect(writer.navLinks.get(url).title).toBe('🟦 Lev A')
+    await runOperations(buildSetIconOperations(writer, { ...party, icon: '🟦' }, '', url))
+    expect(writer.groups.get(party.title).description).toBe(
+      'Samarbeidspart: Leverandør. Opprettet.'
+    )
+    expect(writer.navLinks.get(url).title).toBe('Lev A')
+  })
+
+  it('skips the menu when the link is missing, and fails when the group is gone', async () => {
+    const writer = setup('Samarbeidspart: Leverandør.')
+    const result = await runOperations(buildSetIconOperations(writer, party, '🚚', url))
+    expect(result.states.map((s) => s.status)).toEqual(['done', 'skipped'])
+    const gone = await runOperations(buildSetIconOperations(new FakeWriter(), party, '🚚'))
+    expect(gone.ok).toBe(false)
+    expect(gone.states[0].errorCode).toBe('GroupMissing')
   })
 })

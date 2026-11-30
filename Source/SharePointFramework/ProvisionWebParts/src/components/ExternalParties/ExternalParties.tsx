@@ -18,6 +18,7 @@ import { useExternalPartiesData } from './useExternalPartiesData'
 import { PartsOverview } from './PartsOverview'
 import { EplDrawer, PartyDrawer } from './PartyDrawers'
 import { GrantDrawer } from './GrantDrawer'
+import { IconDrawer } from './IconDrawer'
 import { NewPartWizard } from './NewPartWizard'
 import type { DrawerState, IExternalPartiesProps, IWriteServices } from './types'
 import styles from './ExternalParties.module.scss'
@@ -139,6 +140,9 @@ export const ExternalParties: React.FC<IExternalPartiesProps> = (props) => {
           <React.Fragment key={drawerContent.key}>
             {drawerContent.state.kind === 'party' && (
               <PartyDrawer partyId={drawerContent.state.partyId} />
+            )}
+            {drawerContent.state.kind === 'icon' && (
+              <IconDrawer partyId={drawerContent.state.partyId} />
             )}
             {drawerContent.state.kind === 'epl' && <EplDrawer />}
             {drawerContent.state.kind === 'grant' && (

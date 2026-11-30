@@ -16,6 +16,7 @@ import * as strings from 'ProvisionWebPartsStrings'
 
 import { format } from '../../utils/format'
 import { PartiesService } from '../../services/parties/PartiesService'
+import { withPartyIcon } from '../../services/parties/partyIcons'
 import {
   brokenTargetsWithoutPrincipal,
   webRoleForPrincipal
@@ -163,7 +164,7 @@ export const PartsOverview: React.FC = () => {
                       appearance='transparent'
                       className={styles.nameButton}
                       onClick={() => setDrawer({ kind: 'party', partyId: row.party.id })}>
-                      {row.party.name}
+                      {withPartyIcon(row.party.icon, row.party.name)}
                     </Button>
                   </TableCell>
                   <TableCell>{row.party.type}</TableCell>

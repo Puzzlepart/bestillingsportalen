@@ -1,5 +1,5 @@
 import { groupPermissionNames, type ISiteGroup } from '../../../../services/SiteService'
-import { buildGroupOptions, groupDisplayName } from './groupOptions'
+import { buildGroupOptions, groupDisplayName, optionLabel } from './groupOptions'
 
 const SITE = 'Landstrømanlegg Risavika Nord'
 const g = (Id: number, Title: string, Description = '', PermissionLevel?: string): ISiteGroup => ({
@@ -39,6 +39,22 @@ describe('buildGroupOptions', () => {
     expect(sections.map((s) => s.key)).toEqual(['other'])
     expect(groupDisplayName(sections, `${SITE} – Evaluering`)).toBe('Evaluering')
     expect(groupDisplayName(sections, 'Ukjent')).toBe('Ukjent')
+  })
+
+  it('shows the icon of a partner in front of the name, and sorts by the name', () => {
+    const withIcons = [
+      g(1, `${SITE} – Elkompaniet`, 'Samarbeidspart: Leverandør. Ikon: ⚡. Opprettet.'),
+      g(3, `${SITE} – Deloitte`, 'Samarbeidspart: Konsulent.'),
+      g(6, `${SITE} – Anlegg AS`, 'Samarbeidspart: Leverandør. Ikon: 🚧.')
+    ]
+    const sections = buildGroupOptions(withIcons, SITE, '')
+    expect(sections[0].options.map(optionLabel)).toEqual([
+      '🚧 Anlegg AS',
+      'Deloitte',
+      '⚡ Elkompaniet'
+    ])
+    expect(sections[0].options[0].displayName).toBe('Anlegg AS')
+    expect(groupDisplayName(sections, `${SITE} – Elkompaniet`)).toBe('⚡ Elkompaniet')
   })
 
   it('keeps full names when the site title is unknown', () => {

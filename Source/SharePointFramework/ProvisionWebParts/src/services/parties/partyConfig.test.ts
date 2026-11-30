@@ -50,6 +50,14 @@ describe('parsePartTypes', () => {
     )
     expect(fromObject[0].ownLibraryRole).toBe('Contributor')
   })
+
+  it('reads the icon a type suggests, and drops one that cannot be stored', () => {
+    const types = parsePartTypes(
+      '[{"key":"lev","label":"Leverandør","icon":"🚚"},{"key":"kon","label":"Konsulent","icon":"x. y"}]'
+    )
+    expect(types[0].icon).toBe('🚚')
+    expect(types[1].icon).toBeUndefined()
+  })
 })
 
 describe('group prefix', () => {
@@ -104,6 +112,7 @@ describe('resolvePartiesConfig', () => {
     expect(c.guestInvitationUrl).toBe('')
     expect(c.navigationHeading).toBe('Samarbeidsparter')
     expect(c.allowSiteAccess).toBe(true)
+    expect(c.allowIcons).toBe(true)
     expect(c.groupPrefix).toBe('{sitename} – ')
     expect(c.partTypes.map((t) => t.label)).toEqual(['Konsulent', 'Leverandør', 'Intern'])
     expect(c.partTypes.every((t) => t.folders.length === 0)).toBe(true)
@@ -117,12 +126,14 @@ describe('resolvePartiesConfig', () => {
       guestInvitationUrl: 'SitePages/Inviter-gjester.aspx',
       librariesFilter: '  ',
       activityLogUrl: '',
-      allowSiteAccess: false
+      allowSiteAccess: false,
+      allowIcons: false
     })
     expect(c.externalProjectManager).toBe('Ekstern prosjektleder')
     expect(c.protectedLibraries).toEqual(['Interne dokumenter'])
     expect(c.navigationHeading).toBe('')
     expect(c.allowSiteAccess).toBe(false)
+    expect(c.allowIcons).toBe(false)
     expect(c.guestInvitationUrl).toBe('SitePages/Inviter-gjester.aspx')
     // Required values fall back to the default when empty.
     expect(c.librariesFilter).toContain('BaseTemplate eq 101')

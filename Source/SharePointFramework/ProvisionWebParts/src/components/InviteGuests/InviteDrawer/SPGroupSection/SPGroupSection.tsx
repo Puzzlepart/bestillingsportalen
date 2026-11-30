@@ -15,7 +15,13 @@ import * as strings from 'ProvisionWebPartsStrings'
 import { FieldContainer } from '../../../FieldContainer'
 import type { SPGroupActionUI, SPPermissionLevel } from '../../../../models/IGuestRequest'
 import type { ISiteGroup } from '../../../../services'
-import { groupDisplayName, type GroupSectionKey, type IGroupOptionSection } from './groupOptions'
+import {
+  groupDisplayName,
+  type GroupSectionKey,
+  type IGroupOption,
+  type IGroupOptionSection,
+  optionLabel
+} from './groupOptions'
 import styles from './SPGroupSection.module.scss'
 
 interface ISPGroupSectionProps {
@@ -51,15 +57,12 @@ const SECTION_LABELS: Record<GroupSectionKey, string> = {
 }
 
 /** One group in the picker: the short name, with the party type or permission level. */
-const renderOption = ({
-  group,
-  displayName,
-  secondary
-}: IGroupOptionSection['options'][number]) => (
-  <Option key={group.Id} value={group.Title} text={displayName}>
+const renderOption = (option: IGroupOption) => (
+  // text is the name without the icon, so typing the first letters finds the group.
+  <Option key={option.group.Id} value={option.group.Title} text={option.displayName}>
     <span className={styles.groupOption}>
-      <span>{displayName}</span>
-      {secondary && <span className={styles.groupPermission}>{secondary}</span>}
+      <span>{optionLabel(option)}</span>
+      {option.secondary && <span className={styles.groupPermission}>{option.secondary}</span>}
     </span>
   </Option>
 )

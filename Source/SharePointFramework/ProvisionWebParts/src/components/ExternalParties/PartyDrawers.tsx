@@ -17,6 +17,7 @@ import { format } from '../../utils/format'
 import { PartiesService } from '../../services/parties/PartiesService'
 import { webRoleForPrincipal } from '../../services/parties/accessModel'
 import { guestInvitationLink } from '../../services/parties/partyConfig'
+import { withPartyIcon } from '../../services/parties/partyIcons'
 import { RoleKind } from '../../models/IExternalParties'
 import { useExternalPartiesContext } from './context'
 import { membersText } from './accessText'
@@ -81,7 +82,7 @@ export const DrawerShell: React.FC<{
 
 /** The party's group and the libraries and first-level folders it has access to today. */
 export const PartyDrawer: React.FC<{ partyId: number }> = ({ partyId }) => {
-  const { data, setDrawer } = useExternalPartiesContext()
+  const { data, config, setDrawer } = useExternalPartiesContext()
   const row = data.rows.find((r) => r.party.id === partyId)
   if (!row) return null
   const { party } = row
@@ -89,7 +90,7 @@ export const PartyDrawer: React.FC<{ partyId: number }> = ({ partyId }) => {
 
   return (
     <DrawerShell
-      title={party.name}
+      title={withPartyIcon(party.icon, party.name)}
       footer={
         <>
           <Button
@@ -97,6 +98,11 @@ export const PartyDrawer: React.FC<{ partyId: number }> = ({ partyId }) => {
             onClick={() => setDrawer({ kind: 'grant', partyId: party.id })}>
             {strings.Parties.ChangeAccess}
           </Button>
+          {config.allowIcons && (
+            <Button onClick={() => setDrawer({ kind: 'icon', partyId: party.id })}>
+              {strings.Parties.ChangeIcon}
+            </Button>
+          )}
           {data.guestInvitationUrl && (
             <Button
               as='a'

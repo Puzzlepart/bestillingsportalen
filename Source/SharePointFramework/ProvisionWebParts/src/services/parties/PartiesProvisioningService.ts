@@ -12,7 +12,7 @@ import '@pnp/sp/navigation'
 
 import { RoleKind } from '../../models/IExternalParties'
 import type { IPartiesSiteInfo } from './PartiesService'
-import type { IPartiesWriter, ISecurableRef } from './partyOperations'
+import type { INavigationLinkRef, IPartiesWriter, ISecurableRef } from './partyOperations'
 import { isLinklessHeading, normalizeNavUrl } from './partyNaming'
 
 const LINKLESS_HEADING_URL = 'http://linkless.header/'
@@ -192,6 +192,40 @@ export class PartiesProvisioningService implements IPartiesWriter {
     if (children.some((c) => normalizeNavUrl(c.Url) === wanted)) return false
     await this.sp.web.navigation.quicklaunch.getById(headingId).children.add(title, url, true)
     return true
+  }
+
+  public async updateGroupDescription(groupId: number, description: string): Promise<void> {
+    await this.sp.web.siteGroups.getById(groupId).update({ Description: description })
+  }
+
+  public async findNavigationLink(url: string): Promise<INavigationLinkRef | undefined> {
+    type Node = { Id: number; Title: string; Url: string }
+    const wanted = normalizeNavUrl(url)
+    const match = (nodes: Node[], parentId?: number): INavigationLinkRef | undefined => {
+      const node = nodes.find((n) => normalizeNavUrl(n.Url) === wanted)
+      return node ? { id: node.Id, parentId, title: node.Title } : undefined
+    }
+    const quicklaunch = this.sp.web.navigation.quicklaunch
+    const top = (await quicklaunch.select('Id', 'Title', 'Url')()) as Node[]
+    const found = match(top)
+    if (found) return found
+    for (const parent of top) {
+      const children = (await quicklaunch
+        .getById(parent.Id)
+        .children.select('Id', 'Title', 'Url')()) as Node[]
+      const child = match(children, parent.Id)
+      if (child) return child
+    }
+    return undefined
+  }
+
+  public async setNavigationLinkTitle(link: INavigationLinkRef, title: string): Promise<void> {
+    const quicklaunch = this.sp.web.navigation.quicklaunch
+    const node =
+      link.parentId === undefined
+        ? quicklaunch.getById(link.id)
+        : quicklaunch.getById(link.parentId).children.getById(link.id)
+    await node.update({ Title: title })
   }
 
   private _securable(ref: ISecurableRef) {

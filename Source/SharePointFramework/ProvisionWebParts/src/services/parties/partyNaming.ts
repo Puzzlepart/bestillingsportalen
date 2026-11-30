@@ -1,6 +1,7 @@
 import type { IPartyType, PartyRole } from '../../models/IExternalParties'
 import { buildPartyDescription } from './partyMarker'
 import { resolveGroupPrefix } from './partyConfig'
+import { normalizePartyIcon, withPartyIcon } from './partyIcons'
 
 export const PARTY_NAME_MAX_LENGTH = 60
 
@@ -47,10 +48,14 @@ export interface INewPartyInput {
   ownLibrary: boolean
   /** Library code, required with ownLibrary. */
   code?: string
+  /** Icon (emoji) for the party. Optional. */
+  icon?: string
 }
 
 export interface INewLibraryDefinition {
   title: string
+  /** Title of the quick launch link: the library title with the party's icon in front. */
+  navigationTitle: string
   /** URL name of the library, e.g. "LevLevA". */
   urlName: string
   serverRelativeUrl: string
@@ -61,6 +66,7 @@ export interface INewLibraryDefinition {
 
 export interface INewPartyDefinition {
   name: string
+  icon?: string
   groupTitle: string
   groupDescription: string
   library?: INewLibraryDefinition
@@ -79,16 +85,25 @@ export const defineNewParty = (
 ): INewPartyDefinition => {
   const name = input.name.trim()
   const groupTitle = `${resolveGroupPrefix(groupPrefix, siteTitle)}${name}`
+  const icon = normalizePartyIcon(input.icon)
   const definition: INewPartyDefinition = {
     name,
+    icon,
     groupTitle,
-    groupDescription: buildPartyDescription(input.type.label, 'Opprettet med Samarbeidsparter.')
+    groupDescription: buildPartyDescription(
+      input.type.label,
+      'Opprettet med Samarbeidsparter.',
+      icon
+    )
   }
   if (input.ownLibrary) {
     const code = (input.code || '').trim()
     const urlName = input.type.libraryUrl.replace(/\{code\}/gi, code)
+    const title = input.type.libraryTitle.replace(/\{name\}/gi, name)
     definition.library = {
-      title: input.type.libraryTitle.replace(/\{name\}/gi, name),
+      title,
+      // The icon goes in the menu link only. The library title and URL stay clean.
+      navigationTitle: withPartyIcon(icon, title),
       urlName,
       serverRelativeUrl: `${webServerRelativeUrl.replace(/\/$/, '')}/${urlName}`,
       description: buildPartyDescription(input.type.label, `Eget bibliotek for ${groupTitle}.`),

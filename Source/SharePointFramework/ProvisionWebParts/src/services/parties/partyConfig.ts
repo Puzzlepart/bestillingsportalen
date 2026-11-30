@@ -1,4 +1,5 @@
 import type { IPartyType } from '../../models/IExternalParties'
+import { normalizePartyIcon } from './partyIcons'
 
 /**
  * Configuration of the Samarbeidsparter web part, resolved from the web part
@@ -26,6 +27,8 @@ export interface IPartiesConfig {
   guestInvitationUrl: string
   /** Whether a party can be given access to the whole site in the tree. */
   allowSiteAccess: boolean
+  /** Whether owners can choose an icon for a party. Icons that exist are shown either way. */
+  allowIcons: boolean
 }
 
 export const DEFAULT_GROUP_PREFIX = '{sitename} – '
@@ -98,7 +101,8 @@ export const parsePartTypes = (json: string | undefined): IPartyType[] => {
           libraryTitle: typeof t.libraryTitle === 'string' ? t.libraryTitle : `${t.label} – {name}`,
           libraryUrl: typeof t.libraryUrl === 'string' ? t.libraryUrl : '{code}',
           folders: Array.isArray(t.folders) ? t.folders.filter((f) => typeof f === 'string') : [],
-          ownLibraryRole: isPartyRole(t.ownLibraryRole) ? t.ownLibraryRole : 'Contributor'
+          ownLibraryRole: isPartyRole(t.ownLibraryRole) ? t.ownLibraryRole : 'Contributor',
+          icon: normalizePartyIcon(t.icon)
         })
       )
     return types.length > 0 ? types : DEFAULT_PART_TYPES
@@ -160,6 +164,7 @@ export interface IPartiesProperties {
   activityLogUrl?: string
   guestInvitationUrl?: string
   allowSiteAccess?: boolean
+  allowIcons?: boolean
 }
 
 /**
@@ -184,6 +189,7 @@ export const resolvePartiesConfig = (p: IPartiesProperties): IPartiesConfig => {
     activityLogUrl: nonEmptyOr(p.activityLogUrl, DEFAULT_ACTIVITY_LOG_URL),
     activityLogTitle: DEFAULT_ACTIVITY_LOG_TITLE,
     guestInvitationUrl: valueOr(p.guestInvitationUrl, DEFAULT_GUEST_INVITATION_URL),
-    allowSiteAccess: p.allowSiteAccess !== false
+    allowSiteAccess: p.allowSiteAccess !== false,
+    allowIcons: p.allowIcons !== false
   }
 }

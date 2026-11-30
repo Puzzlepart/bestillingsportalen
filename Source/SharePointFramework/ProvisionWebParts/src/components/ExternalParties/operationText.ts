@@ -33,6 +33,10 @@ export const operationText = (label: IOperationLabel): string => {
       return format(strings.Parties.OpEnsureEpl, target, label.principal || '')
     case 'addNavigationLink':
       return format(strings.Parties.OpNavigation, target)
+    case 'setIcon':
+      return format(strings.Parties.OpSetIcon, target)
+    case 'updateNavigationLink':
+      return format(strings.Parties.OpUpdateNavigation, target)
     default:
       return target
   }
@@ -52,6 +56,8 @@ export const operationErrorText = (state: IOperationState): string | undefined =
   switch (state.errorCode) {
     case 'GroupExists':
       return format(strings.Parties.ErrorGroupExists, state.error)
+    case 'GroupMissing':
+      return format(strings.Parties.ErrorGroupMissing, state.error)
     case 'LibraryUrlInUse':
       return format(strings.Parties.ErrorLibraryUrlInUse, state.error)
     case 'LibraryTitleInUse':

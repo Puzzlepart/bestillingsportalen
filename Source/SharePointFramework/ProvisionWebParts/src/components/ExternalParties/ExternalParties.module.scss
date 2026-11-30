@@ -327,3 +327,16 @@
   white-space: nowrap;
   border: 0;
 }
+
+// Icon picker (Ny part step 1)
+.iconPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.iconButton {
+  min-width: 32px;
+  padding: 0 4px;
+  font-size: var(--fontSizeBase400);
+}

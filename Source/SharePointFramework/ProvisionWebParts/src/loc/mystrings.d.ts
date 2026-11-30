@@ -602,6 +602,10 @@ declare interface IProvisionWebPartsStrings {
     PreviewSiteText: string
     PreviewSiteRemoveText: string
     KindSite: string
+    AllowIconsLabel: string
+    AllowIconsOn: string
+    AllowIconsOff: string
+    AllowIconsDescription: string
     AllowSiteAccessLabel: string
     AllowSiteAccessOn: string
     AllowSiteAccessOff: string
@@ -650,6 +654,9 @@ declare interface IProvisionWebPartsStrings {
     NameLabel: string
     NameHint: string
     TypeLabel: string
+    IconLabel: string
+    IconHint: string
+    IconNone: string
     OwnLibraryLabel: string
     OwnLibraryHint: string
     CodeLabel: string
@@ -687,6 +694,11 @@ declare interface IProvisionWebPartsStrings {
     OpRemoveRole: string
     OpEnsureEpl: string
     OpNavigation: string
+    ChangeIcon: string
+    IconTitle: string
+    OpSetIcon: string
+    OpUpdateNavigation: string
+    ErrorGroupMissing: string
     OpRefresh: string
     StatusPending: string
     StatusRunning: string
