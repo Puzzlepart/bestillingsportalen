@@ -78,7 +78,9 @@ export const PartsOverview: React.FC = () => {
         </Button>
         <span className={styles.spacer} />
         {guestInvitationUrl && (
-          <Link href={guestInvitationUrl}>{strings.Parties.InviteGuestsLink}</Link>
+          <Link href={guestInvitationUrl} data-interception='off'>
+            {strings.Parties.InviteGuestsLink}
+          </Link>
         )}
         <Button
           appearance='subtle'

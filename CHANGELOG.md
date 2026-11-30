@@ -25,7 +25,7 @@ Planlagt som **1.2.0**. Oppgraderingen krever manuelle steg i Power Automate, se
   - **Steg og feil:** Alle steg kjøres ett om gangen med status for hvert. Et nytt forsøk hopper over det som allerede er gjort.
   - **Tillatelser:** Webdelen er bare for eiere av området. Den kjører med eierens egne rettigheter og trenger ingen nye API-tillatelser.
   - **Logg:** Endringene logges i en skjult liste, `Lists/ActivityLog`, som bare eierne har tilgang til.
-  - **Inviter gjester fra Samarbeidsparter:** Knappen «Inviter gjester» i partpanelet og etter «Ny part» åpner gjesteinvitasjonen med partens gruppe valgt (`?inviteGroup=<id>`).
+  - **Inviter gjester fra Samarbeidsparter:** Knappen «Inviter gjester» i partpanelet og etter «Ny part» åpner gjesteinvitasjonen med partens gruppe valgt (`?inviteGroup=<id>`). Lenkene laster siden helt (`data-interception='off'`), så gjesteinvitasjonen alltid leser parameteren.
   - **Mer informasjon:** Se [Teknisk referanse](./App-teknisk-referanse.md#11-externalparties-arkitektur-samarbeidsparter) og [konfigurasjonsveiledningen](./Configuration-guide.md#merknad-webdelen-samarbeidsparter).
 
 ### Forbedringer

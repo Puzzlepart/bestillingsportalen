@@ -348,7 +348,9 @@ export const NewPartWizard: React.FC = () => {
       )
     } else if (run?.status === 'ok' && guestUrl) {
       footer = (
-        <Button appearance='primary' as='a' href={guestUrl}>
+        // Full page load: SharePoint's page router would otherwise swap the page
+        // in place, and Inviter gjester can then miss ?inviteGroup.
+        <Button appearance='primary' as='a' href={guestUrl} data-interception='off'>
           {strings.Parties.InviteGuestsLink}
         </Button>
       )

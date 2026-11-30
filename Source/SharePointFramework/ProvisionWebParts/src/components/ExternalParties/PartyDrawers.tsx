@@ -98,7 +98,11 @@ export const PartyDrawer: React.FC<{ partyId: number }> = ({ partyId }) => {
             {strings.Parties.ChangeAccess}
           </Button>
           {data.guestInvitationUrl && (
-            <Button as='a' href={guestInvitationLink(data.guestInvitationUrl, party.id)}>
+            <Button
+              as='a'
+              href={guestInvitationLink(data.guestInvitationUrl, party.id)}
+              // Full page load, so Inviter gjester always reads ?inviteGroup.
+              data-interception='off'>
               {strings.Parties.InviteGuestsLink}
             </Button>
           )}
@@ -169,7 +173,11 @@ export const EplDrawer: React.FC = () => {
       title={epl.name}
       footer={
         data.guestInvitationUrl && (
-          <Button as='a' href={guestInvitationLink(data.guestInvitationUrl, epl.id)}>
+          <Button
+            as='a'
+            href={guestInvitationLink(data.guestInvitationUrl, epl.id)}
+            // Full page load, so Inviter gjester always reads ?inviteGroup.
+            data-interception='off'>
             {strings.Parties.InviteGuestsLink}
           </Button>
         )
