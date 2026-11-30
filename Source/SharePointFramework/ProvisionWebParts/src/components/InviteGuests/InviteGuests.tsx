@@ -245,7 +245,7 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
               <WebPartTitle title={title} description={description} />
               {canInvite && (
                 <Button
-                  appearance='subtle'
+                  appearance='primary'
                   icon={<PersonAdd24Regular />}
                   iconPosition='before'
                   onClick={() => setDrawerOpen(true)}

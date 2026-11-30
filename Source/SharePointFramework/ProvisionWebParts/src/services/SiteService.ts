@@ -8,6 +8,8 @@ export interface ISiteGroup {
   LoginName: string
   Description?: string
   PrincipalType?: number
+  /** Roles the group holds on the site itself. Undefined when it holds none —
+   * the group may still be granted on individual libraries. */
   PermissionLevel?: string
 }
 
@@ -21,8 +23,9 @@ export interface IRoleBinding {
   RoleTypeKind?: number
 }
 
-/** RoleTypeKind of «Limited Access» / «Begrenset tilgang». */
-const ROLE_TYPE_GUEST = 1
+// RoleTypeKind of 'Limited Access' (Guest = 1) and 'Web-Only Limited Access'
+// (RestrictedGuest = 9): implicit grants that open nothing by themselves.
+const IMPLICIT_ROLE_TYPE_KINDS = [1, 9]
 
 /**
  * The permission levels to show for a group, e.g. «Lese». Limited Access is
@@ -33,7 +36,12 @@ const ROLE_TYPE_GUEST = 1
  */
 export const groupPermissionNames = (bindings: IRoleBinding[]): string =>
   (bindings || [])
-    .filter((b) => !b.Hidden && b.RoleTypeKind !== ROLE_TYPE_GUEST && b.Name !== 'Limited Access')
+    .filter(
+      (b) =>
+        !b.Hidden &&
+        IMPLICIT_ROLE_TYPE_KINDS.indexOf(b.RoleTypeKind as number) === -1 &&
+        b.Name !== 'Limited Access'
+    )
     .map((b) => b.Name)
     .join(', ')
 
@@ -99,6 +107,8 @@ export class SiteService {
         )
         .top(500)() as Promise<{ PrincipalId: number; RoleDefinitionBindings: IRoleBinding[] }[]>
     ])
+    // A group left without a PermissionLevel holds no role on the site itself —
+    // the access preview relies on that (see AccessPreviewPanel).
     const permissionsByPrincipalId = new Map<number, string>()
     for (const ra of roleAssignments) {
       const names = groupPermissionNames(ra.RoleDefinitionBindings)

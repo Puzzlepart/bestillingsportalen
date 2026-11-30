@@ -335,7 +335,9 @@ export function useEditableColumn(
           typeDefaults?.defaultVisibility === 'Public'
             ? strings.Provision.PrivacyFieldOptionPublic
             : strings.Provision.PrivacyFieldOptionPrivate
-        const enableExternalSharing = getGlobalSetting('EnableExternalSharingByDefault') === 'true'
+        // The settings reader turns 'true' into the boolean true, so compare on the text form.
+        const enableExternalSharing =
+          String(getGlobalSetting('EnableExternalSharingByDefault')) === 'true'
         const defaultTeamify = typeDefaults?.teamify ?? false
 
         const defaultExpirationDate =
