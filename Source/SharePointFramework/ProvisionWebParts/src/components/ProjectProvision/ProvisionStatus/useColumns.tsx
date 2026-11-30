@@ -47,14 +47,13 @@ export const useColumns = (toast: any): TableColumnDefinition<IRequestItem>[] =>
                 href={request.siteUrl}
                 // SharePoint's page router takes clicks on links to pages in the tenant and
                 // swaps the page in place, where the new site's extensions do not start.
+                // The browser opens the tab itself: `window.open` from a timer can be stopped as a
+                // pop-up, and then nothing opened.
                 data-interception='off'
-                onClick={(e) => {
-                  context.setState({ showProvisionStatus: false })
-                  e.preventDefault()
-                  setTimeout(() => {
-                    window.open(request.siteUrl, '_blank')
-                  }, 100)
-                }}>
+                target='_blank'
+                rel='noopener noreferrer'
+                // Closed after the click is done, so the link is still there when the browser follows it.
+                onClick={() => setTimeout(() => context.setState({ showProvisionStatus: false }))}>
                 <Text truncate wrap={true}>
                   {request.displayName}
                 </Text>
