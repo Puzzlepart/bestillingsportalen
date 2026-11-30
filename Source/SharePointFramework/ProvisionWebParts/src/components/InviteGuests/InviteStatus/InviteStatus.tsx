@@ -36,7 +36,7 @@ export const InviteStatus: React.FC<IInviteStatusProps> = ({ mode }) => {
       <div className={styles.dialogTrigger}>
         {showStatusSummary && <StatusSummary />}
         <Button
-          appearance='subtle'
+          appearance='secondary'
           icon={<Open24Regular />}
           iconPosition='before'
           onClick={() => setDialogOpen(true)}
