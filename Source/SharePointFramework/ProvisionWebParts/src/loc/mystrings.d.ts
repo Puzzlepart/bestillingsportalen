@@ -126,6 +126,7 @@ declare interface IProvisionWebPartsStrings {
   AccessOneNotePlannerCalendar: string
   AccessNotGroupConnectedNote: string
   AccessSpGroupAddTemplate: string
+  AccessSpGroupNoSiteAccessNote: string
   AccessSpGroupCreateTemplate: string
   CancelButton: string
   ClearFieldLabel: string
@@ -343,6 +344,7 @@ declare interface IProvisionWebPartsStrings {
     DeletedSubmissionErrorToastTitle: string
     DeletedSubmissionErrorToastBody: string
     RequestedSource: string
+    RequestedSourceTeamsApp: string
     NotConfiguredTitle: string
     NotConfiguredText: string
     ExpirationDateNoneOption: string

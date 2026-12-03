@@ -7,11 +7,41 @@ Denne veiledningen forklarer hvordan du oppgraderer en eksisterende Bestillingsp
 Oppgraderingsprosessen lar deg:
 
 - Anvende de nyeste PnP-mal-oppdateringene (feltdefinisjoner, content types, views osv.)
-- Oppdatere Logic App-ene `ProcessProvisionRequest` og `ProcessGuestRequest` med de nyeste arbeidsflyt-forbedringene
+- Oppdatere alle Logic App-ene med de nyeste arbeidsflyt-forbedringene, pekt på områdets faktiske URL og liste-ID-er
 - Bygge og publisere SPFx-løsninger (f.eks. `InviteGuests`-webdelen) til tenant app-katalog
-- Registrere installasjonen i tenant-registeret `bp_ProvisionUrls` (storage entity) som webdelene og Teams-appen bruker til å finne området — eksisterende miljøer uten registeret får det opprettet ved første re-deploy; frem til da gjelder standard-URL-en `/sites/bestillingsportalen` som før
+- Registrere installasjonen i tenant-registeret `bp_ProvisionUrls` (storage entity) som webdelene og Teams-appen bruker til å finne området — eksisterende miljøer uten registeret får det opprettet ved første re-deploy; frem til da gjelder standard-URL-en `/sites/bestillingsportalen` som før. Skrivingen krever at NoScript er av på app-katalogen, så `deploy.ps1` slår det midlertidig av og på igjen etterpå. Feiler registreringen likevel, skriver skriptet ut en `WARNING` med kommandoene for manuell registrering
 - Beholde alle eksisterende listedata (provisioning types, innstillinger, bestillinger osv.)
 - Minimere nedetid og konfigurasjonsendringer
+
+## Oppgradere til 1.2.0: godkjenningsflyten erstattes
+
+I versjoner før 1.2.0 ble bestillinger godkjent av Power Automate-flyten `Provisioning Request Approval`, som ble importert manuelt i tjenestekontoens Power Platform-miljø. Fra 1.2.0 godkjennes de av Logic Appen **`ProcessApprovalRequest`**, som `deploy.ps1` deployer. Se [Godkjenningsflyt](./Approval-flow.md).
+
+> [!WARNING]
+> **Egne tilpasninger av flyten blir ikke med.** `ProcessApprovalRequest` er bygd på nytt fra standardflyten. Har dere endret `Provisioning Request Approval` selv, for eksempel e-posttekster, godkjennerlogikk, ekstra steg eller integrasjoner mot andre systemer, finnes ingen av endringene i Logic Appen etter oppgraderingen. Kartlegg tilpasningene **før** dere oppgraderer, og avgjør om de skal bygges inn i `Source/ARMTemplates/LogicApps/processapprovalrequest.json` etterpå. Standardflyten finnes i [v1.1.0](https://github.com/Puzzlepart/bestillingsportalen/blob/v1.1.0/Source/Flows/Bestillingsportalen-Flows_unmanaged.zip) (også i installasjonspakken i [1.1.0-releasen](https://github.com/Puzzlepart/bestillingsportalen/releases/tag/v1.1.0)), så dere kan sammenligne den med flyten i miljøet.
+
+Dette er uendret: innstillingene i `Provisioning Request Settings` (`ApproverEmail`, `PostToTeams`, `TeamsTeamID`/`TeamsChannelID`, påminnelser, forretningsenheter, `EnablePublicSpaceApprovalOnly`, `EnableAutoApproval`), godkjennerne i `Business Units`-listen og statusene bestillingene går gjennom.
+
+Dette er annerledes:
+
+- Godkjenning per e-post sendes med Outlook-connectorens «Send approval email» i stedet for Approvals. E-posten har Approve/Reject-knapper, men **ikke kommentarfelt**. Trenger dere begrunnelse fra godkjenneren, bruk Teams-metoden, som fortsatt har kommentarfelt. Approvals-appen i Teams brukes ikke lenger.
+- `DisableApprovalNotifications` har ingen funksjon lenger.
+- `EnableAutoApproval` slår nå av godkjenningen også for bestillinger som kommer inn som `Submitted` utenom webdelen.
+
+**Flyten og Logic Appen starter begge når en bestilling får `Status = Submitted`.** Kjører begge samtidig, får godkjennerne doble godkjenningsforespørsler, og statusen kan bli overskrevet. Følg derfor denne rekkefølgen:
+
+1. **Før oppgraderingen:** Kartlegg tilpasninger av flyten (se advarselen over). Logg inn på make.powerautomate.com som tjenestekontoen, og åpne flyten `Provisioning Request Approval` i løsningen «Bestillingsportalen Flows», klar til å skru den av. La den stå på: bestillinger som sendes inn mens skriptet kjører, godkjennes da som før.
+2. Kjør `./deploy.ps1 -Upgrade`. `ProcessApprovalRequest` deployes aktivert og bruker de eksisterende API-tilkoblingene, så ingen ny autorisering trengs. Er installasjonen eldre enn 1.2.0, minner skriptet om forberedelsene rett før spørsmålet «Continue with this deployment?», og spørsmålet venter til du er klar.
+3. **Straks oppgraderingen er ferdig:** Skru AV flyten. Skriptet minner om det i slutten av kjøringen. Fra Logic Appen er deployet et stykke ut i kjøringen til flyten er av, kan en bestilling som sendes inn, få to godkjenningsforespørsler, så hold den tiden kort.
+4. **Bestillinger som står i `Pending Approval`** ventet i flytkjøringer som nå er stoppet. Åpne `Provisioning Requests`-listen, filtrer på `Status = Pending Approval`, og sett statusen tilbake til `Submitted`. Logic Appen plukker dem opp innen et minutt og sender nye godkjenningsforespørsler.
+5. **Når én bestilling er godkjent og provisjonert:** Slett flyten og løsningen `BestillingsportalenFlows` fra Power Platform-miljøet. Tjenestekontoens tilkoblinger i Power Platform (Approvals, Outlook, SharePoint, Teams) kan også fjernes. Tilkoblingene i Azure skal beholdes.
+
+**Ble flyten aldri importert** (det finnes ingen løsning «Bestillingsportalen Flows» i tjenestekontoens standardmiljø), hopper du over punkt 1, 3, 4 og 5. Vær da oppmerksom på to ting:
+
+- **Godkjenningen begynner å virke etter oppgraderingen.** Uten flyten ble ingen bestillinger godkjent, med mindre `EnableAutoApproval` var slått på. Sjekk derfor `ApproverEmail`, Teams-innstillingene og `EnableAutoApproval` i `Provisioning Request Settings` **før** du oppgraderer, slik at godkjenningsforespørslene går til riktig sted. Se [Konfigurasjonsveiledningen, Steg 1](./Configuration-guide.md#steg-1-konfigurere-godkjenningsprosess).
+- **Bestillinger som allerede står som `Submitted`, blir ikke plukket opp av seg selv.** Logic Appen ser bare endringer etter at den er deployet. Skal de behandles, endrer du et felt på bestillingen, for eksempel `Comments`, mens statusen fortsatt er `Submitted`.
+
+Etter migreringen trenger ikke tjenestekontoen lenger Power Automate-lisens, System Customizer-rollen i standardmiljøet eller Power Platform Administrator-rollen.
 
 ## Oppgradering til 1.0.0 i tenanter med Prosjektportalen 365 — rekkefølgen er obligatorisk
 
@@ -29,7 +59,7 @@ Bruk oppgraderingsmodus når du vil:
 
 - Oppdatere en eksisterende Bestillingsportalen-installasjon til en nyere versjon
 - Anvende mal-endringer uten å nullstille listedata
-- Oppdatere den sentrale provisjonerings-Logic App-en
+- Oppdatere Logic App-ene
 - Få ny funksjonalitet eller feilrettinger uten en full nyinstallasjon
 
 **IKKE bruk oppgraderingsmodus for:**
@@ -50,10 +80,12 @@ Bruk oppgraderingsmodus når du vil:
    - Web parts og side-layouts
    - **Navigasjon beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egendefinerte nav-lenker bevares
 
-2. **Logic Apps**
+2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering
    - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen og kaller `ProcessGuests`
    - `ProcessGuests` — selve invitasjonsflyten mot Graph. Oppgraderes sammen med kalleren, siden de to utveksler felter (f.eks. bestilleren som skal registreres som gjestens sponsor)
+   - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
+   - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
    - Komplett erstatning av arbeidsflytene med nyeste versjon, oppdatert feilhåndtering
    - Med `enableGovernance = true` i `parameters.json` også de fire Teams governance-appene (`GovernanceNotify`, `GovernanceSync`, `GovernanceEndDate`, `GovernanceAnnualReview`), og app-rollene `TeamSettings.ReadWrite.All` og `Chat.Create`. Slik legges modulen til i en eksisterende installasjon: sett parameteren og kjør `deploy.ps1 -Upgrade`. PnP-malen må anvendes (svar `y` på prompten) første gang, slik at listene `Teams Governance` og `Governance Log` opprettes. Se [Teams governance](./Teams-governance.md).
 
@@ -64,8 +96,7 @@ Bruk oppgraderingsmodus når du vil:
 
 4. **SPFx-løsninger** (med mindre `-SkipSPFxDeploy` brukes)
    - Alle løsninger under `Source/SharePointFramework/*/` med `config/package-solution.json`
-   - `npm install` (kun ved første gang / hvis `node_modules` mangler) + `npm run build`
-   - `.sppkg` lastes opp til tenant app-katalog via `Add-PnPApp -Overwrite -Publish`
+   - Den ferdig bygde `.sppkg` i `sharepoint/solution/` lastes opp til tenant app-katalog via `Add-PnPApp -Overwrite -Publish`. Installasjonspakken har den på plass. Bare en klone uten bygd pakke, eller `-BuildSPFx`, kjører `npm install` og `npm run build`
    - Eksempel: `InviteGuests`-webdel for invitasjon av gjester
 
 ### ❌ Oppdateres IKKE i oppgraderingsmodus
@@ -92,7 +123,6 @@ Bruk oppgraderingsmodus når du vil:
    - Azure Automation Account
    - Innholdet i `CustomerSpecific`-runbooken (organisasjonens eget utvidelsespunkt — overskrives aldri; de tre repo-eide runbookene oppdateres derimot alltid fra `Source/Runbooks/`)
    - User-assigned managed identity (app-rollene synkroniseres likevel – `AssignUamiPermissions` kjøres også i oppgraderingsmodus)
-   - Andre Logic Apps (`GetSiteTemplates`, `GetHubSites` osv.)
    - API Connections
 
 ## Manuell opprydding etter oppgradering: Key Vault og Entra ID-appen
@@ -141,6 +171,9 @@ har en `Solution version`-linje som også viser hva miljøet står på fra før,
 SUMMARY viser `Version: <ny> (installed: <gammel>)` før du bekrefter, og DEPLOYMENT
 SUMMARY bekrefter overgangen med en `Version stamp`-linje.
 
+Alt dette lagres også i en loggfil per kjøring i `Source/Scripts/logs/`, så en tidligere
+oppgraderings pre-flight og summary kan leses igjen i ettertid.
+
 Er begge stedene tomme, er miljøet installert før versjonsstemplingen ble innført
 (1.0.0). Merk at `InstalledVersion` **ikke** oppdateres hvis en kjøring hadde
 komponenter som feilet — den gamle verdien beholdes med vilje, slik at en halvferdig
@@ -172,7 +205,7 @@ Før du starter oppgraderingen:
    - **Verifiser `requestsSiteAlias` mot områdets faktiske URL** hvis du regenererer parameterfila. Parameteren er ny i 1.0, og står den utfylt utledes ikke aliaset lenger fra `requestsSiteName`. Standardverdien `bestillingsportalen` treffer den vanlige URL-en (`/sites/bestillingsportalen`), men ligger området et annet sted, sett aliaset til det faktiske URL-segmentet — eller la parameteren stå tom, som gir gammel oppførsel. Feil verdi peker oppgraderingen på et annet område enn det du har i drift.
 
 5. **Forutsetninger for SPFx-deploy** (kan hoppes over med `-SkipSPFxDeploy`)
-   - Node.js installert (se `Source/SharePointFramework/ProvisionWebParts/.nvmrc` for versjon)
+   - Node.js installert (se `Source/SharePointFramework/ProvisionWebParts/.nvmrc` for versjon) – bare hvis SPFx-pakken skal bygges, altså fra en klone eller med `-BuildSPFx`. Installasjonspakken har den ferdig bygd
    - Tenant app-katalog må være opprettet i SharePoint Admin Center
    - PnP-appen må ha delegert `AllSites.FullControl` for å publisere til app-katalogen (interaktiv pålogging — kontoen som kjører skriptet må være SharePoint-administrator)
 
@@ -267,8 +300,8 @@ Skriptet vil:
 4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til)
 5. **Hente liste-ID-er** – Hente nødvendige liste-identifikatorer for Logic App-konfigurasjon (inkl. nye `Guest Requests`-listen)
 6. **Oppdatere runbooks og runtime environment** – `runbooks.bicep` oppretter/oppdaterer PowerShell 7.4-runtime-miljøet (`bestillingsportalen-ps74` med PnP.PowerShell 3.2), og runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres automatisk.
-7. **Installere Logic Apps** – Erstatte `ProcessProvisionRequest` og `ProcessGuestRequest` med nyeste versjoner
-8. **Bygge og publisere SPFx-pakker** – (Med mindre `-SkipSPFxDeploy`) Kjør `npm install`/`npm run build` og last opp `.sppkg` til tenant app-katalog
+7. **Installere Logic Apps** – Erstatte alle ti Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
+8. **Publisere SPFx-pakker** – (Med mindre `-SkipSPFxDeploy`) Last opp den ferdig bygde `.sppkg` til tenant app-katalog. Bygges først (`npm install`/`npm run build`) bare når pakka mangler, som i en klone, eller med `-BuildSPFx`
 9. **Fullføre** – Vise deployment summary
 
 ### Steg 4: Verifisering etter oppgradering
@@ -286,13 +319,14 @@ Når oppgraderingen er fullført:
 
 3. **Test arbeidsflyten**
    - Opprett en test-bestilling (bruk en enkel områdetype)
-   - Overvåk Logic App-kjøringen i Azure Portal
+   - Godkjenn den med godkjennings-e-post eller Teams-kort, avhengig av konfigurasjonen
+   - Overvåk Logic App-kjøringene i Azure Portal
    - Verifiser at området opprettes korrekt
 
 4. **Gjennomgå Logic Apps**
    - Gå til Azure Portal → Ressursgruppe → `ProcessProvisionRequest` Logic App
    - Sjekk kjørehistorikken og verifiser at den bruker nyeste definisjon
-   - Gjenta for `ProcessGuestRequest` Logic App
+   - Gjenta for `ProcessGuestRequest` og `ProcessApprovalRequest`. En `ProcessApprovalRequest`-kjøring står som `Running` mens den venter på godkjenneren, og det er normalt
    - **Husk:** SharePoint-koblingen (`bestillingsportalen-spo`) må kanskje re-autoriseres i Azure Portal etter oppgradering
 
 5. **Verifiser SPFx-løsninger** (hvis ikke `-SkipSPFxDeploy`)
@@ -326,6 +360,25 @@ Når ny funksjonalitet legges til i malen:
 1. PnP-malen legger til nye felt/lister automatisk
 2. Du må kanskje konfigurere nye provisioning types manuelt
 3. Oppdater Bestillingsportalen webdel eller Teams app hvis grensesnitt-endringer er nødvendig
+
+### Oppgradere runbooker og Logic App-er uten SharePoint-administrator
+
+Har du ikke rollen SharePoint-administrator, kan du likevel oppgradere Azure-delen. Du må være eier av Bestillingsportalen-området og ha Owner eller Contributor på ressursgruppen.
+
+```powershell
+./deploy.ps1 -ParametersPath ./parameters-<kunde>.json -Upgrade -SkipSharepointSite -SkipSPFxDeploy -SkipAppRoles
+```
+
+Med `-Upgrade -SkipSharepointSite -SkipSPFxDeploy` leser skriptet bare liste-ID-ene fra området og deployer runbookene og Logic App-ene. Svarer ikke tenant-admin-API-et, prøver skriptet å lese området direkte. Går det, står «SharePoint admin access» som `WARNING` i sjekklista, og kjøringen fortsetter.
+
+Dette blir ikke gjort i en slik kjøring:
+
+- PnP-malen anvendes ikke, så nye lister og felt kommer ikke med.
+- SPFx-pakken og Teams-appen publiseres ikke.
+- Instansregisteret `bp_ProvisionUrls` røres ikke.
+- App-roller tildeles ikke med `-SkipAppRoles`. Skriptet skriver ut kommandoen en Global Administrator kan kjøre.
+
+Krever versjonen du oppgraderer til endringer i malen eller webdelen, må en SharePoint-administrator kjøre en vanlig `-Upgrade` etterpå.
 
 ## Feilsøking
 
@@ -431,14 +484,18 @@ Bruk denne sjekklisten ved oppgradering:
 - [ ] Oppdater lokalt repository til nyeste versjon
 - [ ] Verifiser at `parameters.json` er oppdatert
 - [ ] Verifiser at tenant app-katalog finnes (hvis SPFx skal deployes)
-- [ ] Verifiser at Node.js er installert (hvis SPFx skal deployes)
+- [ ] Verifiser at Node.js er installert (bare hvis SPFx-pakken skal bygges – installasjonspakken har den ferdig bygd)
 - [ ] Varsle brukere om vedlikeholdsvindu
+- [ ] Fra før 1.2.0: kartlegg egne tilpasninger av Power Automate-flyten `Provisioning Request Approval`, og ha den åpen i make.powerautomate.com som tjenestekontoen, klar til å skru av (se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes))
 - [ ] Kjør `./deploy.ps1 -Upgrade` (og svar på «Site already exists»-prompten — eller bruk `-Force`, som svarer nei)
+- [ ] Fra før 1.2.0: skru AV Power Automate-flyten straks oppgraderingen er ferdig
 - [ ] Verifiser at området lastes korrekt
 - [ ] Sjekk at alle lister og data er intakte (inkl. ny `Guest Requests`-liste)
-- [ ] Test `ProcessProvisionRequest` med en eksempel-bestilling
+- [ ] Fra før 1.2.0: sett bestillinger som sto i `Pending Approval` tilbake til `Submitted`
+- [ ] Test `ProcessApprovalRequest` og `ProcessProvisionRequest` med en eksempel-bestilling (send inn, godkjenn, verifiser provisjonering)
+- [ ] Fra før 1.2.0: slett Power Automate-flyten og løsningen `BestillingsportalenFlows` når godkjenningen er verifisert
 - [ ] Test `ProcessGuestRequest` ved å invitere en gjest via webdelen
-- [ ] Gjennomgå Logic Apps-kjørehistorikk for begge
+- [ ] Gjennomgå Logic Apps-kjørehistorikk for alle tre
 - [ ] Re-autoriser API Connections i Azure Portal hvis nødvendig
 - [ ] Verifiser at SPFx-pakken vises som «Deployed» i app-katalog
 - [ ] Test ny funksjonalitet (hvis aktuelt)

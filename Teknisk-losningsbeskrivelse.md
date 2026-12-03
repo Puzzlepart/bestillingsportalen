@@ -8,14 +8,14 @@ Dokumentet er ment som et supplement til [Installasjonsveiledningen](./Deploymen
 
 ## 1. Overordnet arkitektur
 
-Bestillingsportalen er en Azure-basert løsning for styrt selvbetjening av samarbeidsområder i Microsoft 365 (Teams, Microsoft 365-grupper, SharePoint-områder og Viva Engage-fellesskap). Brukere bestiller områder via en SPFx-basert webdel/Teams-app. Bestillingene lagres i en SharePoint-liste, godkjennes via Power Automate, og provisjoneres automatisk av Azure Logic Apps, Microsoft Graph/SharePoint REST API og Azure Automation-runbooks.
+Bestillingsportalen er en Azure-basert løsning for styrt selvbetjening av samarbeidsområder i Microsoft 365 (Teams, Microsoft 365-grupper, SharePoint-områder og Viva Engage-fellesskap). Brukere bestiller områder via en SPFx-basert webdel/Teams-app. Bestillingene lagres i en SharePoint-liste, godkjennes og provisjoneres automatisk av Azure Logic Apps, Microsoft Graph/SharePoint REST API og Azure Automation-runbooks.
 
 I tillegg inneholder løsningen en frittstående **gjesteinvitasjonsflyt**: en egen SPFx-webdel (`InviteGuests`) lar brukere invitere eksterne gjester til et eksisterende område. Invitasjonene lagres i `Guest Requests`-listen og prosesseres av Logic Apps og en Automation-runbook.
 
 ``` mermaid
 graph TD
     A(SPFx Webdel / Teams App) --> |Bestilling| B[(SharePoint-liste: Provisioning Requests)]
-    B --> C(Power Automate: Provisioning Request Approval)
+    B --> C(Logic App: ProcessApprovalRequest)
     C --> D(Logic App: ProcessProvisionRequest)
     D --> E(User-assigned Managed Identity)
     E --> |SharePoint Site| H[SharePoint REST API]
@@ -64,7 +64,7 @@ Installasjonen utføres i sin helhet fra en administrators arbeidsstasjon med `d
 | SharePoint-område | Et gruppetilknyttet Team Site (navn fra `requestsSiteName` i `parameters.json`) som utgjør backend for løsningen. Tjenestekontoen settes som eier og site collection-administrator. |
 | Lister og biblioteker | PnP-provisjoneringsmal (`Bestillingsportalen.xml`) oppretter listene `Provisioning Requests`, `Guest Requests`, `Provisioning Request Settings`, `Provisioning Types`, `Site Templates`, `Teams Templates`, `Hub Sites`, `Business Units`, `IP Labels`, `Retention Labels`, `Time Zones`, `Locales`, `Teams Governance`, `Governance Log` samt dokumentbiblioteket `PnP Templates`. Se [Datalagre](./Data-stores.md) for full beskrivelse. |
 | Standardinnhold | Listeelementer (innstillinger, områdetyper, Teams-maler, tidssoner, språk) seedes av `<pnp:DataRows>`-blokker i PnP-malen (`Source/Templates/Objects/Lists/*.xml`) med `UpdateBehavior="Skip"`: eksisterende elementer røres aldri, manglende standardelementer legges til ved re-apply. Bilder og ikoner lastes opp til `SiteAssets`. |
-| SPFx-pakke i app-katalogen | `deploy.ps1` bygger SPFx-løsningene under `Source/SharePointFramework/` (npm) og publiserer dem tenant-wide i tenantens App Catalog (`Add-PnPApp -Overwrite -Publish`). Per i dag gjelder dette `bp-provision-web-parts.sppkg`, som inneholder bestillings-webdelen (`ProjectProvision`, også Teams-appen) og `InviteGuests`-webdelen. Kan hoppes over med `-SkipSPFxDeploy`. |
+| SPFx-pakke i app-katalogen | `deploy.ps1` publiserer SPFx-løsningene under `Source/SharePointFramework/` tenant-wide i tenantens App Catalog (`Add-PnPApp -Overwrite -Publish`). Installasjonspakken har dem ferdig bygd; en klone av repoet bygger dem (npm) ved første kjøring. Per i dag gjelder dette `bp-provision-web-parts.sppkg`, som inneholder bestillings-webdelen (`ProjectProvision`, også Teams-appen) og `InviteGuests`-webdelen. Kan hoppes over med `-SkipSPFxDeploy`. |
 
 ### 2.2 Microsoft Entra ID
 
@@ -82,7 +82,7 @@ Alle Azure-ressurser opprettes i en ny, dedikert ressursgruppe (navn fra `resour
 |--|--|
 | User-assigned managed identity | `bestillingsportalen-uami` (navn konfigurerbart via `uamiName`). Koblet til alle Logic Apps og brukt til alle HTTP-kall mot Microsoft Graph og SharePoint REST samt Automation-API-tilkoblingen. |
 | Azure Automation-konto | `bestillingsportalen-auto` (Free SKU) med **systemtildelt managed identity**. Runbookene `ConfigureSpace` (etterkonfigurasjon av provisjonerte områder), `AddGuestToSite` (legger gjester til M365-gruppen, SharePoint-brukergrupper og/eller en felles Entra-gjestegruppe) og `GetSiteTemplates` kjører i et **PowerShell 7.4 runtime environment** (`bestillingsportalen-ps74`) med `PnP.PowerShell` 3.2 og Az-pakken. **Merk at portalens standard Runbooks-blad viser disse som «PowerShell 5.1»** – en [dokumentert begrensning](https://learn.microsoft.com/en-us/azure/automation/runtime-environment-overview#limitations) i den gamle opplevelsen, som ikke kjenner runtime environments over 7.2. Faktisk versjon ses under **Runtime environments**, og `deploy.ps1` verifiserer og rapporterer den ved hver kjøring. Kontoen har i tillegg variablene `tenantId` og `logoUrl`. Runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres av installasjonsskriptet — endringer gjort direkte i Azure Portal overskrives ved deploy/oppgradering. Unntaket er `CustomerSpecific`: et utvidelsespunkt som kjøres rett etter `ConfigureSpace` ved provisjonering, opprettes med tomt innhold og **aldri** overskrives — organisasjonens egne tilpasninger legges der. |
-| Logic Apps (9 stk.) | `ProcessProvisionRequest` (hovedmotor – provisjonerer godkjente bestillinger), `ProcessGuestRequest` (trigges av nye elementer i `Guest Requests`-listen, kaller `ProcessGuests` og `AddGuestToSite`-runbooken), `ProcessGuests` (inviterer gjestebrukere via Graph), `CheckSiteExists` (sjekker om område/URL finnes, inkl. papirkurv), `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings` og `SyncLabels` (synkroniserer hhv. hub-områder, site-maler, Teams-maler, gruppeinnstillinger og sensitivitetsmerker fra tenanten til SharePoint-listene; kjører ukentlig som standard). Med `enableGovernance` kommer i tillegg de fire governance-appene, se kapittel 6. |
+| Logic Apps (10 stk.) | `ProcessProvisionRequest` (hovedmotor – provisjonerer godkjente bestillinger), `ProcessApprovalRequest` (godkjenning av innsendte bestillinger, se 2.4), `ProcessGuestRequest` (trigges av nye elementer i `Guest Requests`-listen, kaller `ProcessGuests` og `AddGuestToSite`-runbooken), `ProcessGuests` (inviterer gjestebrukere via Graph), `CheckSiteExists` (sjekker om område/URL finnes, inkl. papirkurv), `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings` og `SyncLabels` (synkroniserer hhv. hub-områder, site-maler, Teams-maler, gruppeinnstillinger og sensitivitetsmerker fra tenanten til SharePoint-listene; kjører ukentlig som standard). Med `enableGovernance` kommer i tillegg de fire governance-appene, se kapittel 6. |
 | API-tilkoblinger (5 stk.) | `bestillingsportalen-spo` (SharePoint Online), `bestillingsportalen-o365` (Office 365 Outlook), `bestillingsportalen-o365users` (Office 365 Users) og `bestillingsportalen-teams` (Microsoft Teams) er delegated-only og autoriseres manuelt med tjenestekontoen etter installasjon. `bestillingsportalen-automation` (Azure Automation) autentiserer med den user-assigned managed identityen og krever ingen manuell autorisering. |
 
 **Navnekonvensjon for Azure-ressursene.** Alle ressurser i gruppa følger mønsteret `bestillingsportalen-<rolle>` — arbeidsbelastning først, rollen som **suffiks**: `-uami`, `-auto`, `-ps74`, `-spo`, `-o365`, `-o365users`, `-teams`, `-automation`. Poenget er at alt som hører til løsningen sorterer sammen alfabetisk i portalen og i `az resource list`. Ressursgruppa selv er det bevisste unntaket (`rg-bestillingsportalen`): den velges i en annen liste enn ressursene i den, og der er typeforkortelsen først mer lesbar.
@@ -91,13 +91,11 @@ Dette avviker fra [Microsofts CAF-abbreviasjonsliste](https://learn.microsoft.co
 
 > **Ressursnavnene er billige å velge, dyre å endre.** Bare `resourceGroupName` og `uamiName` er parametre; resten er hardkodet i bicep- og ARM-malene. Endrer du `uamiName` på et miljø i drift, oppretter deploy en **ny** identitet: den gamle beholder sine app-roller og RBAC-tildelinger på Automation-kontoen og må ryddes bort manuelt, og Logic Apps kan feile med `403 Authorization_RequestDenied` til de nye app-rollene har propagert (managed identity-tokens caches i opptil ~24 timer). Sett navnene ved førstegangs installasjon og la dem stå.
 
-### 2.4 Power Automate
+### 2.4 Godkjenning
 
-Én flyt leveres med løsningen (`Source/Flows/Bestillingsportalen-Flows_unmanaged.zip` — importeres manuelt som tjenestekontoen, se Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md)) og kjører i tjenestekontoens kontekst:
+Godkjenningen kjøres av Logic Appen **`ProcessApprovalRequest`**, som deployes av `deploy.ps1` sammen med de andre Logic Appene. Den trigges når en bestilling i `Provisioning Requests`-listen får status `Submitted`, og setter status `Approved` eller `Rejected`, som `ProcessProvisionRequest` plukker opp. Den støtter godkjenning via godkjennings-e-post med Approve/Reject-knapper (Office 365 Outlook-connectoren) eller adaptive cards i en Teams-kanal, og kan slås av med `EnableAutoApproval`. Den bruker de delegerte API-tilkoblingene for SharePoint, Outlook og Teams, og kjører dermed som tjenestekontoen. Se [Godkjenningsflyt](./Approval-flow.md).
 
-- **Provisioning Request Approval** – godkjenningsprosessen. Trigges når en bestilling i `Provisioning Requests`-listen får status `Submitted`. Støtter godkjenning via Power Automate Approvals eller adaptive cards i en Teams-kanal. Er avslått som standard og må aktiveres etter installasjon. Se [Godkjenningsflyt](./Approval-flow.md).
-
-Flyten bruker seeded Power Automate-lisenser og krever ikke premium-lisensiering.
+Før versjon 1.2.0 lå godkjenningen i Power Automate-flyten `Provisioning Request Approval`, som ble importert manuelt i tjenestekontoens Power Platform-miljø. Løsningen har ingen Power Platform-komponenter fra 1.2.0.
 
 ### 2.5 Klient (SPFx)
 
@@ -112,7 +110,7 @@ Flyten bruker seeded Power Automate-lisenser og krever ikke premium-lisensiering
 |--|--|--|
 | **Global Administrator** | Opprette/godkjenne PnP PowerShell app registration. | Kun nødvendig under installasjon. |
 | **Owner på Azure-abonnementet** | Kjøre `deploy.ps1`: opprette ressursgruppe, managed identity, Automation-konto, Logic Apps og API-tilkoblinger, inkl. RBAC-tildelinger i bicep-malen. | Abonnementet MÅ tilhøre samme Entra ID-tenant som Microsoft 365. |
-| **SharePoint Administrator** | Opprette og konfigurere SharePoint-området og publisere SPFx-pakker til App Catalog under `deploy.ps1`. | Samme konto som over (kontoen som kjører `deploy.ps1` bør også være Power Platform- og Teams-administrator). |
+| **SharePoint Administrator** | Opprette og konfigurere SharePoint-området og publisere SPFx-pakker til App Catalog under `deploy.ps1`. | Samme konto som over (kontoen som kjører `deploy.ps1` bør også være Teams-administrator). |
 | Rettighet til å tildele app-roller til managed identities | `deploy.ps1` tildeler Graph-/SharePoint-app-roller til både den user-assigned identityen (`AssignUamiPermissions`) og Automation-kontoens systemtildelte identitet. | Krever Global Administrator, ev. Privileged Role Administrator + Cloud Application Administrator. `Source/Scripts/AssignPermissionsToManagedIdentity.ps1` kan brukes til manuell reparasjon/tildeling. |
 
 ### 3.2 PnP PowerShell app registration (midlertidig installasjonsidentitet)
@@ -134,7 +132,7 @@ Denne app-registreringen kan **slettes, eller tilgangene fjernes, etter fullfør
 ### 3.4 Arbeidsstasjon, tenant og nettverk
 
 - Windows 10/11 med PowerShell 7.4 (eller nyere) og Azure CLI installert.
-- Node.js 22.14.0 eller nyere (kun nødvendig for SPFx-bygg; kan hoppes over med `-SkipSPFxDeploy`).
+- Node.js 22.14.0 eller nyere (kun nødvendig for SPFx-bygg fra en klone av repoet; installasjonspakken har pakken ferdig bygd).
 - PowerShell-moduler: `PnP.PowerShell` (3.2 eller nyere), `Az`, `WriteAscii`.
 - Tenant App Catalog må være opprettet i SharePoint Admin Center (for publisering av SPFx-pakker).
 - Execution Policy satt til `Unrestricted` under installasjonen.
@@ -193,9 +191,8 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 
 | Tilgang | Brukes til |
 |--|--|
-| Identitet bak de delegerte API-tilkoblingene (Outlook, Users, SharePoint, Teams) | Sende e-postvarsler, lese brukerprofiler, lese/skrive i SharePoint-listene og poste adaptive cards i Teams – i delegert kontekst fra Logic Apps og flytene. Connectorene støtter ikke managed identity. |
+| Identitet bak de delegerte API-tilkoblingene (Outlook, Users, SharePoint, Teams) | Sende e-postvarsler, lese brukerprofiler, lese/skrive i SharePoint-listene og poste adaptive cards i Teams – i delegert kontekst fra Logic Apps. Connectorene støtter ikke managed identity. |
 | Eier/site collection-administrator på Bestillingsportalen-området | Drift av backend-listene. |
-| Eier av Power Automate-flyten | Flyten `Provisioning Request Approval` kjører i tjenestekontoens kontekst. |
 | Medlem av godkjennings-teamet i Teams | Kreves kun ved bruk av adaptive card-godkjenning, for å kunne poste kort i kanalen. |
 
 ### 4.4 Sluttbrukere og administratorer
@@ -204,8 +201,8 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 |--|--|--|
 | Sluttbrukere (bestillere) | Lesetilgang (`Visitors`) til Bestillingsportalen-området, samt `Edit` på `Provisioning Requests`-listen (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
 | Brukere av `InviteGuests`-webdelen | Skrivetilgang til `Guest Requests`-listen på Bestillingsportalen-området. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). |
-| Godkjennere | Mottar godkjenningsoppgaver (Approvals) eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
-| Administratorer av løsningen | Medlemskap i administratorgruppen (`AdminGroupId` i innstillingslisten); flytene kan i tillegg deles med dem for innsyn i kjøringer. | Innstillingsskjermen i appen vises kun for medlemmer av denne gruppen. |
+| Godkjennere | Mottar godkjennings-e-post eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
+| Administratorer av løsningen | Medlemskap i administratorgruppen (`AdminGroupId` i innstillingslisten); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Innstillingsskjermen i appen vises kun for medlemmer av denne gruppen. |
 
 ## 5. Hemmeligheter – livssyklus
 
@@ -239,7 +236,7 @@ graph TD
 
 - [Teams governance](./Teams-governance.md) – den valgfrie modulen for livssyklusstyring av team
 - [Installasjonsveiledning](./Deployment-guide.md) – steg-for-steg-installasjon (den skriptede delen)
-- [Konfigurasjonsveiledning](./Configuration-guide.md) – godkjenningsoppsett, flyt-import, deling og verifisering
+- [Konfigurasjonsveiledning](./Configuration-guide.md) – godkjenningsoppsett, deling og verifisering
 - [Datatilgang og sikkerhet](./Data-access-security.md) – detaljert tilgangsbeskrivelse
 - [Datalagre](./Data-stores.md) – alle SharePoint-lister og felter
 - [Godkjenningsflyt](./Approval-flow.md) – godkjenningsprosessen

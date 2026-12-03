@@ -39,7 +39,7 @@ Pakkedefinisjonen finnes i [`package.json`](./Source/SharePointFramework/Provisi
 
 ## 2. Overordnet arkitektur
 
-Klientappen oppretter ikke områder eller gjester direkte. Den validerer input og skriver forespørsler til SharePoint. Godkjenning og provisjonering utføres asynkront av Power Automate, Azure Logic Apps og Azure Automation.
+Klientappen oppretter ikke områder eller gjester direkte. Den validerer input og skriver forespørsler til SharePoint. Godkjenning og provisjonering utføres asynkront av Azure Logic Apps og Azure Automation.
 
 ```mermaid
 flowchart LR
@@ -49,7 +49,7 @@ flowchart LR
     SPFX -->|Ny gjesteforespørsel| GR[(Guest Requests)]
     SPFX -->|Delegert User.ReadBasic.All| GRAPHLOOKUP[Microsoft Graph brukeroppslag]
 
-    PR --> PA[Power Automate godkjenning]
+    PR --> PA[ProcessApprovalRequest]
     PA --> PPR[ProcessProvisionRequest]
     PPR -->|User-assigned managed identity| GRAPH[Microsoft Graph og SharePoint REST]
     PPR --> AUTO[Azure Automation]
@@ -69,7 +69,7 @@ flowchart LR
 | ------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------- |
 | SPFx mot SharePoint                   | Innlogget bruker via SPFx/PnPjs                     | Brukeren kan bare lese og skrive det SharePoint-tillatelsene gir adgang til.    |
 | SPFx mot Microsoft Graph              | Innlogget bruker, delegert `User.ReadBasic.All`     | Brukes bare til å finne eksisterende brukere ved gjesteinvitasjon.              |
-| Godkjenningsflyt og connector-varsler | Tjenestekonto                                       | Power Automate, e-post og Teams-connectorer kjører som den autoriserte kontoen. |
+| Godkjenning og connector-varsler      | Tjenestekonto                                       | SharePoint-, e-post- og Teams-connectorene kjører som den autoriserte kontoen.  |
 | Logic Apps mot Graph og SharePoint    | User-assigned managed identity                      | Utfører tenantoperasjoner uten secret eller sertifikat.                         |
 | Automation-runbooks                   | Automation-kontoens systemtildelte managed identity | Utfører PnP PowerShell-operasjoner mot tenant og målområder.                    |
 
@@ -221,11 +221,11 @@ Payloaden omfatter blant annet:
 
 Personfeltene fjernes fra det første `add`-kallet og skrives etterpå med `validateUpdateListItem`, slik at SharePoint løser principalene. Feiler dette, forsøker tjenesten å slette det ufullstendige elementet og returnerer en egen brukeroppløsningsfeil.
 
-Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `Approved`. Ellers settes de til `Submitted`.
+Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `Approved`. Ellers settes de til `Submitted`. `ProcessApprovalRequest` leser samme innstilling og godkjenner automatisk `Submitted`-bestillinger som kommer inn utenom appen.
 
 ## 5. Innstillinger brukt av bestillingsflaten
 
-`ProvisionService.getProvisionRequestSettings` leser `Provisioning Request Settings`, filtrerer bort rader med `PowerAppOnly` og konverterer tekstverdiene `true` og `false` til boolske verdier.
+`ProvisionService.getProvisionRequestSettings` leser `Provisioning Request Settings` og konverterer tekstverdiene `true` og `false` til boolske verdier.
 
 | Nøkkel                           | Bruk i SPFx-klienten                                                        |
 | -------------------------------- | --------------------------------------------------------------------------- |
@@ -243,7 +243,7 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `MinimumOwners`                  | Minimum antall eiere; ugyldig verdi faller tilbake til 1.                   |
 | `UseNamingConventions`           | Velger global navnekonvensjon fremfor typekonvensjon.                       |
 | `NamingConvention`               | Prefiks, suffiks og attributtbasert navngivning.                            |
-| `EnableExternalSharingByDefault` | Skal styre standardverdi for ekstern deling. Se kjent begrensning nedenfor. |
+| `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
 
 `ProjectProvision` bruker PnPjs session-cache for innstillinger, provisjoneringstyper, maler og merker. En endring i SharePoint kan derfor kreve ny fane eller nettleserøkt før den leses på nytt. Gjesteforespørsler og `TeamsAppConfig.json` omfattes ikke av denne cachen.
 
@@ -290,7 +290,7 @@ Synlighet i klienten er ikke tilgangskontroll. Beskytt innstillingslistene med S
 
 ### Tillatelser for sluttbrukere
 
-Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). Oppsettet er beskrevet i Steg 3 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
+Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). Oppsettet er beskrevet i Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
 
 | Hvor                                                     | Minste tillatelse | Hvorfor                                                                                                                                                                                                                             |
 | -------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -310,7 +310,7 @@ sequenceDiagram
     participant User as Bruker
     participant App as ProjectProvision
     participant List as Provisioning Requests
-    participant Flow as Power Automate
+    participant Flow as ProcessApprovalRequest
     participant Logic as ProcessProvisionRequest
     participant Auto as ConfigureSpace
     participant Custom as CustomerSpecific
@@ -329,7 +329,7 @@ sequenceDiagram
     Logic->>List: Space Created eller feilstilling
 ```
 
-Godkjenningsflyten er ikke en del av React-appen. Den leveres som Power Automate-løsning og er beskrevet i [Godkjenningsflyt](./Approval-flow.md).
+Godkjenningen er ikke en del av React-appen. Den utføres av Logic Appen `ProcessApprovalRequest` og er beskrevet i [Godkjenningsflyt](./Approval-flow.md).
 
 [`ProcessProvisionRequest`](./Source/ARMTemplates/LogicApps/processprovisionrequest.json) poller etter godkjente bestillinger. Den oppretter grupper, team, områder eller fellesskap, oppdaterer status og kaller [`ConfigureSpace.ps1`](./Source/Runbooks/ConfigureSpace.ps1) for PnP-baserte ettersteg. Automation-jobbens faktiske status kontrolleres eksplisitt fordi connectoren kan returnere HTTP 200 selv om runbook-jobben feilet.
 
@@ -482,13 +482,42 @@ sequenceDiagram
     Logic->>Guests: Inviter eller finn gjest
     Guests->>List: GuestId og InviteRedeemUrl
     Logic->>Runbook: Tildel valgt tilgang
-    Runbook-->>Logic: Jobbstatus
+    Runbook-->>Logic: Jobbstatus og hva gjesten kan åpne
     Logic->>List: Invited eller Failed
+    Logic->>User: E-post til gjesten, tilpasset tilgangen
 ```
 
 [`ProcessGuestRequest`](./Source/ARMTemplates/LogicApps/processguestrequest.json) poller nye elementer, kaller [`ProcessGuests`](./Source/ARMTemplates/LogicApps/processguests.json) og starter [`AddGuestToSite.ps1`](./Source/Runbooks/AddGuestToSite.ps1). Bestilleren registreres som sponsor i Entra ID.
 
 Dersom deployment-parameteren `guestEntraGroup` er satt, legger `AddGuestToSite` hver invitert gjest til i den angitte Entra ID-gruppen. Verdien kan være gruppens objekt-ID eller et entydig visningsnavn. Feil ved gruppeoppslag eller medlemskap gjør gjesteforespørselen mislykket.
+
+#### E-posten til gjesten
+
+E-posten skal stemme med tilgangen gjesten har fått. `AddGuestToSite` avslutter derfor med å finne ut hva gjesten kan åpne, og skriver resultatet som JSON etter `##RESULT##` på siste utdatalinje:
+
+```json
+{ "siteAccess": false, "links": [{ "title": "Tegninger", "url": "https://contoso.sharepoint.com/sites/prosjekt/Tegninger" }] }
+```
+
+| Felt         | Betydning                                                                                             |
+| ------------ | ----------------------------------------------------------------------------------------------------- |
+| `siteAccess` | `true` når gjesten kan åpne selve området: medlemskap i Microsoft 365-gruppen, eller en SharePoint-gruppe med rettigheter på området. |
+| `links`      | Bibliotek og lister med egne rettigheter der gruppen har en rettighet. Fylles bare ut når `siteAccess` er `false`. |
+
+«Begrenset tilgang» (`RoleTypeKind` 1 og 9) teller ikke som tilgang, fordi SharePoint legger den til automatisk på overordnede nivåer. Skjulte lister og `_catalogs` tas ikke med. Innhold som er delt på mappe- eller filnivå, listes ikke.
+
+`ProcessGuestRequest` henter jobbens utdata og velger e-post:
+
+| Resultat                              | Handling                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `siteAccess` er `true`, ny gjest      | `Send_guest_invitation_email` med innløsningslenken, som sender gjesten videre til området. |
+| `siteAccess` er `true`, kjent gjest   | `Send_site_access_email` med lenke til området.                                            |
+| `siteAccess` er `false`, `links` fylt | `Send_library_access_email` med lenke til hvert bibliotek.                                 |
+| `siteAccess` er `false`, `links` tom  | Ingen e-post.                                                                              |
+
+I e-posten med biblioteklenker brukes ikke innløsningslenken, fordi den sender gjesten til områdets forside. En ny gjest godtar i stedet gjestetilgangen ved første innlogging via en av biblioteklenkene. Innløsningslenken ligger fortsatt i `InviteRedeemUrl` og kan kopieres fra statuslisten.
+
+Finner ikke Logic Appen `##RESULT##` i utdataene, for eksempel fordi runbooken er eldre enn Logic Appen, lenker e-posten til området som før.
 
 Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoint-papirkurven. Dette er nødvendig fordi Logic App-triggeren reagerer på nye elementer, men betyr at den opprinnelige raden ikke blir liggende i aktiv listehistorikk.
 
@@ -639,18 +668,17 @@ Følgende punkter beskriver dagens implementasjon, ikke bare planlagt funksjon:
 
 1. **Intern kanal har ingen standard backend-handling.** Flagget videresendes, men `ConfigureSpace` oppretter eller fjerner ingen kanal.
 2. **Intern kanal er skjult og deaktivert som standard.** Både feltdefinisjon, globale innstillinger og `readOnlyGroupLogic` må harmonere for at brukeren skal kunne velge den.
-3. **Standard ekstern deling har en typeuoverensstemmelse.** Innstillingsleseren konverterer `true` til boolsk `true`, mens standardverdilogikken sammenligner med tekstverdien `'true'`. `EnableExternalSharingByDefault` aktiverer derfor ikke standardvalget i dagens klientkode.
-4. **Statusfilter er ikke implementert.** Søk og sortering fungerer, men filterkommandoen er deaktivert.
-5. **Innstillingsredigering er ikke implementert.** `ProvisionSettings` er i praksis skrivebeskyttet.
-6. **Typekonfigurasjon er additiv.** Den kan skjule og kreve flere felt, men ikke oppheve `hidden` eller `required` fra grunnfeltet.
-7. **Teams-konfigurasjon valideres bare syntaktisk.** Ukjente eller ugyldige egenskaper kan lagres så lenge JSON-en er gyldig.
-8. **Graph-oppslagsfeil tolkes som ikke funnet.** Tillatelses- eller tjenestefeil i gjesteoppslaget kan derfor se ut som en ny bruker.
-9. **Status er ikke sanntid.** SharePoint-triggerne poller og gir forsinkelse.
-10. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses.
-11. **Klienttelemetri er begrenset.** Det finnes ingen sentral klientlogging eller Application Insights-korrelasjon.
-12. **Automatisert testdekning er smal.** De viktigste integrasjonsgrensene verifiseres primært gjennom reelle tenanttester.
-13. **Statuskolonnenes wrapper-defaults avviker fra komponent-defaults.** Manglende lagrede egenskaper for enkelte gjestekolonner tolkes som `false` av webpart-wrapperen.
-14. **`InviteGuests` leveres ikke som egen Teams-appfane.** SPFx-manifestet støtter Teams-hosting, men den pakkede personlige Teams-appen eksponerer bare `ProjectProvision`.
+3. **Statusfilter er ikke implementert.** Søk og sortering fungerer, men filterkommandoen er deaktivert.
+4. **Innstillingsredigering er ikke implementert.** `ProvisionSettings` er i praksis skrivebeskyttet.
+5. **Typekonfigurasjon er additiv.** Den kan skjule og kreve flere felt, men ikke oppheve `hidden` eller `required` fra grunnfeltet.
+6. **Teams-konfigurasjon valideres bare syntaktisk.** Ukjente eller ugyldige egenskaper kan lagres så lenge JSON-en er gyldig.
+7. **Graph-oppslagsfeil tolkes som ikke funnet.** Tillatelses- eller tjenestefeil i gjesteoppslaget kan derfor se ut som en ny bruker.
+8. **Status er ikke sanntid.** SharePoint-triggerne poller og gir forsinkelse.
+9. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses.
+10. **Klienttelemetri er begrenset.** Det finnes ingen sentral klientlogging eller Application Insights-korrelasjon.
+11. **Automatisert testdekning er smal.** De viktigste integrasjonsgrensene verifiseres primært gjennom reelle tenanttester.
+12. **Statuskolonnenes wrapper-defaults avviker fra komponent-defaults.** Manglende lagrede egenskaper for enkelte gjestekolonner tolkes som `false` av webpart-wrapperen.
+13. **`InviteGuests` leveres ikke som egen Teams-appfane.** SPFx-manifestet støtter Teams-hosting, men den pakkede personlige Teams-appen eksponerer bare `ProjectProvision`.
 
 Tekniske feil bør vurderes opp mot [Feilhåndtering](./Error-handling.md), mens sikkerhetsendringer alltid må vurderes mot [Datatilgang og sikkerhet](./Data-access-security.md).
 
