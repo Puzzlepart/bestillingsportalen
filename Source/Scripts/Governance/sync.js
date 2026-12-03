@@ -18,17 +18,20 @@ function sync() {
     ['Get_groups_page', L.graph('GET', GROUPS_URL)],
     ['Set_Groups', L.setVar('Groups', "@body('Get_groups_page')?['value']")],
     ['Set_GroupsNextLink', L.setVar('GroupsNextLink', "@{coalesce(body('Get_groups_page')?['@odata.nextLink'], '')}")],
-    ['Until_all_groups_pages', {
-      type: 'Until',
-      expression: "@equals(variables('GroupsNextLink'), '')",
-      limit: { count: 500, timeout: 'PT2H' },
-      actions: L.seq([
-        ['Get_next_groups_page', L.graph('GET', "@{variables('GroupsNextLink')}")],
-        ['Union_groups', L.compose("@union(variables('Groups'), body('Get_next_groups_page')?['value'])")],
-        ['Update_Groups', L.setVar('Groups', "@outputs('Union_groups')")],
-        ['Update_GroupsNextLink', L.setVar('GroupsNextLink', "@{coalesce(body('Get_next_groups_page')?['@odata.nextLink'], '')}")],
-      ]),
-    }],
+    // Until runs its body before testing the condition - only enter it when there is a next page.
+    ['Check_more_groups_pages', L.cond("@not(equals(variables('GroupsNextLink'), ''))", L.seq([
+      ['Until_all_groups_pages', {
+        type: 'Until',
+        expression: "@equals(variables('GroupsNextLink'), '')",
+        limit: { count: 500, timeout: 'PT2H' },
+        actions: L.seq([
+          ['Get_next_groups_page', L.graph('GET', "@{variables('GroupsNextLink')}")],
+          ['Union_groups', L.compose("@union(variables('Groups'), body('Get_next_groups_page')?['value'])")],
+          ['Update_Groups', L.setVar('Groups', "@outputs('Union_groups')")],
+          ['Update_GroupsNextLink', L.setVar('GroupsNextLink', "@{coalesce(body('Get_next_groups_page')?['@odata.nextLink'], '')}")],
+        ]),
+      }],
+    ]))],
   ]));
 
   const newGroup = "items('For_each_new_group')";

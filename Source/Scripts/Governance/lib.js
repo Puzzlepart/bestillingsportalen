@@ -167,19 +167,26 @@ function spGetAllScope(prefix, firstUri, varName) {
       [`Get_${prefix}_page`, spGet(firstUri)],
       [`Set_${varName}`, setVar(varName, `@body('Get_${prefix}_page')?['value']`)],
       [`Set_${next}`, setVar(next, `@{coalesce(body('Get_${prefix}_page')?['odata.nextLink'], '')}`)],
+      // An Until loop runs its body before it tests the condition, so it is only
+      // entered when the first page has a next link - a single page has none.
       [
-        `Until_all_${prefix}_pages`,
-        {
-          type: 'Until',
-          expression: `@equals(variables('${next}'), '')`,
-          limit: { count: 200, timeout: 'PT2H' },
-          actions: seq([
-            [`Get_next_${prefix}_page`, spGet(`@{variables('${next}')}`)],
-            [`Union_${prefix}`, compose(`@union(variables('${varName}'), body('Get_next_${prefix}_page')?['value'])`)],
-            [`Update_${varName}`, setVar(varName, `@outputs('Union_${prefix}')`)],
-            [`Update_${next}`, setVar(next, `@{coalesce(body('Get_next_${prefix}_page')?['odata.nextLink'], '')}`)],
-          ]),
-        },
+        `Check_more_${prefix}_pages`,
+        cond(`@not(equals(variables('${next}'), ''))`, seq([
+          [
+            `Until_all_${prefix}_pages`,
+            {
+              type: 'Until',
+              expression: `@equals(variables('${next}'), '')`,
+              limit: { count: 200, timeout: 'PT2H' },
+              actions: seq([
+                [`Get_next_${prefix}_page`, spGet(`@{variables('${next}')}`)],
+                [`Union_${prefix}`, compose(`@union(variables('${varName}'), body('Get_next_${prefix}_page')?['value'])`)],
+                [`Update_${varName}`, setVar(varName, `@outputs('Union_${prefix}')`)],
+                [`Update_${next}`, setVar(next, `@{coalesce(body('Get_next_${prefix}_page')?['odata.nextLink'], '')}`)],
+              ]),
+            },
+          ],
+        ])),
       ],
     ])
   );

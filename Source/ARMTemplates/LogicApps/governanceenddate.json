@@ -246,62 +246,69 @@
                                         ]
                                     }
                                 },
-                                "Until_all_items_pages": {
-                                    "type": "Until",
-                                    "expression": "@equals(variables('ItemsNextLink'), '')",
-                                    "limit": {
-                                        "count": 200,
-                                        "timeout": "PT2H"
-                                    },
+                                "Check_more_items_pages": {
+                                    "type": "If",
+                                    "expression": "@not(equals(variables('ItemsNextLink'), ''))",
                                     "actions": {
-                                        "Get_next_items_page": {
-                                            "type": "Http",
-                                            "inputs": {
-                                                "method": "GET",
-                                                "uri": "@{variables('ItemsNextLink')}",
-                                                "headers": {
-                                                    "Accept": "application/json;odata=nometadata"
+                                        "Until_all_items_pages": {
+                                            "type": "Until",
+                                            "expression": "@equals(variables('ItemsNextLink'), '')",
+                                            "limit": {
+                                                "count": 200,
+                                                "timeout": "PT2H"
+                                            },
+                                            "actions": {
+                                                "Get_next_items_page": {
+                                                    "type": "Http",
+                                                    "inputs": {
+                                                        "method": "GET",
+                                                        "uri": "@{variables('ItemsNextLink')}",
+                                                        "headers": {
+                                                            "Accept": "application/json;odata=nometadata"
+                                                        },
+                                                        "authentication": {
+                                                            "audience": "[parameters('spoRootSiteUrl')]",
+                                                            "identity": "[variables('uamiId')]",
+                                                            "type": "ManagedServiceIdentity"
+                                                        }
+                                                    },
+                                                    "runAfter": {}
                                                 },
-                                                "authentication": {
-                                                    "audience": "[parameters('spoRootSiteUrl')]",
-                                                    "identity": "[variables('uamiId')]",
-                                                    "type": "ManagedServiceIdentity"
+                                                "Union_items": {
+                                                    "type": "Compose",
+                                                    "inputs": "@union(variables('Items'), body('Get_next_items_page')?['value'])",
+                                                    "runAfter": {
+                                                        "Get_next_items_page": [
+                                                            "Succeeded"
+                                                        ]
+                                                    }
+                                                },
+                                                "Update_Items": {
+                                                    "type": "SetVariable",
+                                                    "inputs": {
+                                                        "name": "Items",
+                                                        "value": "@outputs('Union_items')"
+                                                    },
+                                                    "runAfter": {
+                                                        "Union_items": [
+                                                            "Succeeded"
+                                                        ]
+                                                    }
+                                                },
+                                                "Update_ItemsNextLink": {
+                                                    "type": "SetVariable",
+                                                    "inputs": {
+                                                        "name": "ItemsNextLink",
+                                                        "value": "@{coalesce(body('Get_next_items_page')?['odata.nextLink'], '')}"
+                                                    },
+                                                    "runAfter": {
+                                                        "Update_Items": [
+                                                            "Succeeded"
+                                                        ]
+                                                    }
                                                 }
                                             },
                                             "runAfter": {}
-                                        },
-                                        "Union_items": {
-                                            "type": "Compose",
-                                            "inputs": "@union(variables('Items'), body('Get_next_items_page')?['value'])",
-                                            "runAfter": {
-                                                "Get_next_items_page": [
-                                                    "Succeeded"
-                                                ]
-                                            }
-                                        },
-                                        "Update_Items": {
-                                            "type": "SetVariable",
-                                            "inputs": {
-                                                "name": "Items",
-                                                "value": "@outputs('Union_items')"
-                                            },
-                                            "runAfter": {
-                                                "Union_items": [
-                                                    "Succeeded"
-                                                ]
-                                            }
-                                        },
-                                        "Update_ItemsNextLink": {
-                                            "type": "SetVariable",
-                                            "inputs": {
-                                                "name": "ItemsNextLink",
-                                                "value": "@{coalesce(body('Get_next_items_page')?['odata.nextLink'], '')}"
-                                            },
-                                            "runAfter": {
-                                                "Update_Items": [
-                                                    "Succeeded"
-                                                ]
-                                            }
                                         }
                                     },
                                     "runAfter": {
