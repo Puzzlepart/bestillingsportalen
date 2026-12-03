@@ -87,6 +87,7 @@ Bruk oppgraderingsmodus når du vil:
    - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
    - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
    - Komplett erstatning av arbeidsflytene med nyeste versjon, oppdatert feilhåndtering
+   - Med `enableGovernance = true` i `parameters.json` også de fire Teams governance-appene (`GovernanceNotify`, `GovernanceSync`, `GovernanceEndDate`, `GovernanceAnnualReview`), og app-rollene `TeamSettings.ReadWrite.All` og `Chat.Create`. Slik legges modulen til i en eksisterende installasjon: sett parameteren og kjør `deploy.ps1 -Upgrade`. PnP-malen må anvendes (svar `y` på prompten) første gang, slik at listene `Teams Governance` og `Governance Log` opprettes. Se [Teams governance](./Teams-governance.md).
 
 3. **Runbooks** — `runbooks.bicep` deployes ALLTID, også med `-SkipBicepDeploy`
    - De repo-eide runbookene (`ConfigureSpace`, `GetSiteTemplates`, `AddGuestToSite`, `CreateGroupWithLanguage`) + PowerShell 7.4-runtime-miljøet opprettes/oppdateres
