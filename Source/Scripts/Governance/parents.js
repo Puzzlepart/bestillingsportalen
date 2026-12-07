@@ -75,7 +75,12 @@ const dryRunLog = (loop, what) => logFor(loop, 'DryRun', `Tørrkjøring: ${what}
 function notifyLoop({ loop, from, type, newStatus, logAction, logTitle, reuseChat, topic }) {
   const p = loop.replace(/^For_each_/, '');
   const chatId = `outputs('Chat_id_${p}')`;
-  const buildMembers = L.select(`@outputs('Owners_${p}')`, {
+  // The service account owns every team the portal creates, and it is added to the
+  // chat separately (by UPN) - leave it out here, or Graph rejects the chat with
+  // "Duplicate chat members".
+  const chatOwners = L.query(`@outputs('Owners_${p}')`,
+    "@not(equals(toLower(coalesce(item()?['upn'], '')), toLower(parameters('ServiceAccountUPN'))))");
+  const buildMembers = L.select(`@body('Chat_owners_${p}')`, {
     '@@odata.type': '#microsoft.graph.aadUserConversationMember',
     roles: ['owner'],
     'user@odata.bind': "https://graph.microsoft.com/v1.0/users('@{item()?['id']}')",
@@ -89,8 +94,8 @@ function notifyLoop({ loop, from, type, newStatus, logAction, logTitle, reuseCha
   // First notifications get a fresh chat (the owners may have changed since the
   // last one); reminders reuse the chat of the first notification when it exists.
   const chatSteps = reuseChat
-    ? [[`Check_new_chat_needed_${p}`, L.cond(`@empty(${existingChat})`, L.seq([[`Build_chat_members_${p}`, buildMembers], [`Create_chat_${p}`, createChat]]))]]
-    : [[`Build_chat_members_${p}`, buildMembers], [`Create_chat_${p}`, createChat]];
+    ? [[`Check_new_chat_needed_${p}`, L.cond(`@empty(${existingChat})`, L.seq([[`Chat_owners_${p}`, chatOwners], [`Build_chat_members_${p}`, buildMembers], [`Create_chat_${p}`, createChat]]))]]
+    : [[`Chat_owners_${p}`, chatOwners], [`Build_chat_members_${p}`, buildMembers], [`Create_chat_${p}`, createChat]];
   const chatStepName = chatSteps[chatSteps.length - 1][0];
   const chatIdExpr = reuseChat
     ? `@if(empty(${existingChat}), actions('Create_chat_${p}')?['outputs']?['body']?['id'], ${existingChat})`

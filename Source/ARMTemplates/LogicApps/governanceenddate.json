@@ -442,10 +442,22 @@
                                                     ]
                                                 }
                                             },
+                                            "Chat_owners_first_notification": {
+                                                "type": "Query",
+                                                "inputs": {
+                                                    "from": "@outputs('Owners_first_notification')",
+                                                    "where": "@not(equals(toLower(coalesce(item()?['upn'], '')), toLower(parameters('ServiceAccountUPN'))))"
+                                                },
+                                                "runAfter": {
+                                                    "Owner_names_first_notification": [
+                                                        "Succeeded"
+                                                    ]
+                                                }
+                                            },
                                             "Build_chat_members_first_notification": {
                                                 "type": "Select",
                                                 "inputs": {
-                                                    "from": "@outputs('Owners_first_notification')",
+                                                    "from": "@body('Chat_owners_first_notification')",
                                                     "select": {
                                                         "@@odata.type": "#microsoft.graph.aadUserConversationMember",
                                                         "roles": [
@@ -455,7 +467,7 @@
                                                     }
                                                 },
                                                 "runAfter": {
-                                                    "Owner_names_first_notification": [
+                                                    "Chat_owners_first_notification": [
                                                         "Succeeded"
                                                     ]
                                                 }
@@ -743,10 +755,18 @@
                                                 "type": "If",
                                                 "expression": "@empty(coalesce(items('For_each_reminder')?['GovernanceChatId'], ''))",
                                                 "actions": {
+                                                    "Chat_owners_reminder": {
+                                                        "type": "Query",
+                                                        "inputs": {
+                                                            "from": "@outputs('Owners_reminder')",
+                                                            "where": "@not(equals(toLower(coalesce(item()?['upn'], '')), toLower(parameters('ServiceAccountUPN'))))"
+                                                        },
+                                                        "runAfter": {}
+                                                    },
                                                     "Build_chat_members_reminder": {
                                                         "type": "Select",
                                                         "inputs": {
-                                                            "from": "@outputs('Owners_reminder')",
+                                                            "from": "@body('Chat_owners_reminder')",
                                                             "select": {
                                                                 "@@odata.type": "#microsoft.graph.aadUserConversationMember",
                                                                 "roles": [
@@ -755,7 +775,11 @@
                                                                 "user@odata.bind": "https://graph.microsoft.com/v1.0/users('@{item()?['id']}')"
                                                             }
                                                         },
-                                                        "runAfter": {}
+                                                        "runAfter": {
+                                                            "Chat_owners_reminder": [
+                                                                "Succeeded"
+                                                            ]
+                                                        }
                                                     },
                                                     "Create_chat_reminder": {
                                                         "type": "Http",
