@@ -172,6 +172,26 @@
   color: var(--colorNeutralForeground3);
 }
 
+// «Hele området» står sist, skilt fra bibliotekene
+.treeSite {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.treeSiteWarning {
+  margin-bottom: 8px;
+}
+
+// Ikon for biblioteker og mapper med egne tillatelser
+.treeUnique {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: -4px;
+  color: var(--colorPaletteMarigoldForeground2);
+  cursor: help;
+}
+
 .treeToday {
   font-size: var(--fontSizeBase200);
   color: var(--colorNeutralForeground3);

@@ -597,6 +597,7 @@ declare interface IProvisionWebPartsStrings {
     NoBroken: string
     SiteAccessLabel: string
     SiteAccessHint: string
+    SiteAccessWarning: string
     InheritsFromLibrary: string
     InheritsFromSite: string
     PreviewSiteText: string
@@ -629,6 +630,8 @@ declare interface IProvisionWebPartsStrings {
     BadgeChanged: string
     BadgeRemoved: string
     CannotBeShared: string
+    UniqueFolderTooltip: string
+    UniqueLibraryTooltip: string
     NoLibraries: string
     PreviewTitle: string
     PreviewAdd: string
