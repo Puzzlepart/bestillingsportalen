@@ -17,12 +17,38 @@ export interface ISiteGroup {
 // guests to. Filtered out of the SP group dropdown.
 const SYSTEM_GROUP_PREFIXES = ['Limited Access System Group', 'SharingLinks']
 
+export interface IRoleBinding {
+  Name: string
+  Hidden?: boolean
+  RoleTypeKind?: number
+}
+
 // RoleTypeKind of 'Limited Access' (Guest = 1) and 'Web-Only Limited Access'
 // (RestrictedGuest = 9): implicit grants that open nothing by themselves.
 const IMPLICIT_ROLE_TYPE_KINDS = [1, 9]
 
+/**
+ * The permission levels to show for a group, e.g. «Lese». Limited Access is
+ * the implicit grant SharePoint adds when a principal has permissions on a
+ * child item, so it says nothing at group level. It is recognised by type and
+ * the Hidden flag, not by name, because the name is localised («Begrenset
+ * tilgang» on Norwegian sites).
+ */
+export const groupPermissionNames = (bindings: IRoleBinding[]): string =>
+  (bindings || [])
+    .filter(
+      (b) =>
+        !b.Hidden &&
+        IMPLICIT_ROLE_TYPE_KINDS.indexOf(b.RoleTypeKind as number) === -1 &&
+        b.Name !== 'Limited Access'
+    )
+    .map((b) => b.Name)
+    .join(', ')
+
 export interface ISiteContext {
   isGroupConnected: boolean
+  /** Title of the site, used to show group names without the site prefix. */
+  webTitle?: string
   groupId?: string
   associatedVisitorGroupId?: number
   associatedVisitorGroupTitle?: string
@@ -40,17 +66,22 @@ export class SiteService {
   public async getSiteContext(): Promise<ISiteContext> {
     // GroupId lives on the Site object (not Web). Selecting it from web returns
     // undefined silently — has bitten us before in the AddGuestToSite runbook.
-    const [site, visitorGroup] = await Promise.all([
+    const [site, visitorGroup, web] = await Promise.all([
       this.sp.site.select('GroupId')() as Promise<{ GroupId?: string }>,
       this.sp.web.associatedVisitorGroup
         .select('Id', 'Title')()
         .then((g) => g as { Id: number; Title: string })
-        .catch(() => undefined)
+        .catch(() => undefined),
+      this.sp.web
+        .select('Title')()
+        .then((w) => w as { Title: string })
+        .catch((): undefined => undefined)
     ])
     const isGroupConnected =
       !!site.GroupId && site.GroupId !== '00000000-0000-0000-0000-000000000000'
     return {
       isGroupConnected,
+      webTitle: web?.Title,
       groupId: isGroupConnected ? site.GroupId : undefined,
       associatedVisitorGroupId: visitorGroup?.Id,
       associatedVisitorGroupTitle: visitorGroup?.Title
@@ -68,24 +99,19 @@ export class SiteService {
         .top(500)() as Promise<ISiteGroup[]>,
       this.sp.web.roleAssignments
         .expand('RoleDefinitionBindings')
-        .select('PrincipalId', 'RoleDefinitionBindings/Name', 'RoleDefinitionBindings/RoleTypeKind')
-        .top(500)() as Promise<
-        { PrincipalId: number; RoleDefinitionBindings: { Name: string; RoleTypeKind: number }[] }[]
-      >
+        .select(
+          'PrincipalId',
+          'RoleDefinitionBindings/Name',
+          'RoleDefinitionBindings/Hidden',
+          'RoleDefinitionBindings/RoleTypeKind'
+        )
+        .top(500)() as Promise<{ PrincipalId: number; RoleDefinitionBindings: IRoleBinding[] }[]>
     ])
-    // 'Limited Access' is the implicit grant SP adds when a principal has
-    // permissions on a child item — not meaningful as a group-level role.
-    // Matched on RoleTypeKind because the role NAME is localized per site
-    // language ('Begrenset tilgang' on a Norwegian site). A group left without
-    // a PermissionLevel therefore holds no role on the site itself — the access
-    // preview relies on that (see AccessPreviewPanel).
+    // A group left without a PermissionLevel holds no role on the site itself —
+    // the access preview relies on that (see AccessPreviewPanel).
     const permissionsByPrincipalId = new Map<number, string>()
     for (const ra of roleAssignments) {
-      const names = ra.RoleDefinitionBindings.filter(
-        (r) => IMPLICIT_ROLE_TYPE_KINDS.indexOf(r.RoleTypeKind) === -1
-      )
-        .map((r) => r.Name)
-        .join(', ')
+      const names = groupPermissionNames(ra.RoleDefinitionBindings)
       if (names) permissionsByPrincipalId.set(ra.PrincipalId, names)
     }
     // Admin-configured allow/hidden terms: a group matches a term when its title
