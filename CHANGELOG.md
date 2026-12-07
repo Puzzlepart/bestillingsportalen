@@ -2,9 +2,9 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
-## Uutgitt
+## 1.2.0 - 07.12.2026
 
-Planlagt som **1.2.0**. Oppgraderingen krever manuelle steg i Power Automate, se under.
+Oppgraderingen krever manuelle steg i Power Automate, se under.
 
 ### Viktig før oppgradering
 
