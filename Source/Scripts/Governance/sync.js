@@ -66,15 +66,15 @@ function sync() {
     ...L.settingsActions(),
     ['Scope_-_Get_all_groups', graphPages],
     ['Scope_-_Get_governance_items', L.spGetAllScope('items',
-      `${L.listUrl('GovernanceListId')}/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,Visibility,GroupDescription,GovernanceStatus&$top=5000`, 'Items')],
+      `${L.listUrl('GovernanceListId')}/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,Visibility,GroupDescription,GovernanceStatus,InPortalScope&$top=5000`, 'Items')],
     ['Scope_-_Get_requests', L.spGetAllScope('requests',
       `${L.listUrl('RequestsListId')}/items?$select=GroupId,ExpirationDate&$top=5000`, 'Requests')],
     ['Filter_requests_with_group', L.query("@variables('Requests')", "@not(empty(item()?['GroupId']))")],
     ['Select_request_group_ids', L.select("@body('Filter_requests_with_group')", "@item()?['GroupId']")],
     // GovernanceScope=Portal limits governance to groups ordered through Bestillingsportalen
     ['Filter_groups_in_scope', L.query("@variables('Groups')", `@or(not(${PORTAL_SCOPE}), contains(body('Select_request_group_ids'), item()?['id']))`)],
-    ['Filter_teams_in_scope', L.query("@body('Filter_groups_in_scope')", "@contains(coalesce(item()?['resourceProvisioningOptions'], json('[]')), 'Team')")],
-    ['Select_team_ids', L.select("@body('Filter_teams_in_scope')", "@item()?['id']")],
+    ['Filter_all_teams', L.query("@variables('Groups')", "@contains(coalesce(item()?['resourceProvisioningOptions'], json('[]')), 'Team')")],
+    ['Select_team_ids', L.select("@body('Filter_all_teams')", "@item()?['id']")],
     ['For_each_batch', archiveBatch],
     ['Select_all_group_ids', L.select("@variables('Groups')", "@item()?['id']")],
     ['Select_item_guids', L.select("@variables('Items')", "@item()?['ObjectGUID']")],
@@ -91,11 +91,19 @@ function sync() {
         Visibility: `@{coalesce(${newGroup}?['visibility'], 'Private')}`,
         GroupCreatedDateTime: `@{${newGroup}?['createdDateTime']}`,
         GroupDescription: `@{coalesce(${newGroup}?['description'], '')}`,
+        InPortalScope: `@contains(body('Select_request_group_ids'), ${newGroup}?['id'])`,
         // Only a date the orderer chose - see EnableExpirationDate / Teams-governance.md
         EndDate: `@if(and(${USE_EXPIRATION}, greater(length(body('Lookup_request')), 0), not(empty(first(body('Lookup_request'))?['ExpirationDate']))), first(body('Lookup_request'))?['ExpirationDate'], null)`,
         ExcludeFromGovernance: false,
         GovernanceStatus: `@{if(contains(variables('ArchivedTeamIds'), ${newGroup}?['id']), 'Archived', 'Active')}`,
         ArchivedDate: `@if(contains(variables('ArchivedTeamIds'), ${newGroup}?['id']), utcNow(), null)`,
+      })],
+    ]), 10)],
+    ['Filter_portal_scope_changes', L.query("@variables('Items')",
+      "@not(equals(item()?['InPortalScope'], contains(body('Select_request_group_ids'), item()?['ObjectGUID'])))")],
+    ['For_each_portal_scope_change', L.foreach("@body('Filter_portal_scope_changes')", L.seq([
+      ['Update_portal_scope', L.spUpdate('GovernanceListId', "@{items('For_each_portal_scope_change')?['ID']}", {
+        InPortalScope: `@contains(body('Select_request_group_ids'), items('For_each_portal_scope_change')?['ObjectGUID'])`,
       })],
     ]), 10)],
     ['For_each_existing_group', L.foreach("@body('Filter_existing_groups')", L.seq([

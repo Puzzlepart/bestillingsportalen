@@ -172,7 +172,16 @@ actions['Scope_-_Handle_response'] = {
     ['Get_responder', L.compose("@coalesce(body('Post_adaptive_card_and_wait_for_a_response')?['responder']?['displayName'], body('Post_adaptive_card_and_wait_for_a_response')?['responder']?['userPrincipalName'], 'Ukjent')")],
     ['Get_responder_upn', L.compose("@body('Post_adaptive_card_and_wait_for_a_response')?['responder']?['userPrincipalName']")],
     ['Get_message_id', L.compose("@body('Post_adaptive_card_and_wait_for_a_response')?['messageId']")],
-    ['Switch_on_action_id', { type: 'Switch', expression: "@outputs('Get_response_data')?['actionId']", cases }],
+    ['Get_team_status_before_response', L.graph('GET', `https://graph.microsoft.com/v1.0/teams/${teamId}?$select=isArchived`)],
+    ['Check_team_archived_before_response', L.cond(
+      "@equals(body('Get_team_status_before_response')?['isArchived'], true)",
+      L.seq([
+        ['Card_already_archived', L.compose(C.resolved.alreadyArchived)],
+        ['Update_card_already_archived', updateCard('Card_already_archived')],
+        ['Log_stale_response', logAs('StaleResponseIgnored', 'Svar etter arkivering ignorert', "@{outputs('Get_responder')} svarte etter at teamet allerede var arkivert. Svaret ble ikke brukt til å endre teamet.")],
+      ])
+    )],
+    ['Switch_on_action_id', { type: 'Switch', expression: "@if(equals(body('Get_team_status_before_response')?['isArchived'], true), 'ignore-archived-response', outputs('Get_response_data')?['actionId'])", cases }],
   ]),
 };
 

@@ -137,6 +137,11 @@ function cards(lang, ctx) {
       facts([teamFact, [T('Besvart av:', 'Svara av:', 'Responded by:'), responder]]),
       text(T('Teamet var allerede slettet da svaret kom inn.', 'Teamet var allereie sletta då svaret kom inn.', 'The team had already been deleted when the response arrived.'), { spacing: 'Medium' }),
     ]),
+    alreadyArchived: card([
+      header('default', T('ℹ️ Teamet er allerede arkivert', 'ℹ️ Teamet er allereie arkivert', 'ℹ️ The team is already archived')),
+      facts([teamFact, [T('Besvart av:', 'Svara av:', 'Responded by:'), responder]]),
+      text(T('Teamet var allerede arkivert da svaret kom inn. Svaret ble ikke brukt til å endre teamet.', 'Teamet var allereie arkivert då svaret kom inn. Svaret vart ikkje brukt til å endre teamet.', 'The team was already archived when the response arrived. The response was not used to change the team.'), { spacing: 'Medium' }),
+    ]),
   };
 
   const expired = card([

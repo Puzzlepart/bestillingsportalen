@@ -337,7 +337,7 @@
                                     "type": "Http",
                                     "inputs": {
                                         "method": "GET",
-                                        "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceListId')}')/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,Visibility,GroupDescription,GovernanceStatus&$top=5000",
+                                        "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceListId')}')/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,Visibility,GroupDescription,GovernanceStatus,InPortalScope&$top=5000",
                                         "headers": {
                                             "Accept": "application/json;odata=nometadata"
                                         },
@@ -608,10 +608,10 @@
                                 ]
                             }
                         },
-                        "Filter_teams_in_scope": {
+                        "Filter_all_teams": {
                             "type": "Query",
                             "inputs": {
-                                "from": "@body('Filter_groups_in_scope')",
+                                "from": "@variables('Groups')",
                                 "where": "@contains(coalesce(item()?['resourceProvisioningOptions'], json('[]')), 'Team')"
                             },
                             "runAfter": {
@@ -623,11 +623,11 @@
                         "Select_team_ids": {
                             "type": "Select",
                             "inputs": {
-                                "from": "@body('Filter_teams_in_scope')",
+                                "from": "@body('Filter_all_teams')",
                                 "select": "@item()?['id']"
                             },
                             "runAfter": {
-                                "Filter_teams_in_scope": [
+                                "Filter_all_teams": [
                                     "Succeeded"
                                 ]
                             }
@@ -878,6 +878,7 @@
                                             "Visibility": "@{coalesce(items('For_each_new_group')?['visibility'], 'Private')}",
                                             "GroupCreatedDateTime": "@{items('For_each_new_group')?['createdDateTime']}",
                                             "GroupDescription": "@{coalesce(items('For_each_new_group')?['description'], '')}",
+                                            "InPortalScope": "@contains(body('Select_request_group_ids'), items('For_each_new_group')?['id'])",
                                             "EndDate": "@if(and(equals(toLower(coalesce(outputs('Settings')?['EnableExpirationDate'], 'false')), 'true'), greater(length(body('Lookup_request')), 0), not(empty(first(body('Lookup_request'))?['ExpirationDate']))), first(body('Lookup_request'))?['ExpirationDate'], null)",
                                             "ExcludeFromGovernance": false,
                                             "GovernanceStatus": "@{if(contains(variables('ArchivedTeamIds'), items('For_each_new_group')?['id']), 'Archived', 'Active')}",
@@ -903,6 +904,56 @@
                             },
                             "runAfter": {
                                 "Filter_existing_groups": [
+                                    "Succeeded"
+                                ]
+                            }
+                        },
+                        "Filter_portal_scope_changes": {
+                            "type": "Query",
+                            "inputs": {
+                                "from": "@variables('Items')",
+                                "where": "@not(equals(item()?['InPortalScope'], contains(body('Select_request_group_ids'), item()?['ObjectGUID'])))"
+                            },
+                            "runAfter": {
+                                "For_each_new_group": [
+                                    "Succeeded"
+                                ]
+                            }
+                        },
+                        "For_each_portal_scope_change": {
+                            "type": "Foreach",
+                            "foreach": "@body('Filter_portal_scope_changes')",
+                            "actions": {
+                                "Update_portal_scope": {
+                                    "type": "Http",
+                                    "inputs": {
+                                        "method": "POST",
+                                        "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceListId')}')/items(@{items('For_each_portal_scope_change')?['ID']})",
+                                        "headers": {
+                                            "Accept": "application/json;odata=nometadata",
+                                            "Content-Type": "application/json;odata=nometadata",
+                                            "IF-MATCH": "*",
+                                            "X-HTTP-Method": "MERGE"
+                                        },
+                                        "body": {
+                                            "InPortalScope": "@contains(body('Select_request_group_ids'), items('For_each_portal_scope_change')?['ObjectGUID'])"
+                                        },
+                                        "authentication": {
+                                            "audience": "[parameters('spoRootSiteUrl')]",
+                                            "identity": "[variables('uamiId')]",
+                                            "type": "ManagedServiceIdentity"
+                                        }
+                                    },
+                                    "runAfter": {}
+                                }
+                            },
+                            "runtimeConfiguration": {
+                                "concurrency": {
+                                    "repetitions": 10
+                                }
+                            },
+                            "runAfter": {
+                                "Filter_portal_scope_changes": [
                                     "Succeeded"
                                 ]
                             }
@@ -1041,7 +1092,7 @@
                                 }
                             },
                             "runAfter": {
-                                "For_each_new_group": [
+                                "For_each_portal_scope_change": [
                                     "Succeeded"
                                 ]
                             }

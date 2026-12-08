@@ -181,6 +181,9 @@
     <Field DisplayName="Exclude From Governance" Description="Unnta teamet fra governance (ingen varsler, arkivering eller sletting)" Format="Dropdown" IsModern="TRUE" Name="ExcludeFromGovernance" Title="Exclude From Governance" Type="Boolean" ID="{04a7afec-35f2-4d35-b08e-55abd76815b2}" StaticName="ExcludeFromGovernance">
       <Default>0</Default>
     </Field>
+    <Field DisplayName="In Portal Scope" Description="Om teamet er bestilt gjennom Bestillingsportalen - vedlikeholdes av GovernanceSync" Format="Dropdown" IsModern="TRUE" Name="InPortalScope" Title="In Portal Scope" Type="Boolean" ID="{b815f605-45fc-431e-8bcc-5239e2b1eb5d}" StaticName="InPortalScope">
+      <Default>0</Default>
+    </Field>
     <Field DisplayName="Governance Status" Description="Nåværende governance-status - settes av logikkappene" FillInChoice="FALSE" Format="Dropdown" IsModern="TRUE" Name="GovernanceStatus" Title="Governance Status" Type="Choice" ID="{be40d974-a7bb-4a87-8cca-f6ed2d907c95}" StaticName="GovernanceStatus">
       <Default>Active</Default>
       <CHOICES>

@@ -11,14 +11,16 @@ const DAYS_REMIND = L.SI('GovernanceReminderDays', '14');
 const DAYS_DELETE = L.SI('GovernanceDeleteAfterDays', '90');
 const DAYS_REVIEW = L.SI('GovernanceAnnualReviewDays', '365');
 const DELETION = L.SB('GovernanceEnableDeletion', 'false');
+const PORTAL_SCOPE = `equals(toLower(${L.S('GovernanceScope', 'All')}), 'portal')`;
 
 const F = (loop, field) => `items('${loop}')?['${field}']`;
-const ITEM_SELECT = 'ID,Title,ObjectGUID,GroupType,OwnersJSON,EndDate,ExcludeFromGovernance,GovernanceStatus,LastNotificationDate,LastAnnualReviewDate,ArchivedDate,GovernanceChatId,GroupCreatedDateTime';
+const ITEM_SELECT = 'ID,Title,ObjectGUID,GroupType,OwnersJSON,EndDate,ExcludeFromGovernance,InPortalScope,GovernanceStatus,LastNotificationDate,LastAnnualReviewDate,ArchivedDate,GovernanceChatId,GroupCreatedDateTime';
 
 // Conditions shared by every governance filter (item() is a governance list item)
 const BASE = [
   "equals(item()?['GroupType'], 'Team')",
   "not(equals(item()?['ExcludeFromGovernance'], true))",
+  `or(not(${PORTAL_SCOPE}), equals(item()?['InPortalScope'], true))`,
 ];
 const ownersJson = (x) => `json(if(empty(${x}), '[]', ${x}))`;
 const HAS_OWNERS = `not(empty(${ownersJson("item()?['OwnersJSON']")}))`;
@@ -345,7 +347,7 @@ function annualReview() {
       passed(`addDays(item()?['LastNotificationDate'], ${DAYS_REMIND})`)))],
     ['Filter_escalate', L.query(items, where(NO_END, "equals(item()?['GovernanceStatus'], 'AnnualReviewReminded')", "not(empty(item()?['LastNotificationDate']))",
       passed(`addDays(item()?['LastNotificationDate'], ${DAYS_REMIND})`)))],
-    ['Filter_ownerless', L.query(items, `@and(not(equals(item()?['ExcludeFromGovernance'], true)), not(equals(item()?['GovernanceStatus'], 'Deleted')), not(equals(item()?['GovernanceStatus'], 'Archived')), not(${HAS_OWNERS}))`)],
+    ['Filter_ownerless', L.query(items, where("not(equals(item()?['GovernanceStatus'], 'Deleted'))", "not(equals(item()?['GovernanceStatus'], 'Archived'))", `not(${HAS_OWNERS})`))],
     ['For_each_annual_review', notifyLoop({
       loop: 'For_each_annual_review', from: "body('Filter_annual_review')", type: 'annual-review', newStatus: 'AnnualReviewNotified',
       logAction: 'AnnualReviewNotification', logTitle: 'Årlig gjennomgang sendt', reuseChat: false, topic: ['Årlig gjennomgang', 'Årleg gjennomgang', 'Annual review'],

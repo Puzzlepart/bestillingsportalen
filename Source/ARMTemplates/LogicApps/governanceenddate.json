@@ -210,7 +210,7 @@
                                     "type": "Http",
                                     "inputs": {
                                         "method": "GET",
-                                        "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceListId')}')/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,EndDate,ExcludeFromGovernance,GovernanceStatus,LastNotificationDate,LastAnnualReviewDate,ArchivedDate,GovernanceChatId,GroupCreatedDateTime&$top=5000",
+                                        "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceListId')}')/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,EndDate,ExcludeFromGovernance,InPortalScope,GovernanceStatus,LastNotificationDate,LastAnnualReviewDate,ArchivedDate,GovernanceChatId,GroupCreatedDateTime&$top=5000",
                                         "headers": {
                                             "Accept": "application/json;odata=nometadata"
                                         },
@@ -345,7 +345,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), not(empty(item()?['EndDate'])), equals(item()?['GovernanceStatus'], 'Active'), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), lessOrEquals(ticks(addDays(item()?['EndDate'], mul(-1, int(coalesce(outputs('Settings')?['GovernanceNotifyDaysBeforeEndDate'], '30'))))), ticks(utcNow())))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), not(empty(item()?['EndDate'])), equals(item()?['GovernanceStatus'], 'Active'), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), lessOrEquals(ticks(addDays(item()?['EndDate'], mul(-1, int(coalesce(outputs('Settings')?['GovernanceNotifyDaysBeforeEndDate'], '30'))))), ticks(utcNow())))"
                             },
                             "runAfter": {
                                 "Service_account_member": [
@@ -357,7 +357,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), not(empty(item()?['EndDate'])), equals(item()?['GovernanceStatus'], 'EndDateNotified'), not(empty(item()?['LastNotificationDate'])), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), not(empty(item()?['EndDate'])), equals(item()?['GovernanceStatus'], 'EndDateNotified'), not(empty(item()?['LastNotificationDate'])), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))"
                             },
                             "runAfter": {
                                 "Filter_first_notification": [
@@ -369,7 +369,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), not(empty(item()?['EndDate'])), lessOrEquals(ticks(item()?['EndDate']), ticks(utcNow())), or(equals(item()?['GovernanceStatus'], 'EndDateConfirmed'), and(equals(item()?['GovernanceStatus'], 'EndDateReminded'), not(empty(item()?['LastNotificationDate'])), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), not(empty(item()?['EndDate'])), lessOrEquals(ticks(item()?['EndDate']), ticks(utcNow())), or(equals(item()?['GovernanceStatus'], 'EndDateConfirmed'), and(equals(item()?['GovernanceStatus'], 'EndDateReminded'), not(empty(item()?['LastNotificationDate'])), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))))"
                             },
                             "runAfter": {
                                 "Filter_reminder": [
@@ -381,7 +381,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), equals(toLower(coalesce(outputs('Settings')?['GovernanceEnableDeletion'], 'false')), 'true'), not(empty(item()?['EndDate'])), equals(item()?['GovernanceStatus'], 'Archived'), not(empty(item()?['ArchivedDate'])), lessOrEquals(ticks(addDays(item()?['ArchivedDate'], int(coalesce(outputs('Settings')?['GovernanceDeleteAfterDays'], '90')))), ticks(utcNow())))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), equals(toLower(coalesce(outputs('Settings')?['GovernanceEnableDeletion'], 'false')), 'true'), not(empty(item()?['EndDate'])), equals(item()?['GovernanceStatus'], 'Archived'), not(empty(item()?['ArchivedDate'])), lessOrEquals(ticks(addDays(item()?['ArchivedDate'], int(coalesce(outputs('Settings')?['GovernanceDeleteAfterDays'], '90')))), ticks(utcNow())))"
                             },
                             "runAfter": {
                                 "Filter_archive": [

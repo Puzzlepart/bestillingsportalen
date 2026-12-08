@@ -791,9 +791,131 @@
                                         ]
                                     }
                                 },
+                                "Get_team_status_before_response": {
+                                    "type": "Http",
+                                    "inputs": {
+                                        "method": "GET",
+                                        "uri": "https://graph.microsoft.com/v1.0/teams/@{triggerBody()?['teamId']}?$select=isArchived",
+                                        "authentication": {
+                                            "audience": "https://graph.microsoft.com",
+                                            "identity": "[variables('uamiId')]",
+                                            "type": "ManagedServiceIdentity"
+                                        }
+                                    },
+                                    "runAfter": {
+                                        "Get_message_id": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                },
+                                "Check_team_archived_before_response": {
+                                    "type": "If",
+                                    "expression": "@equals(body('Get_team_status_before_response')?['isArchived'], true)",
+                                    "actions": {
+                                        "Card_already_archived": {
+                                            "type": "Compose",
+                                            "inputs": {
+                                                "type": "AdaptiveCard",
+                                                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                                                "version": "1.4",
+                                                "body": [
+                                                    {
+                                                        "type": "Container",
+                                                        "style": "default",
+                                                        "items": [
+                                                            {
+                                                                "type": "TextBlock",
+                                                                "text": "@{if(equals(variables('Lang'),'nn-no'),'ℹ️ Teamet er allereie arkivert',if(equals(variables('Lang'),'en-us'),'ℹ️ The team is already archived','ℹ️ Teamet er allerede arkivert'))}",
+                                                                "weight": "Bolder",
+                                                                "size": "Large",
+                                                                "wrap": true
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": "FactSet",
+                                                        "facts": [
+                                                            {
+                                                                "title": "Team:",
+                                                                "value": "@{triggerBody()?['teamName']}"
+                                                            },
+                                                            {
+                                                                "title": "@{if(equals(variables('Lang'),'nn-no'),'Svara av:',if(equals(variables('Lang'),'en-us'),'Responded by:','Besvart av:'))}",
+                                                                "value": "@{outputs('Get_responder')}"
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": "TextBlock",
+                                                        "text": "@{if(equals(variables('Lang'),'nn-no'),'Teamet var allereie arkivert då svaret kom inn. Svaret vart ikkje brukt til å endre teamet.',if(equals(variables('Lang'),'en-us'),'The team was already archived when the response arrived. The response was not used to change the team.','Teamet var allerede arkivert da svaret kom inn. Svaret ble ikke brukt til å endre teamet.'))}",
+                                                        "wrap": true,
+                                                        "spacing": "Medium"
+                                                    }
+                                                ]
+                                            },
+                                            "runAfter": {}
+                                        },
+                                        "Update_card_already_archived": {
+                                            "type": "ApiConnection",
+                                            "inputs": {
+                                                "host": {
+                                                    "connection": {
+                                                        "name": "@parameters('$connections')['teams']['connectionId']"
+                                                    }
+                                                },
+                                                "method": "post",
+                                                "path": "/v1.0/teams/conversation/updateAdaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
+                                                "body": {
+                                                    "messageId": "@{outputs('Get_message_id')}",
+                                                    "recipient": "@{triggerBody()?['chatId']}",
+                                                    "messageBody": "@{string(outputs('Card_already_archived'))}"
+                                                }
+                                            },
+                                            "runAfter": {
+                                                "Card_already_archived": [
+                                                    "Succeeded"
+                                                ]
+                                            }
+                                        },
+                                        "Log_stale_response": {
+                                            "type": "Http",
+                                            "inputs": {
+                                                "method": "POST",
+                                                "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceLogListId')}')/items",
+                                                "headers": {
+                                                    "Accept": "application/json;odata=nometadata",
+                                                    "Content-Type": "application/json;odata=nometadata"
+                                                },
+                                                "body": {
+                                                    "Title": "Svar etter arkivering ignorert",
+                                                    "TeamObjectGUID": "@{triggerBody()?['teamId']}",
+                                                    "TeamName": "@{triggerBody()?['teamName']}",
+                                                    "LogAction": "StaleResponseIgnored",
+                                                    "LogDetails": "@{outputs('Get_responder')} svarte etter at teamet allerede var arkivert. Svaret ble ikke brukt til å endre teamet.",
+                                                    "PerformedBy": "@{coalesce(outputs('Get_responder_upn'), 'System')}"
+                                                },
+                                                "authentication": {
+                                                    "audience": "[parameters('spoRootSiteUrl')]",
+                                                    "identity": "[variables('uamiId')]",
+                                                    "type": "ManagedServiceIdentity"
+                                                }
+                                            },
+                                            "runAfter": {
+                                                "Update_card_already_archived": [
+                                                    "Succeeded"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "runAfter": {
+                                        "Get_team_status_before_response": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                },
                                 "Switch_on_action_id": {
                                     "type": "Switch",
-                                    "expression": "@outputs('Get_response_data')?['actionId']",
+                                    "expression": "@if(equals(body('Get_team_status_before_response')?['isArchived'], true), 'ignore-archived-response', outputs('Get_response_data')?['actionId'])",
                                     "cases": {
                                         "Case_extend": {
                                             "case": "extend",
@@ -1752,7 +1874,7 @@
                                         }
                                     },
                                     "runAfter": {
-                                        "Get_message_id": [
+                                        "Check_team_archived_before_response": [
                                             "Succeeded"
                                         ]
                                     }

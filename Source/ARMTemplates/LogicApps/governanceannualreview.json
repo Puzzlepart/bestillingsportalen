@@ -210,7 +210,7 @@
                                     "type": "Http",
                                     "inputs": {
                                         "method": "GET",
-                                        "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceListId')}')/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,EndDate,ExcludeFromGovernance,GovernanceStatus,LastNotificationDate,LastAnnualReviewDate,ArchivedDate,GovernanceChatId,GroupCreatedDateTime&$top=5000",
+                                        "uri": "@{parameters('SiteUrl')}/_api/web/lists(guid'@{parameters('GovernanceListId')}')/items?$select=ID,Title,ObjectGUID,GroupType,OwnersJSON,EndDate,ExcludeFromGovernance,InPortalScope,GovernanceStatus,LastNotificationDate,LastAnnualReviewDate,ArchivedDate,GovernanceChatId,GroupCreatedDateTime&$top=5000",
                                         "headers": {
                                             "Accept": "application/json;odata=nometadata"
                                         },
@@ -345,7 +345,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), empty(item()?['EndDate']), equals(item()?['GovernanceStatus'], 'Active'), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), if(empty(item()?['LastAnnualReviewDate']), and(not(empty(item()?['GroupCreatedDateTime'])), lessOrEquals(ticks(addDays(coalesce(item()?['GroupCreatedDateTime'], utcNow()), int(coalesce(outputs('Settings')?['GovernanceAnnualReviewDays'], '365')))), ticks(utcNow()))), lessOrEquals(ticks(addDays(coalesce(item()?['LastAnnualReviewDate'], utcNow()), int(coalesce(outputs('Settings')?['GovernanceAnnualReviewDays'], '365')))), ticks(utcNow()))))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), empty(item()?['EndDate']), equals(item()?['GovernanceStatus'], 'Active'), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), if(empty(item()?['LastAnnualReviewDate']), and(not(empty(item()?['GroupCreatedDateTime'])), lessOrEquals(ticks(addDays(coalesce(item()?['GroupCreatedDateTime'], utcNow()), int(coalesce(outputs('Settings')?['GovernanceAnnualReviewDays'], '365')))), ticks(utcNow()))), lessOrEquals(ticks(addDays(coalesce(item()?['LastAnnualReviewDate'], utcNow()), int(coalesce(outputs('Settings')?['GovernanceAnnualReviewDays'], '365')))), ticks(utcNow()))))"
                             },
                             "runAfter": {
                                 "Service_account_member": [
@@ -357,7 +357,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), empty(item()?['EndDate']), equals(item()?['GovernanceStatus'], 'AnnualReviewNotified'), not(empty(item()?['LastNotificationDate'])), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), empty(item()?['EndDate']), equals(item()?['GovernanceStatus'], 'AnnualReviewNotified'), not(empty(item()?['LastNotificationDate'])), not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON'])))), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))"
                             },
                             "runAfter": {
                                 "Filter_annual_review": [
@@ -369,7 +369,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), empty(item()?['EndDate']), equals(item()?['GovernanceStatus'], 'AnnualReviewReminded'), not(empty(item()?['LastNotificationDate'])), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), empty(item()?['EndDate']), equals(item()?['GovernanceStatus'], 'AnnualReviewReminded'), not(empty(item()?['LastNotificationDate'])), lessOrEquals(ticks(addDays(item()?['LastNotificationDate'], int(coalesce(outputs('Settings')?['GovernanceReminderDays'], '14')))), ticks(utcNow())))"
                             },
                             "runAfter": {
                                 "Filter_review_reminder": [
@@ -381,7 +381,7 @@
                             "type": "Query",
                             "inputs": {
                                 "from": "@variables('Items')",
-                                "where": "@and(not(equals(item()?['ExcludeFromGovernance'], true)), not(equals(item()?['GovernanceStatus'], 'Deleted')), not(equals(item()?['GovernanceStatus'], 'Archived')), not(not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON']))))))"
+                                "where": "@and(equals(item()?['GroupType'], 'Team'), not(equals(item()?['ExcludeFromGovernance'], true)), or(not(equals(toLower(coalesce(outputs('Settings')?['GovernanceScope'], 'All')), 'portal')), equals(item()?['InPortalScope'], true)), not(equals(item()?['GovernanceStatus'], 'Deleted')), not(equals(item()?['GovernanceStatus'], 'Archived')), not(not(empty(json(if(empty(item()?['OwnersJSON']), '[]', item()?['OwnersJSON']))))))"
                             },
                             "runAfter": {
                                 "Filter_escalate": [
