@@ -28,3 +28,5 @@ Webdel eller Teams app viser **kun** maler der `WebTemplate` matcher den valgte 
 Som nevnt over: for å vise en mal, sett `Enabled`-kolonnen til `true`.
 
 Logic App-en `GetSiteTemplates` håndterer opprettelse, oppdatering og sletting av listeelementer i Site Templates-listen. Den håndterer ikke oppdatering av `ThemeName`-kolonnen – denne må populeres manuelt.
+
+Logic App-en sletter bare rader som har en `SiteTemplateId` og der malen ikke lenger finnes i tenanten. Rader uten `SiteTemplateId`, som referansene til [PnP-maler](/PnP-templates.md), lar den være.
