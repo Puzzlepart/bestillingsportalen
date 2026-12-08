@@ -19,7 +19,7 @@ For å opprette en referanse til en PnP-mal, opprett et element i Site Templates
 - **PnPTemplateURL** – Lim inn URL-en til PnP-malfilen fra dokumentbiblioteket **`PnP Templates`**. **VIKTIG: Sørg for at dette er den fullstendige stien til filen, ikke en snarvei-lenke.**
 - **ThemeName** – Navn på et SharePoint-tema i tenanten som skal anvendes etter at området er opprettet. Temaer kan ikke settes i PnP-maler, så dette gir mulighet til å anvende et tema. Kan være et «out of the box»-tema eller et egendefinert tema.
 
-Skjermbildet nedenfor viser en PnP-mal i Site Templates-listen. La alle andre kolonner stå tomme.
+Skjermbildet nedenfor viser en PnP-mal i Site Templates-listen. La alle andre kolonner stå tomme. `SiteTemplateId` må være tom: det er slik den ukentlige synkroniseringen i `GetSiteTemplates` skiller PnP-malene dine fra malene den selv har hentet fra tenanten, og bare de siste blir slettet når de forsvinner fra tenanten.
 
 ![Linking PnP template to a site template screenshot](./Images/PnPTemplate.png)
 

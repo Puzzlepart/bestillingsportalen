@@ -209,9 +209,16 @@
                                                             "@variables('SiteTemplateExists')",
                                                             "@false"
                                                         ]
+                                                    },
+                                                    {
+                                                        "equals": [
+                                                            "@empty(trim(coalesce(items('Loop_through_site_templates_list_items')?['SiteTemplateId'], '')))",
+                                                            "@false"
+                                                        ]
                                                     }
                                                 ]
                                             },
+                                            "description": "Only rows that carry a SiteTemplateId came from this sync. A row without one was added by hand for a PnP template (PnP-templates.md), and deleting it silently turns the template off for every provisioning type that points at it.",
                                             "type": "If"
                                         },
                                         "Loop_through_site_templates_array_-_delete": {

@@ -27,6 +27,11 @@ Planlagt som **1.3.0**.
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
 
+### Feilrettinger
+
+- **Den ukentlige synkroniseringen slettet PnP-malene i `Site Templates`**: Logic Appen `GetSiteTemplates` slettet hver rad som ikke hadde en `SiteTemplateId` som finnes i tenanten. En rad for en PnP-mal er lagt inn for hånd og har ingen `SiteTemplateId`, så den forsvant ved neste kjøring. Områdetyper med `TemplateId` til en slik rad ble deretter bestilt uten mal, uten feilmelding: bestillingen fikk `Apply PnP Template = Nei`, og `ConfigureSpace` hoppet over steget. Synkroniseringen sletter nå bare rader som har en `SiteTemplateId`, altså rader den selv har opprettet.
+  - **Etter oppgradering:** Rader som allerede er slettet, kommer ikke tilbake av seg selv. Gjenopprett dem fra papirkurven på Bestillingsportalen-området innen 93 dager. Da beholder de ID-en, og `TemplateId` på områdetypen stemmer igjen. Er raden borte fra papirkurven, opprett den på nytt som beskrevet i [PnP Templates](./PnP-templates.md) og sett den nye ID-en i `TemplateId`.
+
 ## 1.2.0 - 07.12.2026
 
 Oppgraderingen krever manuelle steg i Power Automate, se under.
