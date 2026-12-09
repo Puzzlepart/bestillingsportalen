@@ -895,6 +895,38 @@ function UpdateParentSite {
     Write-Output "Successfully updated hub site 'Prosjekter' list"
 }
 
+# A site that was created seconds ago answers on its own URL before the SharePoint admin
+# centre knows it. Every tenant-admin cmdlet then fails: Set-PnPTenantSite with "Cannot get
+# site <url>", Add-PnPHubSiteAssociation with a message that names the hub. The steps that
+# connect to the site itself work in the meantime, so the request used to end as "Space
+# Creation Failed" with a usable site that was never joined to its hub.
+#
+# This step runs first and waits until the admin centre returns the site. It gives up
+# after five minutes: the step is then recorded as failed and the run continues, so the
+# site-level steps are still applied and the summary shows what is missing.
+function WaitForTenantSite {
+    Connect-Admin
+
+    $maxAttempts = 11
+    $delaySeconds = 30
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        try {
+            $null = Get-PnPTenantSite -Identity $siteUrl
+            if ($attempt -gt 1) {
+                Write-Output "The SharePoint admin centre returned the site on attempt $attempt"
+            }
+            return
+        }
+        catch {
+            if ($attempt -eq $maxAttempts) {
+                throw "The SharePoint admin centre did not return $siteUrl after $(($maxAttempts - 1) * $delaySeconds) seconds: $($_.Exception.Message)"
+            }
+            Write-Output "The SharePoint admin centre does not know the site yet (attempt $attempt/$maxAttempts): $($_.Exception.Message) - retrying in $delaySeconds seconds"
+            Start-Sleep -Seconds $delaySeconds
+        }
+    }
+}
+
 function DisableNoScript {
     # Tenant-admin cmdlet.
     Connect-Admin
@@ -951,6 +983,10 @@ try {
         Write-Output "Site configuration not required"
     }
     else {
+        # Tenant-admin steps fail on a site the admin centre has not registered yet, so
+        # wait for it before the first of them.
+        Invoke-Step 'WaitForTenantSite'
+
         # Container-level settings first. A sensitivity label overrides the site's
         # privacy, external sharing and unmanaged-device policy, so it has to be
         # applied before the settings it governs.
