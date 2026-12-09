@@ -27,6 +27,12 @@ Planlagt som **1.3.0**.
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
 
+### Dokumentasjon
+
+- **Ny mal: [Oppstartsmøte](./Oppstartsmote-mal.md)**: Repoet hadde ingen fast liste over hva som må avklares med kunden før installasjonen. I et reelt oppstartsmøte ble godkjenningen glemt. Malen har spørsmålene til det første tekniske møtet, gruppert etter tema, med godkjenning først. For hvert spørsmål står det hvorfor vi spør, hvor svaret havner i løsningen, om det blokkerer installasjonen eller åpningen for brukerne, eventuell ledetid, og plass til svaret og eieren hos kunden. Malen er lenket fra README og fra forutsetningene i installasjonsveiledningen.
+  - **Funn i koden:** Malen beskriver 4 steder der bestillingswebdelen i 1.2.0 avviker fra dokumentasjonen. Logic Appen henter godkjennerne per forretningsenhet fra feltet `Business Unit` på bestillingen, og webdelen fyller ikke ut feltet. `Visible To` på områdetypene treffer bare brukere som står direkte i kolonnen. Webdelen bruker bare tekst i prefiks og suffiks og ignorerer profilattributter. Aliaset fjerner æ, ø og å.
+  - **Skill for Claude Code:** `.claude/skills/bp-oppstartsmote/` lager en agenda fra malen før møtet, med de blokkerende punktene først. Etter møtet fyller den ut malen fra notater eller transkripsjon, lager listen over blokkerende punkter med ledetid og skriver et utkast til oppfølgings-e-post. Utfylte dokumenter skrives til en mappe utenfor repoet eller til Claude Docs.
+
 ### Feilrettinger
 
 - **Den ukentlige synkroniseringen slettet PnP-malene i `Site Templates`**: Logic Appen `GetSiteTemplates` slettet hver rad som ikke hadde en `SiteTemplateId` som finnes i tenanten. En rad for en PnP-mal er lagt inn for hånd og har ingen `SiteTemplateId`, så den forsvant ved neste kjøring. Områdetyper med `TemplateId` til en slik rad ble deretter bestilt uten mal, uten feilmelding: bestillingen fikk `Apply PnP Template = Nei`, og `ConfigureSpace` hoppet over steget. Synkroniseringen sletter nå bare rader som har en `SiteTemplateId`, altså rader den selv har opprettet.

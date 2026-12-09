@@ -6,6 +6,8 @@
 
 Alt under er utdypet i [detaljene nedenfor](#detaljer). Punktene i siste gruppe må ofte bestilles hos organisasjonens administratorer — gjør det tidlig, de har ledetid.
 
+Installerer du for en kunde, gå gjennom [malen for oppstartsmøte](./Oppstartsmote-mal.md) med kunden først. Den har spørsmålene som må avklares før installasjonen, med hvor svaret havner og hva som har ledetid.
+
 **Maskinen som kjører installasjonen:**
 
 - [ ] Windows 10/11 med PowerShell **7.4+**

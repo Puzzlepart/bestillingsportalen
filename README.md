@@ -123,6 +123,7 @@ Bestillingsportalen er lisensiert under [MIT-lisensen](./LICENSE) © SoftwareOne
 
 - [Brukerveiledning for Bestillingsportalen-appen](./App-brukerveiledning.md) – bestilling, status og gjesteinvitasjon
 - [Teknisk løsningsbeskrivelse](./Teknisk-losningsbeskrivelse.md) – komponenter, arkitektur og tilganger
+- [Mal for oppstartsmøte](./Oppstartsmote-mal.md) – spørsmålene til det første tekniske møtet med kunden, med hvor svaret havner og hva som har ledetid
 - [Installasjonsveiledning](./Deployment-guide.md) – forutsetninger og den skriptede installasjonen
 - [Konfigurasjonsveiledning](./Configuration-guide.md) – godkjenning, deling og Teams-app
 - [E-postmal for overlevering](./Overlevering-e-postmal.md) – til kunden når installasjonen er ferdig
