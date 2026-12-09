@@ -167,6 +167,10 @@ $expectedLists = @(
 )
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
+$defaultTeamSettingsName = "DefaultTeamSettings"
+# The settings objects ProcessProvisionRequest passes on to Graph; keep in sync with its
+# Build_DefaultTeamSettings_body action
+$teamSettingsKeys = @("memberSettings", "guestSettings", "messagingSettings", "funSettings")
 $registryKey = "bp_ProvisionUrls"
 
 $automationAccountName = "bestillingsportalen-auto"
@@ -460,6 +464,51 @@ function CheckInstalledVersion {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "$installed$dateText"
+}
+
+# DefaultTeamSettings is optional. ProcessProvisionRequest parses it before anything is
+# created and stops team orders on invalid JSON, and Graph rejects a settings object that
+# is not an object after the group already exists - so a bad value is worth catching here.
+# Only the four settings objects reach Graph; other top-level keys are ignored.
+function CheckDefaultTeamSettings {
+    $name = "SharePoint: $defaultTeamSettingsName"
+    if (-not (RequireSiteConnection $name)) { return }
+    $value = ReadSetting $defaultTeamSettingsName
+    if (-not $value) {
+        RecordCheck -Name $name -Status OK -Detail "Not set - new teams get the built-in Teams settings"
+        return
+    }
+    $fix = "Correct the Value of $defaultTeamSettingsName in '$requestSettingsListName' (see Teams-templates.md), or empty it to use the built-in settings."
+    try {
+        $parsed = ConvertFrom-Json -InputObject $value -NoEnumerate -ErrorAction Stop
+    }
+    catch {
+        RecordCheck -Name $name -Status MISSING -Detail "Not valid JSON ($(FirstLine $_.Exception.Message)) - team orders fail until it is fixed" -Fix $fix
+        return
+    }
+    if ($parsed -isnot [System.Management.Automation.PSCustomObject]) {
+        RecordCheck -Name $name -Status MISSING -Detail "Must be a JSON object - team orders fail until it is fixed" -Fix $fix
+        return
+    }
+    $keys = @($parsed.PSObject.Properties | ForEach-Object { $_.Name })
+    $notObjects = @($keys | Where-Object { $teamSettingsKeys -ccontains $_ -and $parsed.$_ -isnot [System.Management.Automation.PSCustomObject] })
+    if ($notObjects.Count -gt 0) {
+        RecordCheck -Name $name -Status MISSING -Detail "$($notObjects -join ', ') must be JSON objects - team orders fail until it is fixed" -Fix $fix
+        return
+    }
+    $known = @($keys | Where-Object { $teamSettingsKeys -ccontains $_ })
+    # -notcontains ignores case: a key that differs only in casing is reported apart, as it
+    # may or may not reach Graph
+    $ignored = @($keys | Where-Object { $teamSettingsKeys -notcontains $_ })
+    $miscased = @($keys | Where-Object { $teamSettingsKeys -contains $_ -and $teamSettingsKeys -cnotcontains $_ })
+    if ($ignored.Count -gt 0 -or $miscased.Count -gt 0) {
+        $problems = @()
+        if ($ignored.Count -gt 0) { $problems += "Ignored keys: $($ignored -join ', ')" }
+        if ($miscased.Count -gt 0) { $problems += "Wrong casing: $($miscased -join ', ')" }
+        RecordCheck -Name $name -Status WARNING -Detail "$($problems -join '; ') (used: $(if ($known.Count) { $known -join ', ' } else { 'none' }))" -Fix "Only $($teamSettingsKeys -join ', ') are applied. Write them with exactly this casing and remove other keys."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -1665,6 +1714,7 @@ try {
         ConnectRequestsSite
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
+        RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

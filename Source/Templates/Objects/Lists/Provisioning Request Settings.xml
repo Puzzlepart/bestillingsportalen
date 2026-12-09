@@ -251,6 +251,10 @@ Sjekk ut Microsofts hjelpesenter for nyttige tips angående bruk av Microsoft Te
       <pnp:DataValue FieldName="Description">Velkomstmelding som postes i Teams generelle kanal når et Teams-team er opprettet. Godtar HTML-formatering.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">DefaultTeamSettings</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Valgfri. Teams-innstillinger for alle nye team, som JSON med objektene memberSettings, guestSettings, messagingSettings og funSettings (samme form som team-ressursen i Microsoft Graph). Andre nøkler ignoreres. Tom verdi gir standardoppsettet: Giphy med strengt filter, medlemmer kan opprette og endre kanaler, og brukerne kan redigere og slette egne meldinger. Team fra mal eller kloning får da innstillingene fra malen. En satt verdi erstatter standardoppsettet helt. For team fra mal eller kloning overskriver den egenskapene som står i verdien, og resten beholdes fra malen. Ugyldig JSON stopper teambestillinger før noe opprettes. Se Teams-templates.md.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableApprovalReminderEmails</pnp:DataValue>
       <pnp:DataValue FieldName="Value">true</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aktiver påminnelses-e-poster for utestående forespørselsgodkjenninger. Dette påvirker ikke godkjenningskort i Teams-kanalen.</pnp:DataValue>
