@@ -6,7 +6,7 @@ Slik bruker du malen:
 
 - Kopier alt under streken til et eget dokument per kunde. Utfylte kundedokumenter lagres utenfor repoet, i kundens eller prosjektets mappe.
 - Punktene som blokkerer installasjonen, har ofte ledetid. Send dem gjerne til kunden før møtet, slik at de riktige personene er med.
-- Fyll ut **Svar**, **Eier hos kunden** og **Status** i møtet. Status er `Åpen`, `Avklart` eller `Gjelder ikke`.
+- Fyll ut **Svar**, **Eier hos kunden** og **Status** i møtet.
 - Skillen `bp-oppstartsmote` i [`.claude/skills/`](./.claude/skills/bp-oppstartsmote/SKILL.md) lager en agenda fra malen før møtet. Etter møtet fyller den ut malen fra notater eller transkripsjon.
 - Lenkene i malen er fullstendige GitHub-adresser, så de virker også i en kopi.
 
@@ -15,6 +15,15 @@ Slik bruker du malen:
 - **Installasjonen:** svaret må være klart før `deploy.ps1` kjøres. Det går inn i parameterfila, bestemmer en bryter eller er en forutsetning som forhåndssjekken kontrollerer.
 - **Åpning:** installasjonen kan kjøres. Løsningen kan åpnes for brukerne først når punktet er på plass.
 - **Nei:** punktet kan avklares eller endres etter installasjonen.
+
+Står det «hvis» etter verdien, gjelder den når betingelsen er oppfylt. Er betingelsen ukjent, regn punktet som blokkerende til den er avklart.
+
+**Status** har fire verdier:
+
+- **Åpen:** svaret mangler eller er usikkert.
+- **Tiltak:** svaret er kjent, og noen må gjøre noe før punktet er på plass. Eksempler er å oppgradere Prosjektportalen eller sende en ID.
+- **Avklart:** svaret er kjent, og ingenting gjenstår.
+- **Gjelder ikke:** punktet er uaktuelt for kunden, også når et annet svar utelukker det. Skriv grunnen i **Svar**.
 
 **Ledetid** står der noe tar tid utenfor vår kontroll. Eksempler er at en Global Administrator må kjøre et skript, eller at Microsoft bruker opptil et døgn på å ta i bruk en endring.
 
@@ -215,7 +224,7 @@ Dokumentasjon: [Installasjonsveiledningen, Detaljer](https://github.com/Puzzlepa
 - **Havner i:** Parameteren `serviceAccountUPN`. Kontoen blir eier av bestillingsområdet.
 - **Blokkerer:** Installasjonen. `-SharePointOnly` kan kjøres uten kontoen.
 - **Ledetid:** Kontoen og lisensen må finnes før installasjonen.
-- **Merk:** Kontoen kan ikke ha samme navn som aliaset til bestillingsområdet (se 6.5).
+- **Merk:** Kontoen kan ikke ha samme navn som aliaset til bestillingsområdet (se 6.5). Noen lisenser selges uten Teams, for eksempel «Microsoft 365 E3 (no Teams)». Da trenger kontoen en Teams-lisens i tillegg.
 - **Svar:**
 - **Eier hos kunden:**
 - **Status:** Åpen
@@ -632,13 +641,15 @@ Dokumentasjon: [Konfigurasjonsveiledningen, Steg 5](https://github.com/Puzzlepar
 
 ### Blokkerende punkter
 
-Alle punkter med **Blokkerer** `Installasjonen` eller `Åpning` som ikke er avklart. Punktene som blokkerer installasjonen, står først.
+Alle punkter med **Blokkerer** `Installasjonen` eller `Åpning` og status `Åpen` eller `Tiltak`. Punktene som blokkerer installasjonen, står først.
 
 | Punkt | Hva mangler | Eier hos kunden | Ledetid | Frist |
 |--|--|--|--|--|
 | | | | | |
 
 ### Andre åpne punkter
+
+De andre punktene med status `Åpen` eller `Tiltak`.
 
 | Punkt | Hva mangler | Eier hos kunden |
 |--|--|--|

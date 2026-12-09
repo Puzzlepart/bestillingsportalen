@@ -16,14 +16,14 @@ Agendaen er malen tilpasset én kunde og sortert slik at punktene som blokkerer,
 2. **Vurder hvert punkt i malen.** Gi hvert punkt én av tre verdier:
    - `Spør`: vi vet ikke svaret.
    - `Bekreft`: vi tror vi vet svaret. Skriv det vi tror, så kunden kan bekrefte eller rette det.
-   - `Gjelder ikke`: punktet er uaktuelt for kunden. Skriv grunnen.
+   - `Gjelder ikke`: punktet er uaktuelt for kunden, også når et annet svar utelukker det. Skriv grunnen.
 
    Ferdig når hvert punkt i malen har en verdi. Del 1 Godkjenning er alltid med, også når kunden vil slå av godkjenningen.
 3. **Tilpass etter kunden.**
    - **Prosjektportalen 1.14 eller eldre:** 4.3 blokkerer installasjonen og står først i agendaen.
    - **Eldre Bestillingsportalen:** 4.2 avgjør om vi installerer på nytt eller kjører `-Upgrade`. Før 1.0 gjelder `Upgrade-from-pre-1.0.md`. Før 1.2.0 må tilpasninger av godkjenningsflyten i Power Automate kartlegges.
    - **Bestillingsløsning som skal fases ut:** del 4.1 i underpunkter, ett per funksjon den gamle løsningen har.
-   - **Ingen Teams-app:** 2.9 og del 8 får `Gjelder ikke` der kunden har sagt det.
+   - **Ingen Teams-app:** 2.9 får `Gjelder ikke`. Del 8 gjelder fortsatt hvis minst én områdetype blir team.
 
    Ferdig når hver opplysning fra steg 1 har gitt utslag i minst ett punkt eller er notert under «Dette vet vi fra før».
 4. **Sorter.** Først punktene med **Blokkerer: Installasjonen**, så **Åpning**, så **Nei**. Innenfor hver gruppe står punkter med ledetid først, deretter rekkefølgen i malen.
