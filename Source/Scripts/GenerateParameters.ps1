@@ -8,13 +8,15 @@
     if you have several, and auto-fills everything that can be derived from the connected
     environment:
 
-        tenantId        - from the Azure CLI context
-        subscriptionId  - from the Azure CLI context (interactive picker when multiple)
-        fullTenantName  - the tenant's initial *.onmicrosoft.com domain (via Microsoft Graph)
-        spoTenantName   - derived from the initial domain prefix
-        managedPath     - the tenant's "Create group sites under" setting, read with
-                          Get-PnPTenant (opt-in: needs PnP.PowerShell and one sign-in
-                          as SharePoint administrator - see the note below)
+        tenantId          - from the Azure CLI context
+        subscriptionId    - from the Azure CLI context (interactive picker when multiple)
+        fullTenantName    - the tenant's initial *.onmicrosoft.com domain (via Microsoft Graph)
+        spoTenantName     - derived from the initial domain prefix
+        resourceGroupName - an existing installation's resource group, or the one named
+        region              with -ResourceGroupName; region follows the resource group
+        managedPath       - the tenant's "Create group sites under" setting, read with
+                            Get-PnPTenant (opt-in: needs PnP.PowerShell and one sign-in
+                            as SharePoint administrator - see the note below)
 
     Everything else gets a sensible default from parameters.template.json. The service
     account UPN is prompted for (or passed with -ServiceAccountUPN).
@@ -45,8 +47,23 @@
 .PARAMETER Region
     Azure region for the resources. Default: norwayeast - but when an existing
     installation is found in the subscription, its region is used instead (a Logic App
-    cannot be moved, so redeploying into another region fails). Pass this explicitly to
-    keep your own value; the script then says so and leaves the mismatch to you.
+    cannot be moved, so redeploying into another region fails). Likewise, when the
+    resource group already exists, its region is used: the automation account is created
+    in the resource group's region, and the runbooks must be in the same region. Pass
+    this explicitly to keep your own value; the script then says so and leaves the
+    mismatch to you.
+
+.PARAMETER ResourceGroupName
+    Name of a resource group created in advance - typically when the customer grants
+    Owner on one resource group of their own rather than on the subscription. The
+    script looks it up in the selected subscription:
+      - it exists: it is used, and so is its region unless -Region is given
+      - it does not exist: the name is kept, and deploy.ps1 creates the group, which
+        takes Owner or Contributor on the subscription
+    Default: the resource group of an existing installation in the subscription, else
+    'rg-bestillingsportalen' from parameters.template.json. With the default and no
+    rights to create resource groups, the script lists the resource groups where the
+    account can install and lets you pick one (with -Force it only lists them).
 
 .PARAMETER Force
     Overwrite an existing parameters.json without asking. Also skips the managed path
@@ -57,6 +74,11 @@
 
 .EXAMPLE
     ./GenerateParameters.ps1 -Tenant contoso.onmicrosoft.com -ServiceAccountUPN svc-bp@contoso.com -Region westeurope -Force
+
+.EXAMPLE
+    ./GenerateParameters.ps1 -Tenant contoso.onmicrosoft.com -ResourceGroupName rg-contoso-bestilling
+
+    Uses the resource group the customer has created, and its region.
 #>
 param
 (
@@ -64,6 +86,7 @@ param
     [string]$OutputPath = ".\parameters.json",
     [string]$ServiceAccountUPN,
     [string]$Region = "norwayeast",
+    [string]$ResourceGroupName,
     [switch]$Force
 )
 
@@ -212,7 +235,7 @@ if ([string]::IsNullOrEmpty($fullTenantName)) {
 Write-Host "NOTE: verify that '$spoTenantName' matches your actual SharePoint URL (https://$spoTenantName.sharepoint.com) - tenants that have been renamed can differ from the initial domain." -ForegroundColor Cyan
 
 # ---------------------------------------------------------------------------
-# 2b. An existing installation's resource group and region
+# 2b. The resource group and region
 #
 # resourceGroupName and region were template defaults only, so generating a parameter
 # file for an environment that is ALREADY installed produced 'rg-bestillingsportalen' in
@@ -224,14 +247,150 @@ Write-Host "NOTE: verify that '$spoTenantName' matches your actual SharePoint UR
 # version of this solution, including the pre-rebranding provisionassist-* generation,
 # whereas the resource group name and region are free-text choices nothing can guess.
 # Read-only, and quiet when there is nothing to find (a fresh install).
+#
+# The other common case is a new installation into a resource group the customer has
+# created in advance - often in another region than norwayeast, with Owner on that group
+# only. -ResourceGroupName names it. Left at the template default, the file sends
+# deploy.ps1 off to create a new resource group on the subscription instead, which such
+# an account is not allowed to do. So the resource group in the file is looked up either
+# way: whether it exists decides its region, and what the summary says deploy.ps1 does.
 # ---------------------------------------------------------------------------
+
+# Wildcard matching of ARM actions, as in deploy.ps1: '*' and prefix wildcards.
+function TestActionMatch([string[]]$Patterns, [string]$Action) {
+    foreach ($pattern in $Patterns) {
+        $regex = '^' + [regex]::Escape($pattern).Replace('\*', '.*') + '$'
+        if ($Action -imatch $regex) { return $true }
+    }
+    return $false
+}
+
+# Whether the permission entries from GetAzurePermissions include $Action.
+function TestActionAllowed([object[]]$Permissions, [string]$Action) {
+    foreach ($entry in $Permissions) {
+        if ((TestActionMatch @($entry.actions) $Action) -and -not (TestActionMatch @($entry.notActions) $Action)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+# The signed-in account's EFFECTIVE permissions at $Scope: inherited roles, roles held
+# through groups and custom roles included, so Owner, Contributor and any combination
+# are answered alike. $null when the permissions endpoint cannot be read.
+function GetAzurePermissions([string]$Scope) {
+    try {
+        $permsJson = az rest --method get --url "https://management.azure.com$Scope/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $permsJson) { return $null }
+        return , @(($permsJson | ConvertFrom-Json).value)
+    }
+    catch {
+        return $null
+    }
+}
+
+# Looks a resource group up in the subscription. State is Exists, NotFound or Unreadable.
+# Unreadable covers AuthorizationFailed, which ARM also answers for a group that does not
+# exist when the account has no role on the subscription - the two cannot be told apart
+# from here, and deploy.ps1's pre-flight treats them the same way.
+function GetResourceGroupInfo([string]$Name, [string]$SubscriptionId) {
+    $info = [pscustomobject]@{ State = 'Unreadable'; Name = $Name; Location = $null; Reason = $null }
+    try {
+        # Through 2>&1, stderr lines arrive as ErrorRecords - that keeps the result on
+        # stdout apart from the error text.
+        $lines = @(az group show --name $Name --subscription $SubscriptionId --query "{name:name, location:location}" --output json 2>&1)
+        $exitCode = $LASTEXITCODE
+        $stdout = (@($lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n").Trim()
+        $errorText = @($lines | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+        if ($exitCode -eq 0 -and $stdout) {
+            $group = $stdout | ConvertFrom-Json
+            $info.State = 'Exists'
+            # The name as Azure spells it is what goes into the file.
+            if ($group.name) { $info.Name = $group.name }
+            $info.Location = $group.location
+        }
+        elseif ($errorText -match 'ResourceGroupNotFound') {
+            $info.State = 'NotFound'
+        }
+        else {
+            $info.Reason = @($errorText -split "`r?`n" | Where-Object { $_ -match '\S' })[0]
+        }
+    }
+    catch {
+        $info.Reason = ($_.Exception.Message -split "`r?`n")[0]
+    }
+    return $info
+}
+
+# Whether the signed-in account can create resource groups in the subscription
+# (resourceGroups/write: Owner or Contributor there). $null when it cannot be read.
+function TestCanCreateResourceGroup([string]$SubscriptionId) {
+    $perms = GetAzurePermissions "/subscriptions/$SubscriptionId"
+    if ($null -eq $perms) { return $null }
+    return (TestActionAllowed $perms 'Microsoft.Resources/subscriptions/resourceGroups/write')
+}
+
+# The resource groups in the subscription where the signed-in account can run the full
+# installation: deploy, and create the role assignments in azureresources.bicep - that is
+# Owner, or Contributor + User Access Administrator. One permissions call per group, at
+# most $Max of them. An account with Owner on a few resource groups only sees those few.
+function GetInstallableResourceGroups([string]$SubscriptionId, [int]$Max = 20) {
+    $result = [pscustomobject]@{ Groups = @(); Total = 0; Checked = 0 }
+    try {
+        $groupsJson = az group list --subscription $SubscriptionId --query "[].{name:name, location:location}" --output json 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $groupsJson) { return $result }
+        $groups = @($groupsJson | ConvertFrom-Json | Sort-Object name)
+    }
+    catch {
+        return $result
+    }
+    $toCheck = @($groups | Select-Object -First $Max)
+    $result.Total = $groups.Count
+    $result.Checked = $toCheck.Count
+    $result.Groups = @(foreach ($group in $toCheck) {
+            $perms = GetAzurePermissions "/subscriptions/$SubscriptionId/resourceGroups/$($group.name)"
+            if ($null -ne $perms -and
+                (TestActionAllowed $perms 'Microsoft.Resources/deployments/write') -and
+                (TestActionAllowed $perms 'Microsoft.Authorization/roleAssignments/write')) {
+                $group
+            }
+        })
+    return $result
+}
+
+# Read -ResourceGroupName BEFORE $resourceGroupName is assigned below: PowerShell variable
+# names are case-insensitive, so the two are one and the same variable.
+$requestedResourceGroup = "$ResourceGroupName".Trim()
+
 $templateForRg = (Get-Content $templatePath -Raw | ConvertFrom-Json)
 $resourceGroupName = $templateForRg.resourceGroupName.Value
+$resourceGroupSource = 'Default'      # Default, Parameter, Installation or Picked
+if ($requestedResourceGroup) {
+    $resourceGroupName = $requestedResourceGroup
+    $resourceGroupSource = 'Parameter'
+}
+
+# For the summary and next steps
+$resourceGroupState = 'Unknown'       # Exists, NotFound, Unreadable - or Unknown: not checked
+$resourceGroupLocation = $null
+$resourceGroupHoldsInstall = $false
+$canCreate = $null                    # whether the account can create resource groups; $null: not checked
+$regionWarning = $null
+
+# Where the region comes from when -Region is not given, and why a different one is a
+# problem. Set below when there is something to adopt.
+$regionSource = $null
+$regionSourceLabel = $null
+$regionWhy = $null
+$logicAppWhy = "a Logic App cannot be moved, so a redeploy into a different region fails"
+$resourceGroupWhy = "the automation account is created in the resource group's region, and the runbooks must be in the same region"
+
+$signedInAs = $account.user.name
 
 Write-Host ""
 $existingInstalls = @()
 if ($noSubscription) {
-    Write-Host "No subscription - skipping the lookup for an existing installation (resourceGroupName = '$resourceGroupName', region = '$Region')." -ForegroundColor Yellow
+    Write-Host "No subscription - skipping the lookup for an existing installation and the resource group (resourceGroupName = '$resourceGroupName', region = '$Region')." -ForegroundColor Yellow
 }
 else {
     Write-Host "Looking for an existing Bestillingsportalen installation in the subscription..." -ForegroundColor Yellow
@@ -242,31 +401,166 @@ else {
     catch {}
 }
 
-if ($existingInstalls.Count -eq 1) {
+if ($noSubscription) {
+    # Nothing can be looked up - the values above stand.
+}
+elseif ($resourceGroupSource -eq 'Parameter') {
+    # The caller named the resource group. It wins over an installation found elsewhere,
+    # but that installation is pointed out below.
+    $matchingInstall = @($existingInstalls | Where-Object { $_.rg -eq $resourceGroupName }) | Select-Object -First 1
+    $otherInstalls = @($existingInstalls | Where-Object { $_.rg -ne $resourceGroupName })
+    if ($existingInstalls.Count -eq 0) {
+        Write-Host "None found - treating this as a new installation." -ForegroundColor Green
+    }
+
+    Write-Host "Looking up resource group '$resourceGroupName' (-ResourceGroupName) in subscription '$($account.name)'..." -ForegroundColor Yellow
+    $rgInfo = GetResourceGroupInfo -Name $resourceGroupName -SubscriptionId $account.id
+    $resourceGroupState = $rgInfo.State
+    $resourceGroupLocation = $rgInfo.Location
+
+    if ($null -ne $matchingInstall) {
+        # It holds an installation: the region of its Logic Apps is the one that counts.
+        $resourceGroupName = $matchingInstall.rg
+        $resourceGroupState = 'Exists'
+        $resourceGroupHoldsInstall = $true
+        $regionSource = $matchingInstall.location
+        $regionSourceLabel = "the existing installation"
+        $regionWhy = $logicAppWhy
+        Write-Host "Found: resource group '$resourceGroupName' holds the existing installation, in $($matchingInstall.location)." -ForegroundColor Green
+    }
+    elseif ($rgInfo.State -eq 'Exists') {
+        $resourceGroupName = $rgInfo.Name
+        $regionSource = $rgInfo.Location
+        $regionSourceLabel = "resource group '$resourceGroupName'"
+        $regionWhy = $resourceGroupWhy
+        Write-Host "Found: resource group '$resourceGroupName' exists in $($rgInfo.Location)." -ForegroundColor Green
+    }
+    elseif ($rgInfo.State -eq 'NotFound') {
+        Write-Host "Resource group '$resourceGroupName' does NOT exist in subscription '$($account.name)'. If the customer has created it, check the spelling and the subscription." -ForegroundColor Yellow
+        Write-Host "Keeping the name. deploy.ps1 then creates the resource group in '$Region', which takes Owner or Contributor on the subscription." -ForegroundColor Yellow
+        $canCreate = TestCanCreateResourceGroup $account.id
+        if ($canCreate -eq $true) {
+            Write-Host "$signedInAs can create resource groups in this subscription." -ForegroundColor Green
+        }
+        elseif ($canCreate -eq $false) {
+            Write-Host "$signedInAs cannot create resource groups in this subscription - deploy.ps1 stops in pre-flight if it runs as this account." -ForegroundColor Yellow
+        }
+    }
+    else {
+        $reasonText = if ($rgInfo.Reason) { " ($($rgInfo.Reason))" } else { "" }
+        Write-Host "Could not read resource group '$resourceGroupName' in subscription '$($account.name)'$reasonText." -ForegroundColor Yellow
+        Write-Host "Either it does not exist, or $signedInAs has no role on it (a PIM role must be activated first). Keeping the name. deploy.ps1 needs Owner on the resource group - or Owner or Contributor on the subscription to create it." -ForegroundColor Yellow
+    }
+
+    if ($otherInstalls.Count -gt 0) {
+        $otherNames = @($otherInstalls | ForEach-Object { "'$($_.rg)'" }) -join ', '
+        Write-Host "NOTE: an existing installation was found in resource group $otherNames. This file targets '$resourceGroupName' instead, and deploying it builds a second installation next to the existing one. To update the existing installation, use its resource group." -ForegroundColor Yellow
+    }
+}
+elseif ($existingInstalls.Count -eq 1) {
     $found = $existingInstalls[0]
     Write-Host "Found one: resource group '$($found.rg)' in $($found.location)." -ForegroundColor Green
     $resourceGroupName = $found.rg
-
-    # An explicit -Region wins - the caller said what they wanted. Otherwise adopt the
-    # region the resources are actually in: a Logic App cannot be moved, so redeploying
-    # the same names into a different region just fails.
-    if ($PSBoundParameters.ContainsKey('Region') -and $Region -ne $found.location) {
-        Write-Host "Keeping region '$Region' as given on the command line, but the existing resources are in '$($found.location)' - a redeploy into a different region fails. Verify before deploying." -ForegroundColor Yellow
-    }
-    else {
-        $Region = $found.location
-    }
-    Write-Host "Using resourceGroupName = '$resourceGroupName' and region = '$Region' from the existing installation." -ForegroundColor Green
+    $resourceGroupSource = 'Installation'
+    $resourceGroupState = 'Exists'
+    $resourceGroupHoldsInstall = $true
+    $regionSource = $found.location
+    $regionSourceLabel = "the existing resources"
+    $regionWhy = $logicAppWhy
 }
 elseif ($existingInstalls.Count -gt 1) {
     Write-Host "Found $($existingInstalls.Count) installations in this subscription - cannot tell which one to target:" -ForegroundColor Yellow
     foreach ($install in $existingInstalls) {
         Write-Host "  - resource group '$($install.rg)' in $($install.location)" -ForegroundColor Yellow
     }
-    Write-Host "Keeping resourceGroupName = '$resourceGroupName' and region = '$Region' - set them yourself in $OutputPath before deploying." -ForegroundColor Yellow
+    Write-Host "Keeping resourceGroupName = '$resourceGroupName' and region = '$Region'. Re-run with -ResourceGroupName <name> to target one of them, or set them yourself in $OutputPath before deploying." -ForegroundColor Yellow
+    $rgInfo = GetResourceGroupInfo -Name $resourceGroupName -SubscriptionId $account.id
+    $resourceGroupState = $rgInfo.State
+    $resourceGroupLocation = $rgInfo.Location
 }
-elseif (-not $noSubscription) {
-    Write-Host "None found - treating this as a new installation (resourceGroupName = '$resourceGroupName', region = '$Region')." -ForegroundColor Green
+else {
+    Write-Host "None found - treating this as a new installation." -ForegroundColor Green
+    $rgInfo = GetResourceGroupInfo -Name $resourceGroupName -SubscriptionId $account.id
+    $resourceGroupState = $rgInfo.State
+    $resourceGroupLocation = $rgInfo.Location
+
+    if ($rgInfo.State -eq 'Exists') {
+        $resourceGroupName = $rgInfo.Name
+        $regionSource = $rgInfo.Location
+        $regionSourceLabel = "resource group '$resourceGroupName'"
+        $regionWhy = $resourceGroupWhy
+        Write-Host "Resource group '$resourceGroupName' (the default name) already exists in $($rgInfo.Location) - deploy.ps1 deploys into it." -ForegroundColor Green
+    }
+    else {
+        # The default name is only right if deploy.ps1 can create it. An account that may
+        # not create resource groups has most likely been given one - list the candidates.
+        $rgWhat = if ($rgInfo.State -eq 'NotFound') { "does not exist yet" } else { "does not exist, or $signedInAs cannot read it" }
+        $canCreate = TestCanCreateResourceGroup $account.id
+        if ($canCreate -eq $true) {
+            Write-Host "Resource group '$resourceGroupName' (the default name) $rgWhat. deploy.ps1 creates it - $signedInAs can create resource groups in this subscription." -ForegroundColor Green
+            Write-Host "If the customer has created a resource group for the installation, re-run with -ResourceGroupName <name>." -ForegroundColor Cyan
+        }
+        else {
+            $whyNot = if ($canCreate -eq $false) { "$signedInAs cannot create resource groups in this subscription" } else { "it could not be checked whether $signedInAs can create resource groups in this subscription" }
+            Write-Host "Resource group '$resourceGroupName' (the default name) $rgWhat, and $whyNot - the default name is probably not the right one." -ForegroundColor Yellow
+            Write-Host "Looking for resource groups where $signedInAs can install (Owner, or Contributor + User Access Administrator)..." -ForegroundColor Yellow
+            $installable = GetInstallableResourceGroups -SubscriptionId $account.id
+            $checkedNote = if ($installable.Checked -lt $installable.Total) { " (checked the first $($installable.Checked) of $($installable.Total) resource groups)" } else { "" }
+
+            if ($installable.Groups.Count -eq 0) {
+                Write-Host "None found$checkedNote. Have the customer create a resource group and grant $signedInAs Owner on it - a PIM role must be activated first - then re-run with -ResourceGroupName <name>." -ForegroundColor Yellow
+            }
+            else {
+                Write-Host "Resource groups where $signedInAs can install$($checkedNote):" -ForegroundColor Yellow
+                for ($i = 0; $i -lt $installable.Groups.Count; $i++) {
+                    Write-Host ("  [{0}] {1} ({2})" -f $i, $installable.Groups[$i].name, $installable.Groups[$i].location)
+                }
+                if ($Force) {
+                    Write-Host "Keeping '$resourceGroupName' (-Force does not prompt). Re-run with -ResourceGroupName <name> to use one of them." -ForegroundColor Yellow
+                }
+                else {
+                    $choice = Read-Host "Use one of these? (0-$($installable.Groups.Count - 1), enter to keep '$resourceGroupName')"
+                    $choice = "$choice".Trim()
+                    if ($choice -match '^\d{1,4}$' -and [int]$choice -lt $installable.Groups.Count) {
+                        $picked = $installable.Groups[[int]$choice]
+                        $resourceGroupName = $picked.name
+                        $resourceGroupSource = 'Picked'
+                        $resourceGroupState = 'Exists'
+                        $resourceGroupLocation = $picked.location
+                        $regionSource = $picked.location
+                        $regionSourceLabel = "resource group '$resourceGroupName'"
+                        $regionWhy = $resourceGroupWhy
+                        Write-Host "Using resource group '$resourceGroupName' in $($picked.location)." -ForegroundColor Green
+                    }
+                    elseif (-not [string]::IsNullOrWhiteSpace($choice)) {
+                        Write-Host "'$choice' is not one of the numbers above - keeping '$resourceGroupName'." -ForegroundColor Yellow
+                    }
+                }
+            }
+        }
+    }
+}
+
+# An explicit -Region wins - the caller said what they wanted. Otherwise adopt the region
+# the existing resources or the resource group are actually in.
+if ($null -ne $regionSource) {
+    if ($PSBoundParameters.ContainsKey('Region') -and ($Region -replace '\s', '') -ne ($regionSource -replace '\s', '')) {
+        $regionWarning = "region is '$Region' as given with -Region, but $regionSourceLabel is in '$regionSource' - $regionWhy. Verify before deploying."
+        Write-Host "Keeping region '$Region' as given on the command line, but $regionSourceLabel is in '$regionSource' - $regionWhy. Verify before deploying." -ForegroundColor Yellow
+    }
+    else {
+        $Region = $regionSource
+    }
+}
+
+if (-not $noSubscription) {
+    $fromWhere = switch ($resourceGroupSource) {
+        'Installation' { " from the existing installation" }
+        'Parameter' { " (-ResourceGroupName)" }
+        'Picked' { " (picked above)" }
+        default { "" }
+    }
+    Write-Host "Using resourceGroupName = '$resourceGroupName' and region = '$Region'$fromWhere." -ForegroundColor Green
 }
 
 # ---------------------------------------------------------------------------
@@ -479,16 +773,47 @@ foreach ($property in $parameters.PSObject.Properties) {
     Write-Host ("  {0,-22}{1}" -f "$($property.Name):", $display)
 }
 Write-Host "##############################################################" -ForegroundColor Magenta
+
+# Whether the resource group exists or is to be created: deploy.ps1 needs different
+# rights for the two, so the summary says which.
+switch ($resourceGroupState) {
+    'Exists' {
+        $rgWhat = if ($resourceGroupHoldsInstall) { "exists and holds the existing installation" } elseif ($resourceGroupLocation) { "exists, in $resourceGroupLocation" } else { "exists" }
+        Write-Host "  Resource group '$resourceGroupName' $rgWhat - deploy.ps1 deploys into it." -ForegroundColor Green
+    }
+    'NotFound' {
+        Write-Host "  Resource group '$resourceGroupName' does not exist - deploy.ps1 creates it in $Region." -ForegroundColor Yellow
+    }
+    'Unreadable' {
+        Write-Host "  Resource group '$resourceGroupName' could not be read - it does not exist, or $signedInAs has no role on it." -ForegroundColor Yellow
+    }
+    default {
+        Write-Host "  Resource group '$resourceGroupName' was not checked (no subscription)." -ForegroundColor Yellow
+    }
+}
 Write-Host ""
 Write-Host "Written to $OutputPath" -ForegroundColor Green
 Write-Host ""
-Write-Host "Review the file - especially the defaulted names (resourceGroupName, requestsSiteName)." -ForegroundColor Cyan
+$defaultedNames = if ($resourceGroupSource -eq 'Default') { "resourceGroupName, requestsSiteName" } else { "requestsSiteName" }
+Write-Host "Review the file - especially the defaulted names ($defaultedNames)." -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Cyan
 
 if ($null -eq $pnpSp) {
     Write-Host "  - Register a PnP PowerShell app with Register-PnPEntraIDAppForInteractiveLogin (see 'PnP PowerShell" -ForegroundColor Cyan
     Write-Host "    App Registration' in the Deployment guide) and update pnpAppId in $OutputPath before running deploy.ps1." -ForegroundColor Cyan
+}
+
+# Repeated here: the warning further up has usually scrolled out of sight by now.
+if ($null -ne $regionWarning) {
+    Write-Host "  - Check region in ${OutputPath}: $regionWarning" -ForegroundColor Cyan
+}
+if ($resourceGroupState -eq 'Unreadable') {
+    Write-Host "  - Check resourceGroupName and subscriptionId in ${OutputPath}: resource group '$resourceGroupName' could not be read. deploy.ps1 needs" -ForegroundColor Cyan
+    Write-Host "    Owner on the resource group, or Owner or Contributor on the subscription to create it. A PIM role must be activated first." -ForegroundColor Cyan
+}
+if ($resourceGroupSource -eq 'Default' -and $resourceGroupState -in @('NotFound', 'Unreadable') -and $canCreate -ne $true) {
+    Write-Host "  - If the customer has created a resource group for the installation, re-run this script with -ResourceGroupName <name>." -ForegroundColor Cyan
 }
 
 # Point at the generated file explicitly when it is not the default deploy.ps1 reads,
@@ -501,8 +826,18 @@ else {
 }
 if ($noSubscription) {
     Write-Host "  1. No Azure subscription yet: run $deployCommand -SharePointOnly to install the SharePoint part now." -ForegroundColor Cyan
-    Write-Host "  2. Once you have Owner on the subscription, fill in subscriptionId (and check region/resourceGroupName) in $OutputPath - or re-run this script - and run $deployCommand for the Azure part." -ForegroundColor Cyan
+    Write-Host "  2. Once you have Owner on the subscription - or on a resource group the customer has created - re-run this script (with -ResourceGroupName <name> for such a group)," -ForegroundColor Cyan
+    Write-Host "     or fill in subscriptionId and check region/resourceGroupName in $OutputPath. Then run $deployCommand for the Azure part." -ForegroundColor Cyan
 }
 else {
     Write-Host "  1. Run $deployCommand - the pre-flight summary shows the target environment (and which parameter file it came from) before anything is created." -ForegroundColor Cyan
+    switch ($resourceGroupState) {
+        'Exists' {
+            Write-Host "     It deploys into the existing resource group '$resourceGroupName'." -ForegroundColor Cyan
+        }
+        'NotFound' {
+            $notYou = if ($canCreate -eq $false) { " $signedInAs does not have that." } else { "" }
+            Write-Host "     It first creates resource group '$resourceGroupName' in $Region, which takes Owner or Contributor on the subscription.$notYou" -ForegroundColor Cyan
+        }
+    }
 }

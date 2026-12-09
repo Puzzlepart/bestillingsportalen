@@ -105,7 +105,16 @@ Følgende PowerShell-moduler brukes av installasjonsskriptet og må installeres 
 ./GenerateParameters.ps1
 # eller uten prompts:
 ./GenerateParameters.ps1 -Tenant contoso.onmicrosoft.com -ServiceAccountUPN svc-bp@contoso.com -Force
+# med en ressursgruppe som kunden har opprettet:
+./GenerateParameters.ps1 -Tenant contoso.onmicrosoft.com -ResourceGroupName rg-contoso-bestilling
 ```
+
+> **Har kunden opprettet ressursgruppen?** Mange kunder gir deg Owner på én ressursgruppe de har laget selv, ikke på abonnementet. Oppgi da ressursgruppen med `-ResourceGroupName`. Skriptet slår den opp i abonnementet du har valgt:
+>
+> - **Ressursgruppen finnes:** Skriptet skriver navnet og regionen til ressursgruppen i filen. Oppgir du `-Region` med en annen region, beholdes den, men skriptet advarer. Automation-kontoen opprettes i regionen til ressursgruppen, og runbookene må ligge i samme region.
+> - **Ressursgruppen finnes ikke:** Skriptet sier fra og beholder navnet. Da oppretter `deploy.ps1` ressursgruppen, og det krever Owner eller Contributor på abonnementet.
+>
+> Uten `-ResourceGroupName` bruker skriptet ressursgruppen til en eksisterende installasjon, eller standardnavnet `rg-bestillingsportalen`. Finnes `rg-bestillingsportalen` fra før, brukes regionen til den. Finnes den ikke, og kan kontoen ikke opprette ressursgrupper, viser skriptet ressursgruppene der kontoen kan installere (Owner, eller Contributor og User Access Administrator). Du kan velge én av dem, men ikke med `-Force`. Sammendraget og «Next steps» sier om ressursgruppen finnes eller blir opprettet.
 
 > **Managed path leses fra tenanten.** Mot slutten spør skriptet om det skal hente `Opprett gruppeområder under` fra SharePoint Admin Center (`Innstillinger` → `Områdeoppretting`). Dette er det ene som ikke kan leses med Azure CLI — SharePoint krever eget token — så steget bruker PnP.PowerShell og åpner én nettleser-pålogging som SharePoint-administrator. Svarer du `n`, mangler PnP.PowerShell, eller kjører du med `-Force`, beholdes standardverdien `sites`. Kan verdien ikke leses ut av tenanten, spør skriptet deg om den i stedet, med henvisning til innstillingen — **kontroller den**, for `sites` mot en `/teams/`-tenant gir feil område-URL-er.
 
@@ -145,7 +154,7 @@ Beskrivelse av hver parameter:
 
 - `region` – Azure-region der ressursene opprettes. Bruk internt navn, f.eks. `norwayeast`. Plasseringen MÅ støtte Automation og Logic Apps. Se [Valid Azure locations](https://azure.microsoft.com/en-gb/explore/global-infrastructure/products-by-region/?products=logic-apps%2Cautomation&regions=all).
 
-- `resourceGroupName` – Navn på ny ressursgruppe løsningen installeres i. Skriptet oppretter denne.
+- `resourceGroupName` – Navn på ressursgruppen løsningen installeres i. Finnes ressursgruppen ikke, oppretter `deploy.ps1` den, og det krever Owner eller Contributor på abonnementet. Har kunden opprettet en ressursgruppe på forhånd, bruk navnet på den, og sett `region` til regionen den ligger i. `GenerateParameters.ps1 -ResourceGroupName` gjør begge deler.
 
 - `uamiName` (**valgfritt**) – Navn på user-assigned managed identity som opprettes og brukes av Logic Apps. Standard er `bestillingsportalen-uami`.
 

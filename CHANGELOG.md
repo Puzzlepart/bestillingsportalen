@@ -35,6 +35,7 @@ Planlagt som **1.3.0**.
 ### Forbedringer
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
+- **`GenerateParameters.ps1` tar imot en ressursgruppe som kunden har opprettet**: Med det nye parameteret `-ResourceGroupName` slår skriptet opp ressursgruppen i abonnementet. Finnes den, får parameterfilen navnet og regionen til ressursgruppen, så du slipper å rette `resourceGroupName` og `region` for hånd. Oppgir du `-Region` med en annen region, advarer skriptet. Finnes ikke ressursgruppen, sier skriptet fra og minner om at `deploy.ps1` da må kunne opprette den, med Owner eller Contributor på abonnementet. Uten parameteret brukes standardnavnet `rg-bestillingsportalen` som før. Finnes den ressursgruppen fra før, får filen regionen til den. Finnes den ikke, og kan kontoen ikke opprette ressursgrupper, viser skriptet ressursgruppene der kontoen kan installere. Sammendraget og «Next steps» sier om ressursgruppen finnes eller blir opprettet.
 
 ### Feilrettinger
 
