@@ -93,7 +93,13 @@ Ved feil kaller `Invoke-Step` også `Set-SpaceCreationFailed`, som setter `$scri
 
 ### Steg som kjøres
 
-Container-nivå først (merket overstyrer områdets privacy og delingsinnstillinger, så det må settes før dem):
+Først venter runbooken på området:
+
+- WaitForTenantSite
+
+Et nyopprettet område svarer på sin egen adresse før SharePoint-administrasjonssenteret kjenner det. Stegene som går mot administrasjonssenteret (`DisableNoScript`, `SetExternalSharing`, `JoinOrRegisterHubSite` og flere), feiler da med «Cannot get site». `WaitForTenantSite` spør administrasjonssenteret om området hvert 30. sekund i inntil fem minutter. Gir det opp, registreres steget som feilet, og resten av stegene kjøres likevel.
+
+Deretter container-nivå (merket overstyrer områdets privacy og delingsinnstillinger, så det må settes før dem):
 
 - SetSensitivityLabel
 - SetExternalSharing
