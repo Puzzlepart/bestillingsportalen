@@ -6,6 +6,8 @@ I tillegg til Admin Center-baserte maler støtter Bestillingsportalen «kloning�
 
 Du kan også opprette egne navnekonvensjoner for Teams-maler – følg [Navnekonvensjoner](./Naming-conventions.md)-dokumentasjonen for hvordan du konfigurerer dette.
 
+Teams-innstillingene for nye team, for eksempel om medlemmer kan opprette kanaler, settes med innstillingen `DefaultTeamSettings`. Den gjelder alle team, også team uten mal. Se [Teams-innstillinger for nye team](#teams-innstillinger-for-nye-team-defaultteamsettings).
+
 Les videre for mer informasjon om hvordan du kan konfigurere funksjonaliteten.
 
 **_Maler opprettet i Admin Center kan ta opptil 24 timer før de er fullt tilgjengelige i Microsoft Graph. Vent derfor før du bruker dem._**
@@ -127,3 +129,67 @@ Nøkkelen er å populere `Team Id`-kolonnen i stedet for `Template Id`. Dette er
 ![Creating template for cloning team screenshot](./Images/CloneTeamsTemplate.png)
 
 Malen er nå klar til bruk. Når en bruker sender inn en bestilling som godkjennes, vil teamet klones og settes opp som et nytt team.
+
+## Teams-innstillinger for nye team (`DefaultTeamSettings`)
+
+Innstillingen `DefaultTeamSettings` i `Provisioning Request Settings` bestemmer Teams-innstillingene for team som Bestillingsportalen oppretter. Det gjelder blant annet hva medlemmer og gjester kan gjøre med kanaler, faner og apper, hva som er lov i meldinger, og om Giphy og memes er på. Innstillingen er valgfri og gjelder alle områdetyper som blir team. Den kan ikke settes per type.
+
+**Tom verdi** gir samme oppførsel som før innstillingen fantes:
+
+- Team uten mal får det innebygde oppsettet: Giphy med strengt filter, medlemmer kan opprette og endre kanaler, og brukerne kan redigere og slette egne meldinger. Resten får standardverdiene i Teams.
+- Team fra mal eller kloning får innstillingene fra malen eller kildeteamet.
+
+**Med en verdi** gjelder dette:
+
+- Verdien er JSON med ett eller flere av objektene `memberSettings`, `guestSettings`, `messagingSettings` og `funSettings`. Navnene må skrives med nøyaktig disse store og små bokstavene. Objektene har samme form som i [team-ressursen i Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/resources/team). Andre nøkler ignoreres, så innstillingen kan ikke endre navn eller synlighet på team.
+- Team uten mal får verdien i stedet for det innebygde oppsettet. Det som ikke står i verdien, får standardverdien i Teams, ikke verdien fra det innebygde oppsettet.
+- Team fra mal eller kloning opprettes fra malen som før. Etterpå skrives innstillingene i verdien over. Det som ikke står i verdien, beholdes fra malen.
+
+Eksempel: medlemmer kan ikke opprette, endre eller slette kanaler, faner, apper eller koblinger, gjester kan ikke opprette eller slette kanaler, og Giphy har moderat filter:
+
+```json
+{
+  "memberSettings": {
+    "allowCreateUpdateChannels": false,
+    "allowDeleteChannels": false,
+    "allowAddRemoveApps": false,
+    "allowCreateUpdateRemoveTabs": false,
+    "allowCreateUpdateRemoveConnectors": false
+  },
+  "guestSettings": {
+    "allowCreateUpdateChannels": false,
+    "allowDeleteChannels": false
+  },
+  "messagingSettings": {
+    "allowUserEditMessages": true,
+    "allowUserDeleteMessages": true,
+    "allowOwnerDeleteMessages": true,
+    "allowTeamMentions": true,
+    "allowChannelMentions": true
+  },
+  "funSettings": {
+    "allowGiphy": true,
+    "giphyContentRating": "moderate",
+    "allowStickersAndMemes": true,
+    "allowCustomMemes": true
+  }
+}
+```
+
+Verdien kan stå på flere linjer i listeelementet.
+
+**Feil i verdien:**
+
+- `ProcessProvisionRequest` kontrollerer verdien før noe opprettes, i steget `Validate_DefaultTeamSettings`.
+- Er verdien ikke gyldig JSON, eller er et av objektene en tekst, stopper bestillingen. Den får status «Space Creation Failed» med årsaken «Invalid DefaultTeamSettings in Provisioning Request Settings».
+- Er et av objektene et tall eller en liste, avviser Graph verdien først etter at gruppen er opprettet.
+- Bestillinger som ikke blir team, påvirkes ikke.
+- `Test-Installation.ps1` kontrollerer verdien og melder fra om ugyldig JSON, objekter som ikke er JSON-objekter, nøkler som ignoreres og feil store og små bokstaver.
+
+**Tillatelser:**
+
+- Team uten mal settes opp med samme kall som før, `PUT /groups/{id}/team`.
+- Team fra mal eller kloning oppdateres med `PATCH /teams/{id}`.
+- Begge kallene bruker den administrerte identiteten og tillatelsene den har fra før.
+
+**Team som finnes fra før** endres ikke. Innstillingen gjelder bare team som opprettes etter at den er satt.

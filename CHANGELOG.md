@@ -22,6 +22,15 @@ Planlagt som **1.3.0**.
   - **Logg:** Endringene logges i en skjult liste, `Lists/ActivityLog`, som bare eierne har tilgang til.
   - **Inviter gjester fra Samarbeidsparter:** Knappen «Inviter gjester» i partpanelet og etter «Ny part» åpner gjesteinvitasjonen med partens gruppe valgt (`?inviteGroup=<id>`). Lenkene laster siden helt (`data-interception='off'`), så gjesteinvitasjonen alltid leser parameteren.
   - **Mer informasjon:** Se [Teknisk referanse](./App-teknisk-referanse.md#11-externalparties-arkitektur-samarbeidsparter) og [konfigurasjonsveiledningen](./Configuration-guide.md#merknad-webdelen-samarbeidsparter).
+- **Teams-innstillingene for nye team kan settes i innstillingslisten**: Den nye innstillingen `DefaultTeamSettings` i `Provisioning Request Settings` bestemmer Teams-innstillingene for team som Bestillingsportalen oppretter. Det gjelder for eksempel om medlemmer og gjester kan opprette og slette kanaler, legge til apper og faner, hva som er lov i meldinger, og Giphy-filteret. Til nå lå disse innstillingene fast i `ProcessProvisionRequest`. En organisasjon som ville ha andre innstillinger, måtte derfor endre Logic Appen eller sette dem i `CustomerSpecific`-runbooken.
+  - **Verdien** er JSON med objektene `memberSettings`, `guestSettings`, `messagingSettings` og `funSettings`, i samme form som team-ressursen i Microsoft Graph. Andre nøkler ignoreres.
+  - **Samme verdi for alle typer:** Verdien gjelder alle områdetyper som blir team. Den kan ikke settes per type.
+  - **Tom verdi** gir samme oppførsel som før.
+  - **Team fra mal eller kloning** opprettes fra malen som før. Etterpå skrives innstillingene i verdien over. Det som ikke står i verdien, beholdes fra malen.
+  - **Ugyldig verdi:** `ProcessProvisionRequest` kontrollerer verdien før noe opprettes, i det nye steget `Validate_DefaultTeamSettings`. En ugyldig verdi gir status «Space Creation Failed» i stedet for et halvferdig team. `Test-Installation.ps1` sjekker verdien.
+  - **Tillatelser:** Ingen nye tillatelser trengs. Team uten mal settes opp med samme kall som før. Team fra mal eller kloning oppdateres med `PATCH /teams/{id}`, med tillatelsene den administrerte identiteten har fra før.
+  - **Etter oppgradering:** Innstillingen legges til i listen med tom verdi når PnP-malen anvendes, det vil si når du svarer `y` på spørsmålet om å anvende malen. Uten raden virker alt som før. Raden kan også legges til for hånd med `Title` satt til `DefaultTeamSettings`.
+  - **Mer informasjon:** Se [Teams Templates](./Teams-templates.md#teams-innstillinger-for-nye-team-defaultteamsettings).
 
 ### Forbedringer
 

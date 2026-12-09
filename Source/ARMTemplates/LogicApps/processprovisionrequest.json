@@ -198,6 +198,107 @@
                             },
                             "type": "Scope"
                         },
+                        "Validate_DefaultTeamSettings": {
+                            "actions": {
+                                "Parse_DefaultTeamSettings_as_JSON": {
+                                    "runAfter": {},
+                                    "type": "Compose",
+                                    "inputs": "@json(if(or(empty(trim(variables('DefaultTeamSettings'))), not(or(equals(triggerBody()?['Teamify'], true), equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')))), '{}', trim(variables('DefaultTeamSettings'))))",
+                                    "description": "Parses DefaultTeamSettings for requests that become a team. Invalid JSON fails here, before the group is created. Other requests, and an empty setting, parse '{}' and are left alone."
+                                },
+                                "Filter_DefaultTeamSettings_keys": {
+                                    "runAfter": {
+                                        "Parse_DefaultTeamSettings_as_JSON": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "Query",
+                                    "inputs": {
+                                        "from": "@createArray('memberSettings', 'guestSettings', 'messagingSettings', 'funSettings')",
+                                        "where": "@not(equals(outputs('Parse_DefaultTeamSettings_as_JSON')?[item()], null))"
+                                    },
+                                    "description": "The settings objects that are in DefaultTeamSettings. Only these are passed on to Graph: other top-level keys are ignored, so the setting cannot rename teams or change their visibility, and objects left out are not sent at all, so a template or cloned team keeps its own."
+                                },
+                                "Select_DefaultTeamSettings_properties": {
+                                    "runAfter": {
+                                        "Filter_DefaultTeamSettings_keys": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "Select",
+                                    "inputs": {
+                                        "from": "@body('Filter_DefaultTeamSettings_keys')",
+                                        "select": "@concat('\"', item(), '\":', string(outputs('Parse_DefaultTeamSettings_as_JSON')?[item()]))"
+                                    }
+                                },
+                                "Build_DefaultTeamSettings_body": {
+                                    "runAfter": {
+                                        "Select_DefaultTeamSettings_properties": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "Compose",
+                                    "inputs": "@json(concat('{', join(body('Select_DefaultTeamSettings_properties'), ','), '}'))",
+                                    "description": "The team settings body: the settings objects from Filter_DefaultTeamSettings_keys. A text value, such as \"memberSettings\": \"x\", fails here, before the group is created. A number or an array reaches Graph, which rejects it after the group is created; Test-Installation.ps1 reports both."
+                                },
+                                "Check_if_DefaultTeamSettings_is_set": {
+                                    "actions": {
+                                        "Set_TeamSettingsBody_variable": {
+                                            "runAfter": {},
+                                            "type": "SetVariable",
+                                            "inputs": {
+                                                "name": "TeamSettingsBody",
+                                                "value": "@outputs('Build_DefaultTeamSettings_body')"
+                                            }
+                                        }
+                                    },
+                                    "runAfter": {
+                                        "Build_DefaultTeamSettings_body": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "else": {
+                                        "actions": {}
+                                    },
+                                    "expression": {
+                                        "and": [
+                                            {
+                                                "not": {
+                                                    "equals": [
+                                                        "@trim(variables('DefaultTeamSettings'))",
+                                                        ""
+                                                    ]
+                                                }
+                                            },
+                                            {
+                                                "or": [
+                                                    {
+                                                        "equals": [
+                                                            "@triggerBody()?['Teamify']",
+                                                            "@true"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "equals": [
+                                                            "@triggerBody()?['SpaceTypeInternal']",
+                                                            "Microsoft Teams Team"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    "type": "If"
+                                }
+                            },
+                            "runAfter": {
+                                "Get_Settings": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "Scope",
+                            "description": "Reads the optional DefaultTeamSettings setting before anything is created, so an invalid value fails the request instead of leaving a half-configured team."
+                        },
                         "Check_if_space_exists": {
                             "actions": {
                                 "Check_response": {
@@ -311,7 +412,7 @@
                                 }
                             },
                             "runAfter": {
-                                "Get_Settings": [
+                                "Validate_DefaultTeamSettings": [
                                     "Succeeded"
                                 ]
                             },
@@ -492,25 +593,14 @@
                                                                     "identity": "[variables('uamiId')]",
                                                                     "type": "ManagedServiceIdentity"
                                                                 },
-                                                                "body": {
-                                                                    "funSettings": {
-                                                                        "allowGiphy": true,
-                                                                        "giphyContentRating": "strict"
-                                                                    },
-                                                                    "memberSettings": {
-                                                                        "allowCreateUpdateChannels": true
-                                                                    },
-                                                                    "messagingSettings": {
-                                                                        "allowUserDeleteMessages": true,
-                                                                        "allowUserEditMessages": true
-                                                                    }
-                                                                },
+                                                                "body": "@variables('TeamSettingsBody')",
                                                                 "headers": {
                                                                     "content-type": "application/json"
                                                                 },
                                                                 "method": "PUT",
                                                                 "uri": "@{variables('GraphURL')}/groups/@{body('Parse_Group_JSON')?['id']}/team"
-                                                            }
+                                                            },
+                                                            "description": "The body is the TeamSettingsBody variable: the built-in team settings, or DefaultTeamSettings from Provisioning Request Settings when that setting is set (see Validate_DefaultTeamSettings)."
                                                         },
                                                         "Wait_for_group_to_teamify": {
                                                             "runAfter": {
@@ -2478,6 +2568,19 @@
                                                         }
                                                     }
                                                 },
+                                                "Case_DefaultTeamSettings": {
+                                                    "case": "DefaultTeamSettings",
+                                                    "actions": {
+                                                        "Set_DefaultTeamSettings_variable": {
+                                                            "runAfter": {},
+                                                            "type": "SetVariable",
+                                                            "inputs": {
+                                                                "name": "DefaultTeamSettings",
+                                                                "value": "@{items('For_each_setting')?['Value']}"
+                                                            }
+                                                        }
+                                                    }
+                                                },
                                                 "Case_UseNamingConventions": {
                                                     "case": "UseNamingConventions",
                                                     "actions": {
@@ -3123,9 +3226,56 @@
                                 ]
                             }
                         },
-                        "Initialize_SiteCreationBody_variable": {
+                        "Initialize_DefaultTeamSettings_variable": {
                             "runAfter": {
                                 "Initialize_TeamsWelcomeMessage_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "InitializeVariable",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "DefaultTeamSettings",
+                                        "type": "string",
+                                        "value": ""
+                                    }
+                                ]
+                            }
+                        },
+                        "Initialize_TeamSettingsBody_variable": {
+                            "runAfter": {
+                                "Initialize_DefaultTeamSettings_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "InitializeVariable",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "TeamSettingsBody",
+                                        "type": "object",
+                                        "value": {
+                                            "funSettings": {
+                                                "allowGiphy": true,
+                                                "giphyContentRating": "strict"
+                                            },
+                                            "memberSettings": {
+                                                "allowCreateUpdateChannels": true
+                                            },
+                                            "messagingSettings": {
+                                                "allowUserDeleteMessages": true,
+                                                "allowUserEditMessages": true
+                                            }
+                                        }
+                                    }
+                                ]
+                            },
+                            "description": "Built-in Teams settings for new teams. Validate_DefaultTeamSettings replaces them with DefaultTeamSettings from Provisioning Request Settings when that setting is set."
+                        },
+                        "Initialize_SiteCreationBody_variable": {
+                            "runAfter": {
+                                "Initialize_TeamSettingsBody_variable": [
                                     "Succeeded"
                                 ]
                             },
@@ -5165,11 +5315,70 @@
                                         }
                                     },
                                     "runAfter": {
-                                        "Set_Team_Variables": [
+                                        "Apply_DefaultTeamSettings_to_template_or_cloned_team": [
                                             "Succeeded"
                                         ]
                                     },
                                     "type": "Scope"
+                                },
+                                "Apply_DefaultTeamSettings_to_template_or_cloned_team": {
+                                    "actions": {
+                                        "Update_team_settings": {
+                                            "runAfter": {},
+                                            "type": "Http",
+                                            "inputs": {
+                                                "authentication": {
+                                                    "audience": "https://graph.microsoft.com",
+                                                    "identity": "[variables('uamiId')]",
+                                                    "type": "ManagedServiceIdentity"
+                                                },
+                                                "body": "@variables('TeamSettingsBody')",
+                                                "headers": {
+                                                    "content-type": "application/json"
+                                                },
+                                                "method": "PATCH",
+                                                "uri": "@{variables('GraphURL')}/teams/@{variables('TeamID')}"
+                                            }
+                                        }
+                                    },
+                                    "runAfter": {
+                                        "Set_Team_Variables": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "else": {
+                                        "actions": {}
+                                    },
+                                    "expression": {
+                                        "and": [
+                                            {
+                                                "not": {
+                                                    "equals": [
+                                                        "@trim(variables('DefaultTeamSettings'))",
+                                                        ""
+                                                    ]
+                                                }
+                                            },
+                                            {
+                                                "or": [
+                                                    {
+                                                        "equals": [
+                                                            "@variables('TeamsTemplateOperation')",
+                                                            "template"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "equals": [
+                                                            "@variables('TeamsTemplateOperation')",
+                                                            "clone"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    "type": "If",
+                                    "description": "Teams created from an Admin Center template or by cloning get the template's settings. When DefaultTeamSettings is set, it overrides them here. The standard path already sent the setting when the group was teamified."
                                 },
                                 "Set_Team_Variables": {
                                     "actions": {
@@ -5721,6 +5930,71 @@
                                 },
                                 "method": "PATCH",
                                 "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                            }
+                        },
+                        "Handle_Error_Validate_DefaultTeamSettings": {
+                            "type": "Scope",
+                            "actions": {
+                                "Filter_failed_actions_Validate_DefaultTeamSettings": {
+                                    "type": "Query",
+                                    "inputs": {
+                                        "from": "@result('Validate_DefaultTeamSettings')",
+                                        "where": "@equals(item()?['status'], 'Failed')"
+                                    },
+                                    "runAfter": {},
+                                    "description": "result() reports the immediate child actions of Validate_DefaultTeamSettings, so this names the failing step and its error instead of a fixed string."
+                                },
+                                "Compose_error_message_Validate_DefaultTeamSettings": {
+                                    "type": "Compose",
+                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Validate_DefaultTeamSettings'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_actions_Validate_DefaultTeamSettings'))?['error']?['message'], first(body('Filter_failed_actions_Validate_DefaultTeamSettings'))?['code'], 'no error detail available'))}",
+                                    "runAfter": {
+                                        "Filter_failed_actions_Validate_DefaultTeamSettings": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                },
+                                "Update_status_to_Space_Creation_Failed_Validate_DefaultTeamSettings": {
+                                    "type": "ApiConnection",
+                                    "inputs": {
+                                        "host": {
+                                            "connection": {
+                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                            }
+                                        },
+                                        "method": "PATCH",
+                                        "body": {
+                                            "Status": {
+                                                "Value": "Space Creation Failed"
+                                            },
+                                            "StatusReason": "Invalid DefaultTeamSettings in Provisioning Request Settings: @{outputs('Compose_error_message_Validate_DefaultTeamSettings')}",
+                                            "Teamify": "@triggerBody()?['Teamify']",
+                                            "Title": "@triggerBody()?['Title']"
+                                        },
+                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                    },
+                                    "runAfter": {
+                                        "Compose_error_message_Validate_DefaultTeamSettings": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                },
+                                "Terminate_Validate_DefaultTeamSettings": {
+                                    "type": "Terminate",
+                                    "inputs": {
+                                        "runStatus": "Failed"
+                                    },
+                                    "runAfter": {
+                                        "Update_status_to_Space_Creation_Failed_Validate_DefaultTeamSettings": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                }
+                            },
+                            "runAfter": {
+                                "Validate_DefaultTeamSettings": [
+                                    "Failed",
+                                    "TimedOut"
+                                ]
                             }
                         },
                         "Handle_Error_Check_if_space_exists": {
