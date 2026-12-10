@@ -23,6 +23,10 @@
     Parameters should be filled out in the parameters file before executing the script
     (default .\parameters.json - see -ParametersPath).
 
+    Over an existing installation, the script finally runs the post-deploy scripts in
+    PostDeploy\ that are newer than the installed version, e.g. PostDeploy\1.3.0.ps1, which
+    removes settings, columns, a list and a Logic App that 1.3.0 no longer uses.
+
 .PARAMETER ParametersPath
     Path to the parameters file to deploy from. Default: .\parameters.json.
 
@@ -275,7 +279,6 @@ $hubSitesListName = "Hub Sites"
 $teamsTemplatesListName = "Teams Templates"
 $ipLabelsListName = "IP Labels"
 $guestRequestsListName = "Guest Requests"
-$businessUnitsListName = "Business Units"
 
 #  Folder names
 $provRequestsFolderName = "Provisioning Request"
@@ -330,7 +333,6 @@ $global:teamsTemplatesListId = $null
 $global:teamsAppManualUploadZip = $null
 $script:teamsAppPublishScope = $null # Set by CheckTeamsAppPublish: $true, $false, or $null when unknown
 $global:guestRequestsListId = $null
-$global:businessUnitsListId = $null
 $global:uamiPrincipalId = $null
 $global:tenantUrl = $null
 $global:upgrade = $false
@@ -850,11 +852,6 @@ function ConfigureSharePointSite {
             $context.ExecuteQuery()
             $global:guestRequestsListId = $guestRequestsList.Id
 
-            $businessUnitsList = Get-PnPList $businessUnitsListName
-            $context.Load($businessUnitsList)
-            $context.ExecuteQuery()
-            $global:businessUnitsListId = $businessUnitsList.Id
-
             Write-Host "Finished site configuration (existing list content preserved)" -ForegroundColor Green
             return
         }
@@ -930,15 +927,6 @@ function ConfigureSharePointSite {
         # the IP Labels list and InformationProtectionPolicy.Read.All are always in
         # place, so the list item is the only switch. See Sensitivity-labels.md.
 
-        # Hide blocked words field in settings list
-        $field = $siteRequestsSettingsList.Fields.GetByInternalNameOrTitle("BlockedWordsValue")
-        $field.SetShowInEditForm($false)
-        $context.ExecuteQuery()
-        $field.SetShowInNewForm($false)
-        $context.ExecuteQuery()
-        $field.SetShowInDisplayForm($false)
-        $context.ExecuteQuery()
-
         Write-Host "Configured Provisioning Request Settings list" -ForegroundColor Green
 
         # Configure the Provisioning Types list (items are seeded by the template)
@@ -999,12 +987,6 @@ function ConfigureSharePointSite {
         $context.Load($guestRequestsList)
         $context.ExecuteQuery()
         $global:guestRequestsListId = $guestRequestsList.Id
-
-        # Get id of the business units list
-        $businessUnitsList = Get-PnPList $businessUnitsListName
-        $context.Load($businessUnitsList)
-        $context.ExecuteQuery()
-        $global:businessUnitsListId = $businessUnitsList.Id
 
         Write-Host "Finished configuring site" -ForegroundColor Green
 
@@ -2493,11 +2475,11 @@ function ConfirmDeployment {
     }
     WritePlanLine "Runbooks" "ConfigureSpace, AddGuestToSite, GetSiteTemplates (content published from Source/Runbooks/)" $SharePointOnly
     if ($global:upgrade) {
-        WritePlanLine "Logic Apps" "All ten, re-pointed at the site URL and list ids read in this run" $SkipDeployARMTemplates
+        WritePlanLine "Logic Apps" "All nine, re-pointed at the site URL and list ids read in this run" $SkipDeployARMTemplates
     }
     else {
         WritePlanLine "API connections" "5 connections (4 require manual authorisation afterwards)" ($SkipDeployARMTemplates -or $SkipDeployAPIConnections)
-        WritePlanLine "Logic Apps" "10 logic apps" $SkipDeployARMTemplates
+        WritePlanLine "Logic Apps" "9 logic apps" $SkipDeployARMTemplates
     }
     $spfxSolutions = GetSPFxSolutions
     $spfxBuilding = @($spfxSolutions | Where-Object { SPFxBuildWanted $_ } | ForEach-Object Name)
@@ -2508,6 +2490,10 @@ function ConfirmDeployment {
     WritePlanLine "SPFx packages" $spfxPlan $SkipSPFxDeploy
     $teamsAppPlan = if ($script:teamsAppPublishScope -eq $false) { "Package only - upload manually in the Teams admin center afterwards" } else { "Package + publish to the Teams app catalog" }
     WritePlanLine "Teams app" $teamsAppPlan ($SkipSPFxDeploy -or $SkipTeamsApp)
+    $pendingPostDeploy = @(GetPendingPostDeployScripts)
+    if (-not $SharePointOnly -and $script:previousInstalledVersion -and $pendingPostDeploy.Count -gt 0) {
+        WritePlanLine "Post-deploy" "$(($pendingPostDeploy | ForEach-Object { "PostDeploy\$($_.Name)" }) -join ', ') - see Upgrade.md$(if ($SkipSharepointSite) { ' (SharePoint part skipped: -SkipSharepointSite)' })"
+    }
 
     Write-Host ""
     Write-Host "############################################################" -ForegroundColor Magenta
@@ -2800,7 +2786,7 @@ function RepairAutomationConnection {
 # apps and leave GetHubSites, GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings,
 # SyncLabels and CheckSiteExists as they were - fine while the site never moves, but a
 # run against a corrected requestsSiteAlias then left those six pointed at the old site
-# and its (deleted) lists, failing on their next schedule (seen 03.11.2026). Ten
+# and its (deleted) lists, failing on their next schedule (seen 03.11.2026). Nine
 # deployments cost a minute; the alternative is remembering which apps carry which ids.
 function DeployLogicApps {
     Write-Host "Deploying logic apps..." -ForegroundColor Yellow
@@ -2827,13 +2813,8 @@ function DeployLogicApps {
 
     Write-Host "ProcessApprovalRequest" -ForegroundColor Yellow
 
-    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processapprovalrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "location=$($global:location)" "requestsSiteUrl=$requestsSiteUrl" "requestsListId=$global:requestsListId" "requestsSettingsListId=$global:requestsSettingsListId" "businessUnitsListId=$global:businessUnitsListId" "uamiName=$uamiName" --output none
+    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processapprovalrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "location=$($global:location)" "requestsSiteUrl=$requestsSiteUrl" "requestsListId=$global:requestsListId" "requestsSettingsListId=$global:requestsSettingsListId" "uamiName=$uamiName" --output none
     RecordAzResult "Logic App: ProcessApprovalRequest" -DeploymentName "processapprovalrequest"
-
-    Write-Host "SyncGroupSettings" -ForegroundColor Yellow
-
-    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/syncgroupsettings.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "requestsSiteUrl=$requestsSiteUrl" "location=$($global:location)" "requestsSettingsListId=$global:requestsSettingsListId" "uamiName=$uamiName" --output none
-    RecordAzResult "Logic App: SyncGroupSettings" -DeploymentName "syncgroupsettings"
 
     Write-Host "GetSiteTemplates" -ForegroundColor Yellow
 
@@ -3017,9 +2998,6 @@ function DeployUpgradeLogicApp {
         if ([string]::IsNullOrEmpty($global:guestRequestsListId)) {
             throw "Guest Requests list ID not found. Did the PnP template apply succeed?"
         }
-        if ([string]::IsNullOrEmpty($global:businessUnitsListId)) {
-            throw "Business Units list ID not found. Did the PnP template apply succeed?"
-        }
 
         # All of them, not just the request-processing chain - see DeployLogicApps for why.
         DeployLogicApps
@@ -3142,6 +3120,58 @@ function ApprovalFlowMayBeActive {
         return $parsed -lt [version]'1.2.0'
     }
     return $true
+}
+
+# Post-deploy scripts change an existing installation once, on the way to a release:
+# PostDeploy\<version>.ps1 runs when the installation is stamped with an older version, or
+# with no version at all - on a new installation it finds nothing to change. Each script
+# only acts on what it finds, so a run that fails, or a run before the release is stamped
+# (VERSION still holds the previous release), simply repeats it next time. Not by version
+# alone: a later template may bring back a name an old script removes.
+function GetPendingPostDeployScripts {
+    $installed = $null
+    if ($script:previousInstalledVersion) {
+        $parsed = $null
+        if ([version]::TryParse(("$script:previousInstalledVersion" -split '-')[0], [ref]$parsed)) { $installed = $parsed }
+    }
+    @(Get-ChildItem -Path (Join-Path $PSScriptRoot "PostDeploy") -Filter '*.ps1' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.BaseName -match '^\d+\.\d+\.\d+$' } |
+        Where-Object { $null -eq $installed -or [version]$_.BaseName -gt $installed } |
+        Sort-Object { [version]$_.BaseName })
+}
+
+# Runs after everything is deployed, before the version stamp: a FAILED result keeps the
+# old stamp, so the next run tries again. -SkipSharepointSite leaves the site alone - the
+# script then reports its SharePoint part as not run, and Test-Installation.ps1 warns
+# about what is left.
+function InvokePostDeployScripts {
+    $pending = @(GetPendingPostDeployScripts)
+    if ($pending.Count -eq 0) { return }
+
+    $siteConnection = $null
+    if (-not $SkipSharepointSite) {
+        try {
+            ConnectPnP $requestsSiteUrl
+            $siteConnection = Get-PnPConnection
+        }
+        catch {
+            RecordDeployStatus -Component "Post-deploy" -Status 'FAILED' -Detail "Could not connect to $($requestsSiteUrl): $(($_.Exception.Message -split "`r?`n")[0])"
+            return
+        }
+    }
+    $backupFolder = Join-Path $PSScriptRoot "logs"
+    foreach ($postDeploy in $pending) {
+        $component = "Post-deploy $($postDeploy.BaseName)"
+        try {
+            $results = @(& $postDeploy.FullName -SiteConnection $siteConnection -ResourceGroupName $parameters.resourceGroupName.Value -SubscriptionId $parameters.subscriptionId.Value -BackupFolder $backupFolder)
+            foreach ($result in $results) {
+                RecordDeployStatus -Component "$($component): $($result.Component)" -Status $result.Status -Detail $result.Detail
+            }
+        }
+        catch {
+            RecordDeployStatus -Component $component -Status 'FAILED' -Detail (($_.Exception.Message -split "`r?`n")[0])
+        }
+    }
 }
 
 # Shown twice when ApprovalFlowMayBeActive. -BeforeDeploy: right before the confirmation
@@ -3650,6 +3680,7 @@ if ($global:upgrade) {
         Write-Host "  - Build and publish SPFx solutions (Source/SharePointFramework/*) to the tenant app catalog$(if ($BuildSPFx) { ' (-BuildSPFx)' })" -ForegroundColor Cyan
     }
     Write-Host "  - Skip uploading assets (images/icons)" -ForegroundColor Cyan
+    Write-Host "  - Run the post-deploy scripts newer than the installed version (PostDeploy\, see Upgrade.md)" -ForegroundColor Cyan
     Write-Host "  - Skip ALL other Azure resource deployments" -ForegroundColor Cyan
     Write-Host "" -ForegroundColor Yellow
     Write-Host "For complete upgrade documentation, see Upgrade.md" -ForegroundColor Cyan
@@ -3953,11 +3984,6 @@ else {
     $context.ExecuteQuery()
     $global:guestRequestsListId = $guestRequestsList.Id
 
-    $businessUnitsList = Get-PnPList $businessUnitsListName
-    $context.Load($businessUnitsList)
-    $context.ExecuteQuery()
-    $global:businessUnitsListId = $businessUnitsList.Id
-
     # Not part of the skipped site step: the service account's access is what the
     # approval Logic App's delegated connections run on, and a -SharePointOnly install without a service account
     # leaves it to this run. Skipping it here left the account with no access at all
@@ -4060,6 +4086,8 @@ if ($global:upgrade) {
     }
 
     RegisterProvisionInstance
+
+    InvokePostDeployScripts
 
     StampInstalledVersion
 
@@ -4184,6 +4212,8 @@ else {
 }
 
 RegisterProvisionInstance
+
+InvokePostDeployScripts
 
 StampInstalledVersion
 

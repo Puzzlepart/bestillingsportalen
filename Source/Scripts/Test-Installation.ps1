@@ -36,15 +36,15 @@
 
 .PARAMETER TriggerLogicApps
     Also RUN the logic apps that run on a schedule (Recurrence trigger: GetHubSites,
-    GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings, SyncLabels - found from
+    GetSiteTemplates, GetTeamsTemplates, SyncLabels - found from
     their definitions, so a customer's own scheduled logic app is included), wait for
     each run to finish and report the result: succeeded, or which action failed and
     why. This is Configuration-guide.md Steg 3 in one go, and the quickest way to see
     that the app roles and API connections actually work.
 
     This is the one thing the script changes: the runs do what they do on their weekly
-    schedule - fill the Hub Sites, Site Templates, Teams Templates and IP Labels lists
-    and sync the group settings. Needs Logic App Contributor (or Contributor) on the
+    schedule - fill the Hub Sites, Site Templates, Teams Templates and IP Labels lists.
+    Needs Logic App Contributor (or Contributor) on the
     resource group; Reader is enough for everything else. Disabled logic apps are not
     started. Cannot be combined with -SharePointOnly.
 
@@ -171,32 +171,11 @@ $defaultTeamSettingsName = "DefaultTeamSettings"
 # The settings objects ProcessProvisionRequest passes on to Graph; keep in sync with its
 # Build_DefaultTeamSettings_body action
 $teamSettingsKeys = @("memberSettings", "guestSettings", "messagingSettings", "funSettings")
-# Settings rows nothing in the solution reads, with the Value the PnP template seeds.
-# Keep in sync with Provisioning Request Settings.xml and the note "Innstillinger uten
-# virkning" in Configuration-guide.md. TenantURL, SiteClassifications and
-# CustomBlockedWords are left out: their values are set by the installation and by
-# SyncGroupSettings, not by an administrator.
-$settingsWithoutEffect = [ordered]@{
-    AdminGroupId                 = ''
-    AllowHubJoin                 = 'true'
-    RequireSensitivityLabel      = 'false'
-    HideExternalSharing          = 'false'
-    RequireSiteTemplate          = 'false'
-    RequireTeamsTemplate         = 'false'
-    DefaultSiteTemplateItemId    = ''
-    DefaultTeamsTemplateItemId   = ''
-    RequireRetentionLabel        = 'false'
-    DisableApprovalNotifications = 'false'
-    HideSiteTemplate             = 'false'
-    HideDataClassification       = 'false'
-    EnableBusinessUnits          = 'false'
-    EnableBusinessUnitsApproval  = 'false'
-    AppSecAccentColor            = ''
-    AppPriAccentColor            = ''
-    CustomerLogo                 = ''
-    ShowCustomerLogo             = 'true'
-    DefaultTimeZone              = '4'
-}
+# What 1.3.0 removes from an existing installation - the same file deploy.ps1's
+# post-deploy script PostDeploy/1.3.0.ps1 removes it from. Anything still there means the
+# script has not run, or failed.
+$removedIn130 = Import-PowerShellDataFile (Join-Path (Join-Path $PSScriptRoot "PostDeploy") "1.3.0.psd1")
+$removedIn130Fix = "Run deploy.ps1 -Upgrade, or PostDeploy/1.3.0.ps1 on its own - it saves what it removes first. See 'Oppgradere til 1.3.0' in Upgrade.md."
 $registryKey = "bp_ProvisionUrls"
 
 $automationAccountName = "bestillingsportalen-auto"
@@ -212,8 +191,8 @@ $delegatedConnections = @('bestillingsportalen-o365', 'bestillingsportalen-o365u
 $automationConnection = 'bestillingsportalen-automation'
 # The logic apps DeployARMTemplates deploys. The support ones are run once by hand after
 # the installation (Configuration-guide.md Steg 3) - never having run is worth a warning.
-$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessApprovalRequest', 'SyncGroupSettings', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
-$supportLogicApps = @('GetHubSites', 'GetSiteTemplates', 'GetTeamsTemplates', 'SyncGroupSettings', 'SyncLabels')
+$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessApprovalRequest', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
+$supportLogicApps = @('GetHubSites', 'GetSiteTemplates', 'GetTeamsTemplates', 'SyncLabels')
 
 $graphAppId = '00000003-0000-0000-c000-000000000000'
 $spoAppId = '00000003-0000-0ff1-ce00-000000000000'
@@ -537,29 +516,35 @@ function CheckDefaultTeamSettings {
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
 }
 
-# The PnP template never updates existing rows, so older installations still describe
-# these settings as if they worked. A value changed from the default means someone
-# expects an effect the solution does not give.
-function CheckSettingsWithoutEffect {
-    $name = "SharePoint: settings without effect"
+# Settings, columns and lists 1.3.0 removes. Nothing reads them, so they do no harm -
+# but they make the lists look as if they still worked.
+function CheckRemovedIn130 {
+    $name = "SharePoint: removed in 1.3.0"
     if (-not (RequireSiteConnection $name)) { return }
-    $items = @(Get-PnPListItem -List $requestSettingsListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $null -ne $_ })
-    $changed = @()
-    foreach ($title in $settingsWithoutEffect.Keys) {
-        $item = $items | Where-Object { "$($_.FieldValues['Title'])".Trim() -eq $title } | Select-Object -First 1
-        if (-not $item) { continue }
-        $value = "$($item.FieldValues['Value'])".Trim()
-        $default = $settingsWithoutEffect[$title]
-        # -eq on strings ignores case, so True and true count as the same
-        if ($value -eq $default) { continue }
-        $entry = if ([string]::IsNullOrEmpty($default)) { "$title (set)" } elseif ([string]::IsNullOrEmpty($value)) { "$title (empty)" } else { "$title = $value" }
-        $changed += $entry
+    $left = @()
+
+    $titles = @(Get-PnPListItem -List $requestSettingsListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop |
+        Where-Object { $null -ne $_ } | ForEach-Object { "$($_.FieldValues['Title'])".Trim() })
+    $settings = @($removedIn130.Settings | Where-Object { $titles -contains $_ })
+    if ($settings.Count -gt 0) { $left += "$($settings.Count) setting(s): $($settings -join ', ')" }
+
+    $columns = @()
+    foreach ($entry in $removedIn130.Fields) {
+        $list = Get-PnPList -Identity $entry.List -Connection $script:siteConnection -ErrorAction SilentlyContinue
+        if ($null -eq $list) { continue }
+        $field = Get-PnPField -List $list -Identity $entry.Field -Connection $script:siteConnection -ErrorAction SilentlyContinue
+        if ($null -ne $field -and $field.InternalName -eq $entry.Field) { $columns += "$($entry.List)/$($entry.Field)" }
     }
-    if ($changed.Count -gt 0) {
-        RecordCheck -Name $name -Status WARNING -Detail "Changed from the default, but nothing reads them: $($changed -join ', ')" -Fix "Use what replaces each setting instead - see 'Merknad: Innstillinger uten virkning' in Configuration-guide.md. The rows themselves can stay."
+    if ($columns.Count -gt 0) { $left += "column(s): $($columns -join ', ')" }
+
+    $lists = @($removedIn130.Lists | Where-Object { $null -ne (Get-PnPList -Identity $_ -Connection $script:siteConnection -ErrorAction SilentlyContinue) })
+    if ($lists.Count -gt 0) { $left += "list(s): $($lists -join ', ')" }
+
+    if ($left.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "Still on the site, but nothing uses them: $($left -join '; ')" -Fix $removedIn130Fix
         return
     }
-    RecordCheck -Name $name -Status OK -Detail "None of the $($settingsWithoutEffect.Count) is changed from its default"
+    RecordCheck -Name $name -Status OK -Detail "Nothing left of what 1.3.0 removes"
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -1138,6 +1123,10 @@ function CheckLogicApps {
     # Every logic app in the resource group, the customer's own included
     foreach ($workflow in ($workflows | Sort-Object { $i = $expectedLogicApps.IndexOf("$($_.name)"); if ($i -lt 0) { [int]::MaxValue } else { $i } }, { "$($_.name)" })) {
         $workflowName = "$($workflow.name)"
+        if ($removedIn130.LogicApps -contains $workflowName) {
+            RecordCheck -Name "Logic App: $workflowName" -Status WARNING -Detail "Removed in 1.3.0 - nothing uses it any more" -Fix $removedIn130Fix
+            continue
+        }
         RunCheck "Logic App: $workflowName" {
             $name = "Logic App: $workflowName"
             $state = "$($workflow.properties.state)"
@@ -1766,7 +1755,7 @@ try {
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
-        RunCheck "SharePoint: settings without effect" { CheckSettingsWithoutEffect }
+        RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

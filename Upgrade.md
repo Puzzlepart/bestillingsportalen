@@ -13,6 +13,44 @@ Oppgraderingsprosessen lar deg:
 - Beholde alle eksisterende listedata (provisioning types, innstillinger, bestillinger osv.)
 - Minimere nedetid og konfigurasjonsendringer
 
+## Oppgradere til 1.3.0: det som ikke brukes, fjernes
+
+1.3.0 fjerner innstillinger, kolonner og funksjoner som ingen del av løsningen leser. Malen kan ikke fjerne noe fra en installasjon som finnes. Derfor kjører `deploy.ps1` skriptet `Source/Scripts/PostDeploy/1.3.0.ps1` til slutt i oppgraderingen. Det kjører når installasjonen er stemplet med en eldre versjon enn 1.3.0, eller ikke er stemplet.
+
+Skriptet fjerner dette:
+
+- 21 rader i `Provisioning Request Settings`. Se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130) for hva du bruker i stedet.
+- Kolonner som ingen leser eller skriver, i `Provisioning Request Settings`, `Provisioning Requests`, `Provisioning Types`, `Site Templates`, `Hub Sites` og `Teams Templates`.
+- Listen `Business Units` og kolonnen `BusinessUnit` på bestillingene. Godkjenning per forretningsenhet er fjernet. Ved godkjenning per e-post går forespørselen nå alltid til adressene i `ApproverEmail`.
+- Logic Appen `SyncGroupSettings`. Den skrev bare til to innstillinger som ingen leste.
+
+Den fullstendige listen står i `Source/Scripts/PostDeploy/1.3.0.psd1`.
+
+**Før oppgraderingen:** Sjekk om listen `Business Units` har rader. Webdelen har aldri satt forretningsenhet, så listen er tom i de fleste installasjoner. Har dere lagt inn godkjennere der, noter dem og legg dem inn i `ApproverEmail` etter oppgraderingen. De finnes også i sikkerhetskopien som skriptet lager.
+
+**Sikkerhetskopi:** Skriptet lagrer alt det fjerner i `Source/Scripts/logs/postdeploy-1.3.0-<tidspunkt>/`:
+
+- `Provisioning Request Settings.csv`: radene som fjernes, med verdi og beskrivelse.
+- `<liste> - <kolonne>.csv`: verdiene i kolonnen, én fil per kolonne. Filen lages bare når kolonnen har verdier.
+- `Business Units.csv`: hele listen, når den finnes.
+- `SyncGroupSettings.json`: definisjonen av Logic Appen.
+
+Radene og listen havner også i papirkurven på området. En kolonne kan ikke gjenopprettes fra papirkurven, så verdiene finnes bare i CSV-filen.
+
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Post-deploy 1.3.0`. Feiler en del, stemples ikke installasjonen med 1.3.0, og skriptet kjører igjen ved neste oppgradering. Skriptet fjerner bare det det finner, så det er trygt å kjøre flere ganger.
+
+**Med `-SkipSharepointSite`** blir SharePoint-delen ikke kjørt. Oppsummeringen viser en advarsel, og `Test-Installation.ps1` sier fra under «SharePoint: removed in 1.3.0». Installasjonen stemples likevel, så du må kjøre skriptet alene etterpå. `-SharePointOnly` kjører ikke skriptet. Det gjør den fullstendige kjøringen etterpå.
+
+**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell og en innlogget Azure CLI (`az login`). Kjør det først med `-WhatIf` for å se hva som blir fjernet:
+
+```powershell
+cd Source/Scripts/PostDeploy
+$site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
+./1.3.0.ps1 -SiteConnection $site -ResourceGroupName <resourceGroupName> -SubscriptionId <subscriptionId> -BackupFolder ../logs -WhatIf
+```
+
+Kjør samme kommando uten `-WhatIf` for å fjerne det. `<pnpAppId>`, `<resourceGroupName>` og `<subscriptionId>` finner du i `parameters.json`. Uten `-ResourceGroupName` lar skriptet Azure være. Uten `-SiteConnection` lar det SharePoint være.
+
 ## Oppgradere til 1.2.0: godkjenningsflyten erstattes
 
 I versjoner før 1.2.0 ble bestillinger godkjent av Power Automate-flyten `Provisioning Request Approval`, som ble importert manuelt i tjenestekontoens Power Platform-miljø. Fra 1.2.0 godkjennes de av Logic Appen **`ProcessApprovalRequest`**, som `deploy.ps1` deployer. Se [Godkjenningsflyt](./Approval-flow.md).
@@ -20,12 +58,12 @@ I versjoner før 1.2.0 ble bestillinger godkjent av Power Automate-flyten `Provi
 > [!WARNING]
 > **Egne tilpasninger av flyten blir ikke med.** `ProcessApprovalRequest` er bygd på nytt fra standardflyten. Har dere endret `Provisioning Request Approval` selv, for eksempel e-posttekster, godkjennerlogikk, ekstra steg eller integrasjoner mot andre systemer, finnes ingen av endringene i Logic Appen etter oppgraderingen. Kartlegg tilpasningene **før** dere oppgraderer, og avgjør om de skal bygges inn i `Source/ARMTemplates/LogicApps/processapprovalrequest.json` etterpå. Standardflyten finnes i [v1.1.0](https://github.com/Puzzlepart/bestillingsportalen/blob/v1.1.0/Source/Flows/Bestillingsportalen-Flows_unmanaged.zip) (også i installasjonspakken i [1.1.0-releasen](https://github.com/Puzzlepart/bestillingsportalen/releases/tag/v1.1.0)), så dere kan sammenligne den med flyten i miljøet.
 
-Dette er uendret: innstillingene i `Provisioning Request Settings` (`ApproverEmail`, `PostToTeams`, `TeamsTeamID`/`TeamsChannelID`, påminnelser, forretningsenheter, `EnablePublicSpaceApprovalOnly`, `EnableAutoApproval`), godkjennerne i `Business Units`-listen og statusene bestillingene går gjennom.
+Dette er uendret: innstillingene i `Provisioning Request Settings` (`ApproverEmail`, `PostToTeams`, `TeamsTeamID`/`TeamsChannelID`, påminnelser, `EnablePublicSpaceApprovalOnly`, `EnableAutoApproval`) og statusene bestillingene går gjennom. Forretningsenhetene ble fjernet i 1.3.0, se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes).
 
 Dette er annerledes:
 
 - Godkjenning per e-post sendes med Outlook-connectorens «Send approval email» i stedet for Approvals. E-posten har Approve/Reject-knapper, men **ikke kommentarfelt**. Trenger dere begrunnelse fra godkjenneren, bruk Teams-metoden, som fortsatt har kommentarfelt. Approvals-appen i Teams brukes ikke lenger.
-- `DisableApprovalNotifications` har ingen funksjon lenger.
+- `DisableApprovalNotifications` har ingen funksjon lenger. Raden ble fjernet i 1.3.0.
 - `EnableAutoApproval` slår nå av godkjenningen også for bestillinger som kommer inn som `Submitted` utenom webdelen.
 
 **Flyten og Logic Appen starter begge når en bestilling får `Status = Submitted`.** Kjører begge samtidig, får godkjennerne doble godkjenningsforespørsler, og statusen kan bli overskrevet. Følg derfor denne rekkefølgen:
@@ -80,12 +118,12 @@ Bruk oppgraderingsmodus når du vil:
    - Web parts og side-layouts
    - **Navigasjon beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egendefinerte nav-lenker bevares
 
-2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
+2. **Logic Apps** — alle ni deployes på nytt, ikke bare de som behandler bestillinger
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering
    - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen og kaller `ProcessGuests`
    - `ProcessGuests` — selve invitasjonsflyten mot Graph. Oppgraderes sammen med kalleren, siden de to utveksler felter (f.eks. bestilleren som skal registreres som gjestens sponsor)
    - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
-   - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
+   - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
    - Komplett erstatning av arbeidsflytene med nyeste versjon, oppdatert feilhåndtering
 
 3. **Runbooks** — `runbooks.bicep` deployes ALLTID, også med `-SkipBicepDeploy`
@@ -299,9 +337,10 @@ Skriptet vil:
 4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til)
 5. **Hente liste-ID-er** – Hente nødvendige liste-identifikatorer for Logic App-konfigurasjon (inkl. nye `Guest Requests`-listen)
 6. **Oppdatere runbooks og runtime environment** – `runbooks.bicep` oppretter/oppdaterer PowerShell 7.4-runtime-miljøet (`bestillingsportalen-ps74` med PnP.PowerShell 3.2), og runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres automatisk.
-7. **Installere Logic Apps** – Erstatte alle ti Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
+7. **Installere Logic Apps** – Erstatte alle ni Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
 8. **Publisere SPFx-pakker** – (Med mindre `-SkipSPFxDeploy`) Last opp den ferdig bygde `.sppkg` til tenant app-katalog. Bygges først (`npm install`/`npm run build`) bare når pakka mangler, som i en klone, eller med `-BuildSPFx`
-9. **Fullføre** – Vise deployment summary
+9. **Kjøre post-deploy-skript** – Kjøre skriptene i `Source/Scripts/PostDeploy/` som er nyere enn den installerte versjonen. Fra før 1.3.0 er det `1.3.0.ps1`, se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes)
+10. **Fullføre** – Stemple versjonen og vise deployment summary
 
 ### Steg 4: Verifisering etter oppgradering
 
@@ -314,7 +353,7 @@ Når oppgraderingen er fullført:
 2. **Sjekk listedata**
    - Åpne Provisioning Types-listen – verifiser at alle egendefinerte typer fortsatt finnes
    - Sjekk Provisioning Request Settings – bekreft at innstillingene er beholdt (nye standardinnstillinger fra releasen kan ha kommet til)
-   - Noen rader i Provisioning Request Settings har ingen virkning, se [Innstillinger uten virkning](./Configuration-guide.md#merknad-innstillinger-uten-virkning). Oppgraderingen oppdaterer ikke beskrivelsene på rader som finnes, så de kan fortsatt vise til Power App. `Test-Installation.ps1` sier fra hvis noen av radene er endret fra standardverdien.
+   - Fra før 1.3.0: sjekk resultatet av `Post-deploy 1.3.0` i oppsummeringen. `Test-Installation.ps1` sier fra under «SharePoint: removed in 1.3.0» hvis noe av det som skulle fjernes, er igjen
    - Gjennomgå pågående eller fullførte provisioning requests
 
 3. **Test arbeidsflyten**
@@ -489,6 +528,7 @@ Bruk denne sjekklisten ved oppgradering:
 - [ ] Fra før 1.2.0: kartlegg egne tilpasninger av Power Automate-flyten `Provisioning Request Approval`, og ha den åpen i make.powerautomate.com som tjenestekontoen, klar til å skru av (se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes))
 - [ ] Kjør `./deploy.ps1 -Upgrade` (og svar på «Site already exists»-prompten — eller bruk `-Force`, som svarer nei)
 - [ ] Fra før 1.2.0: skru AV Power Automate-flyten straks oppgraderingen er ferdig
+- [ ] Fra før 1.3.0: sjekk at `Post-deploy 1.3.0` gikk OK, og legg eventuelle godkjennere fra `Business Units` inn i `ApproverEmail` (se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes))
 - [ ] Verifiser at området lastes korrekt
 - [ ] Sjekk at alle lister og data er intakte (inkl. ny `Guest Requests`-liste)
 - [ ] Fra før 1.2.0: sett bestillinger som sto i `Pending Approval` tilbake til `Submitted`

@@ -6,6 +6,10 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 Planlagt som **1.3.0**.
 
+### Viktig før oppgradering
+
+- **Forretningsenheter er fjernet**: Oppgraderingen sletter listen `Business Units`. Har dere lagt inn godkjennere der, noter dem og legg dem inn i `ApproverEmail` etter oppgraderingen. Listen havner i papirkurven, og innholdet lagres i en CSV-fil. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
+
 ### Ny funksjonalitet
 
 - **Ny webdel: Samarbeidsparter**: Webdelen `ExternalParties` gir eierne av et område oversikt over de eksterne partene og tilgangen de har, for eksempel konsulenter, leverandører og interne grupper. Den virker på alle områder og forutsetter ingen bestemte grupper, biblioteker eller sider. Eierne kan også opprette nye parter og gi, endre eller fjerne tilgang uten å gå til SharePoint-innstillingene.
@@ -35,16 +39,21 @@ Planlagt som **1.3.0**.
 ### Forbedringer
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
-- **`Test-Installation.ps1` sier fra om innstillinger uten virkning**: Den nye sjekken «SharePoint: settings without effect» gir `WARNING` når en rad i `Provisioning Request Settings` som ingen del av løsningen leser, er endret fra standardverdien. Da venter noen en virkning som ikke kommer. Advarselen endrer ikke exit-koden. `TenantURL`, `SiteClassifications` og `CustomBlockedWords` er unntatt, fordi installasjonen og `SyncGroupSettings` fyller dem ut.
+- **Det som ikke ble brukt, er fjernet**: Innstillinger, kolonner, én liste og én Logic App som ingen del av løsningen leste, er tatt ut av PnP-malen og Logic Appene. De fleste styrte bestillingsskjemaet i Power App, som webdelen har erstattet. Se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130) for hva du bruker i stedet.
+  - **21 innstillinger i `Provisioning Request Settings`:** `AdminGroupId`, `AllowHubJoin`, `TenantURL`, `SiteClassifications`, `CustomBlockedWords`, `HideExternalSharing`, `HideSiteTemplate`, `RequireSiteTemplate`, `DefaultSiteTemplateItemId`, `RequireTeamsTemplate`, `DefaultTeamsTemplateItemId`, `RequireSensitivityLabel`, `RequireRetentionLabel`, `HideDataClassification`, `DisableApprovalNotifications`, `EnableBusinessUnits`, `EnableBusinessUnitsApproval`, `AppPriAccentColor`, `AppSecAccentColor`, `CustomerLogo` og `ShowCustomerLogo`.
+  - **Kolonner:** `BlockedWordsValue` og `LogoImage` i `Provisioning Request Settings`, `HubSiteJustification` og `RequirementIds` i `Provisioning Requests`, `Learn Video URL` og `WebTemplateId` i `Provisioning Types`, `Enabled` og `VisibleTo` i `Site Templates`, `Enabled`, `isPP365`, `Owner` og `SecondOwner` i `Hub Sites`, og `Team Id` og navnekolonnene i `Teams Templates`.
+  - **Forretningsenheter:** Listen `Business Units`, kolonnen `BusinessUnit` på bestillingene og godkjenningen per forretningsenhet i `ProcessApprovalRequest` er fjernet. Webdelen hadde ikke noe felt for forretningsenhet. Godkjenning per e-post går nå alltid til `ApproverEmail`.
+  - **Logic Appen `SyncGroupSettings`:** Den skrev bare til `CustomBlockedWords` og `SiteClassifications`. Installasjonen har nå ni Logic Apps.
+  - **Nye installasjoner** får ikke det som er fjernet.
+- **`deploy.ps1` rydder ved oppgradering**: `deploy.ps1` kjører nå skriptene i `Source/Scripts/PostDeploy/` som er nyere enn den installerte versjonen. Det skjer til slutt i kjøringen, før versjonen stemples. Det første skriptet, `1.3.0.ps1`, fjerner det som er nevnt over fra eksisterende installasjoner. Det lagrer alt det fjerner i `Source/Scripts/logs/postdeploy-1.3.0-<tidspunkt>/` først. Feiler en del, stemples ikke versjonen, og skriptet kjører igjen neste gang. Skriptet kan også kjøres alene, med `-WhatIf`. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
+- **`Test-Installation.ps1` sier fra om rester**: Den nye sjekken «SharePoint: removed in 1.3.0» gir `WARNING` når noe av det som er fjernet i 1.3.0, fortsatt finnes. Sjekken av Logic Apps gir `WARNING` når `SyncGroupSettings` finnes. Advarslene endrer ikke exit-koden.
 
 ### Dokumentasjon
 
-- **Innstillinger uten virkning er merket**: 21 rader i `Provisioning Request Settings` leses ikke av webdelen, Logic Appene, runbookene eller skriptene. De fleste styrte bestillingsskjemaet i Power App. Beskrivelsene i PnP-malen sier nå «Utgått og uten virkning» og hva som brukes i stedet, eller «Har ingen virkning i dag» der webdelen mangler funksjonen. Radene er ikke slettet.
-  - **Utgått:** `AdminGroupId`, `AllowHubJoin`, `HideExternalSharing`, `HideSiteTemplate`, `RequireSiteTemplate`, `DefaultSiteTemplateItemId`, `RequireTeamsTemplate`, `RequireSensitivityLabel`, `RequireRetentionLabel`, `HideDataClassification`, `SiteClassifications`, `TenantURL`, `AppPriAccentColor`, `AppSecAccentColor`, `CustomerLogo` og `ShowCustomerLogo`. Kolonnen `LogoImage` er også utgått.
-  - **Ingen virkning i dag:** `DefaultTimeZone`, `DefaultTeamsTemplateItemId`, `CustomBlockedWords`, `EnableBusinessUnits` og `EnableBusinessUnitsApproval`. Webdelen sender alltid tidssone 4, forhåndsvelger alltid Teams-malen Standard, sjekker ikke blokkerte ord og har ikke noe felt for forretningsenhet. `ProcessApprovalRequest` leser ikke verdien på `EnableBusinessUnitsApproval`.
-  - **Rettede beskrivelser:** `DefaultLCID` gjelder bare bestillinger uten språk, fordi webdelen alltid sender 1044. `MinimumOwners` og `EnableHubSitePermissionsSync` viste til Power App.
-  - **Dokumentene:** Konfigurasjonsveiledningen har fått oversikten [Innstillinger uten virkning](./Configuration-guide.md#merknad-innstillinger-uten-virkning). Steg 5 sier nå at administratorene er brukerne med Full kontroll på området, i stedet for å beskrive `AdminGroupId`. [Regionale innstillinger](./Regional-settings.md), [Forretningsenheter](./Business-units.md), [Sensitivity Labels](./Sensitivity-labels.md), [Retention Labels](./Retention-labels.md), [Godkjenningsflyt](./Approval-flow.md) og de tekniske referansene er rettet.
-  - **Etter oppgradering:** Malen endrer ikke rader som finnes. Eksisterende installasjoner beholder derfor de gamle beskrivelsene. `Test-Installation.ps1` sier fra hvis noen av radene er endret fra standardverdien.
+- **Steg 4 i konfigurasjonsveiledningen er skrevet om**: Steget ba administratoren sette `Enabled` på malene i `Site Templates` og hub-områdene i `Hub Sites`, slik at brukerne kunne velge dem. Brukerne velger verken mal eller hub-område. Malen kommer fra `TemplateId` på typen, og hub-området fra `Default Hub` på typen, ellers fra hub-området til området der webdelen ligger. Steget heter nå «Koble typene til et hub-område». Meldingen fra `ConfigureSpace` når et område ikke kobles til hub-området, peker nå på `Default Hub` i stedet for `Enabled`.
+- **Kloning av team var feil beskrevet**: [Teams Templates](./Teams-templates.md) sa at Group ID skulle i kolonnen `Team Id`. Den skal i `Template Id`, som webdelen sender med bestillingen.
+- **Navnekonvensjoner per Teams-mal er tatt ut av dokumentasjonen**: Webdelen leste dem aldri.
+- **Andre rettinger:** Steg 5 sier nå at administratorene er brukerne med Full kontroll på området. Beskrivelsene av `DefaultLCID`, `MinimumOwners` og `EnableHubSitePermissionsSync` i PnP-malen er rettet. [Site Templates](./Site-templates.md), [PnP Templates](./PnP-templates.md), [Provisioning Types](./Provisioning-types.md), [Godkjenningsflyt](./Approval-flow.md), [Datalagre](./Data-stores.md) og de tekniske referansene er rettet. Dokumentet om forretningsenheter er slettet.
 
 ### Feilrettinger
 

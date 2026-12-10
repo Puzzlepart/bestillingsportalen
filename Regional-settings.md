@@ -10,7 +10,7 @@ Det gjelder både webdelen og Teams-appen.
 - **`DefaultLCID`** brukes bare når en bestilling mangler språk, se nedenfor. Bestillinger fra webdelen har alltid språk.
 - **Listene `Time Zones` og `Locales`** på Bestillingsportalen-området leses ikke av webdelen. Å slette elementer fra listene begrenser ikke hva brukerne kan velge.
 
-Se også [Innstillinger uten virkning](./Configuration-guide.md#merknad-innstillinger-uten-virkning) i konfigurasjonsveiledningen.
+Se også [Fjernet i 1.3.0](./Configuration-guide.md#ikke-fjernet-språk-og-tidssone) i konfigurasjonsveiledningen.
 
 ---
 

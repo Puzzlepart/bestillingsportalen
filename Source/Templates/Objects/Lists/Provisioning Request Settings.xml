@@ -13,8 +13,6 @@
         <FieldRef Name="PrefixUseAttribute" />
         <FieldRef Name="SuffixUseAttribute" />
         <FieldRef Name="ExternalSharingSetting" />
-        <FieldRef Name="BlockedWordsValue" />
-        <FieldRef Name="LogoImage" />
 
       </ViewFields>
       <RowLimit Paged="TRUE">30</RowLimit>
@@ -24,12 +22,10 @@
   <pnp:Fields>
     <Field DisplayName="Description" Format="Dropdown" Name="Description" RichText="FALSE" RichTextMode="Compatible" Title="Description" Type="Note" ID="{d51b8439-8b98-4ac6-a99a-f89bd152b9e3}" StaticName="Description" NumLines="6" RestrictedMode="TRUE" />
     <Field DisplayName="Value" Format="Dropdown" Name="Value" RichText="FALSE" RichTextMode="Compatible" Title="Value" Type="Note" ID="{801fd2fd-0bbc-40db-ba65-343226d44a99}" StaticName="Value" NumLines="6" RestrictedMode="TRUE" />
-    <Field DisplayName="Blocked Words Value" Format="Dropdown" Name="BlockedWordsValue" RichText="FALSE" RichTextMode="Compatible" Title="Blocked Words Value" Type="Note" ID="{07d6bab4-a5bb-4603-87be-d1384d4637eb}" StaticName="BlockedWordsValue" ShowInEditForm="FALSE" ShowInNewForm="FALSE" ShowInDisplayForm="FALSE" />
     <Field DisplayName="Prefix Text" Format="Dropdown" MaxLength="255" Name="PrefixText" Title="Prefix Text" Type="Text" ID="{4a447fc2-5812-4823-bda9-430fcec956e8}" StaticName="PrefixText" />
     <Field DisplayName="Prefix Use Attribute" Format="Dropdown" Name="PrefixUseAttribute" Title="Prefix Use Attribute" Type="Boolean" ID="{0d25412b-923f-493f-923c-7417d2360950}" StaticName="PrefixUseAttribute">
       <Default>0</Default>
     </Field>
-    <Field DisplayName="Logo Image" Format="Thumbnail" Name="LogoImage" Title="Logo Image" Type="Thumbnail" ID="{fe0b1490-b6bf-476a-b2d9-b11c01dd5f08}" StaticName="LogoImage" />
     <Field Type="Choice" DisplayName="Prefix Attribute" Format="Dropdown" FillInChoice="FALSE" ID="{4dc6cea7-8613-4bef-b274-6cbac9511576}" StaticName="PrefixAttribute" Name="PrefixAttribute">
       <CHOICES>
         <CHOICE>Department</CHOICE>
@@ -69,10 +65,6 @@
       <pnp:DataValue FieldName="Description">Kontrollerer om et godkjenningskort skal sendes til Teams ved innsending av en forespørsel.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AdminGroupId</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Webdelen viser administratorvalgene til brukere med Full kontroll på Bestillingsportalen-området. «Innstillinger»-menyen kan skjules i webdelens egenskaper.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">ApproverEmail</pnp:DataValue>
       <pnp:DataValue FieldName="Description">E-post/UPN til en godkjenner eller Microsoft 365-gruppe for å godkjenne forespørsler. Brukes hvis PostToTeams-innstillingen er satt til false.</pnp:DataValue>
     </pnp:DataRow>
@@ -85,11 +77,6 @@
       <pnp:DataValue FieldName="Description">Team-ID for teamet hvor godkjenningskortet skal postes.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AllowHubJoin</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">true</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Hub-tilknytning styres av Join Hub og Default Hub på typen i Provisioning Types.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EmailAccentColor</pnp:DataValue>
       <pnp:DataValue FieldName="Value">#008575</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aksentfarge (HEX-format) for merkede e-poster brukt i forespørselsarbeidsflyter.</pnp:DataValue>
@@ -100,11 +87,6 @@
       <pnp:DataValue FieldName="Description">Administrert bane brukt i gjeldende tenant ('sites' eller 'teams').</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">TenantURL</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">{hosturl}</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Logic Appene får tenant-adressen fra installasjonen, og runbookene leser den ut av adressen til området.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">LogoPath</pnp:DataValue>
       <pnp:DataValue FieldName="Value">https://github.com/Puzzlepart/prosjektportalen365/blob/main/assets/pp365_logo.png</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Sti til firmalogo på et offentlig tilgjengelig sted for bruk i e-poster til eksterne gjester og interne forespørselsarbeidsflyt-e-poster.</pnp:DataValue>
@@ -113,10 +95,6 @@
       <pnp:DataValue FieldName="Title">CompanyName</pnp:DataValue>
       <pnp:DataValue FieldName="Value">SoftwareOne</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Firmanavn som skal vises i invitasjons-e-poster til eksterne gjester.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">SiteClassifications</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Klassifisering er erstattet av sensitivitetsetiketter (EnableSensitivityLabels). SyncGroupSettings oppdaterer fortsatt verdien fra Entra ID, men ingen del av løsningen leser den.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">UseNamingConventions</pnp:DataValue>
@@ -156,11 +134,6 @@
       <pnp:DataValue FieldName="Description">Standard sensitivitetsetikett som vises på bibliotek. Dette må settes til en gyldig etikett-ID fra IP-etikettlisten.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireSensitivityLabel</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Gjør i stedet feltet Følsomhetsetikett påkrevd i webdelens egenskaper (Avansert: Felt konfigurasjon eller Konfigurasjon av typer). Gjør det bare når EnableSensitivityLabels er true. Ellers er feltet skjult, men påkrevd, og bestillingen kan ikke sendes inn uten en standardetikett.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableAllowAccessRequests</pnp:DataValue>
       <pnp:DataValue FieldName="Value">false</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aktiverer muligheten til å tillate tilgangsforespørsler for SharePoint-området som støtter et opprettet område. Som standard er dette alternativet deaktivert for områder satt til 'Privat'.</pnp:DataValue>
@@ -170,32 +143,9 @@
       <pnp:DataValue FieldName="Description">Standardinnstilling for ekstern deling for alle opprettede SharePoint-områder.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">HideExternalSharing</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Spørsmålet om ekstern deling styres av External Sharing på typen i Provisioning Types.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableExternalSharingByDefault</pnp:DataValue>
       <pnp:DataValue FieldName="Value">false</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aktiver ekstern deling som standard (Sett radioboksvalget til Ja).</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireSiteTemplate</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Brukeren velger ikke områdemal i webdelen. Malen følger typen (TemplateId i Provisioning Types).</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireTeamsTemplate</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Feltet Teams mal har alltid en verdi, fordi webdelen forhåndsvelger Standard.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">DefaultSiteTemplateItemId</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Områdemalen settes per type med TemplateId i Provisioning Types.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">DefaultTeamsTemplateItemId</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Har ingen virkning i dag. Webdelen forhåndsvelger alltid Teams-malen Standard.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">DefaultStorageQuota</pnp:DataValue>
@@ -227,17 +177,8 @@
       <pnp:DataValue FieldName="Description">Standard oppbevaringsetikett som vises. Dette må settes til et gyldig etikett-navn fra oppbevaringsetikettlisten.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireRetentionLabel</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Gjør i stedet feltet Oppbevaringsetikett påkrevd i webdelens egenskaper (Avansert: Felt konfigurasjon eller Konfigurasjon av typer). Gjør det bare når EnableRetentionLabels er true. Ellers er feltet skjult, men påkrevd, og bestillingen kan ikke sendes inn uten en standardetikett.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">FeaturesToActivate</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Kommaseparert liste over funksjoner (ID-er) for å aktivere på SharePoint-området, f.eks. Dokumentsett. Nettstedsamlingfunksjoner bør ha prefikset Site: og nettfunksjoner bør ha prefikset Web: f.eks. Site:3bae86a2-776d-499d-9db8-fa4cdc7884f8,Web:4aec7207-0d02-4f4f-aa07-b370199cd0c7.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">CustomBlockedWords</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Har ingen virkning i dag. SyncGroupSettings henter blokkerte ord fra Entra ID til kolonnen BlockedWordsValue, men webdelen sjekker ikke områdenavnet mot dem.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">TeamsWelcomeMessage</pnp:DataValue>
@@ -260,24 +201,9 @@ Sjekk ut Microsofts hjelpesenter for nyttige tips angående bruk av Microsoft Te
       <pnp:DataValue FieldName="Description">Aktiver påminnelses-e-poster for utestående forespørselsgodkjenninger. Dette påvirker ikke godkjenningskort i Teams-kanalen.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">DisableApprovalNotifications</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått. Hadde kun effekt med den tidligere Power Automate-godkjenningsflyten, og har ingen funksjon i godkjennings-Logic Appen. Beholdes for bakoverkompatibilitet.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">ApprovalReminderInterval</pnp:DataValue>
       <pnp:DataValue FieldName="Value">5</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Intervall for påminnelses-e-post om godkjenning i dager.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">HideSiteTemplate</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Brukeren velger ikke områdemal i webdelen. Malen følger typen (TemplateId i Provisioning Types).</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">HideDataClassification</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Skjul i stedet enkeltfelt på steget Klassifisering i webdelens egenskaper (Avansert: Felt konfigurasjon eller Konfigurasjon av typer).</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableAutoApproval</pnp:DataValue>
@@ -285,36 +211,9 @@ Sjekk ut Microsofts hjelpesenter for nyttige tips angående bruk av Microsoft Te
       <pnp:DataValue FieldName="Description">Slår av godkjenningen: alle bestillinger godkjennes automatisk og går rett til provisjonering. Bestillingswebdelen oppretter bestillingen som godkjent, og godkjennings-Logic Appen godkjenner automatisk bestillinger som kommer inn som innsendt på andre måter.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">EnableBusinessUnits</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Har ingen virkning i dag. Webdelen støtter ikke forretningsenheter. Brukeren kan ikke velge forretningsenhet, og prefiks og suffiks fra Business Units brukes ikke. Se Business-units.md.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">EnableBusinessUnitsApproval</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Har ingen virkning i dag. Godkjennings-Logic Appen leser ikke verdien. Ved godkjenning per e-post bruker den godkjennerne i Business Units når bestillingen har en forretningsenhet, uansett verdi. Webdelen setter ikke forretningsenhet. Se Business-units.md.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnablePublicSpaceApprovalOnly</pnp:DataValue>
       <pnp:DataValue FieldName="Value">false</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aktiver godkjenninger kun for offentlige rom, private rom vil bli automatisk godkjent.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AppSecAccentColor</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Gjaldt fargene i Power App. Webdelen henter fargene fra temaet på SharePoint-området.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AppPriAccentColor</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Gjaldt fargene i Power App. Webdelen henter fargene fra temaet på SharePoint-området.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">CustomerLogo</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Gjaldt logoen i Power App. Webdelen viser ingen kundelogo. Logoen i e-poster settes med LogoPath.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">ShowCustomerLogo</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">true</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått og uten virkning. Gjaldt logoen i Power App. Webdelen viser ingen kundelogo.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">MinimumOwners</pnp:DataValue>

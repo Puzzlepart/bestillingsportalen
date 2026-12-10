@@ -408,14 +408,14 @@ function SetSiteClassification {
 }
 
 function JoinOrRegisterHubSite {
-    # JoinHub comes from the provisioning type; the hub site id only reaches the
-    # request when the user picks a hub in the web part OR the provisioning type has
-    # a Default Hub configured. A type with Join Hub = true but no Default Hub has
+    # JoinHub comes from the provisioning type. The web part takes the hub site id from
+    # the type's Default Hub, or else from the hub of the site the web part is on. A type
+    # with Join Hub = true but no Default Hub, ordered from a site outside any hub, has
     # been seen producing requests with an EMPTY hub id in practice. That is a
     # configuration gap, not a provisioning failure - skip loudly instead of failing
     # the whole request with "Hub site with id '' was not found".
     if ($joinHubEnabled -and $spaceTypeInternal -ne "Hub Site" -and [string]::IsNullOrWhiteSpace($hubSiteId)) {
-        Skip-Step "JoinHub is enabled for this provisioning type, but the request carries no hub site id. Set a Default Hub on the provisioning type (Provisioning Types list) - and make sure the hub exists in the Hub Sites list with Enabled = true (run the GetHubSites logic app first, Configuration-guide.md steps 4-5)."
+        Skip-Step "JoinHub is enabled for this provisioning type, but the request carries no hub site id. Set a Default Hub on the provisioning type (Provisioning Types list, see Provisioning-types.md), or put the web part on a site that belongs to the hub."
         return
     }
 

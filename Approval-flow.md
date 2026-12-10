@@ -25,7 +25,6 @@ Rediger listeelementene og endre verdien etter behov:
 
 - **`EnableApprovalReminderEmails`** – Aktiver eller deaktiver påminnelses-e-poster til godkjennerne (`true`/`false`).
 - **`ApprovalReminderInterval`** – Intervall (i dager) mellom hver påminnelses-e-post til godkjennerne. Påminnelsene sendes til noen svarer.
-- **`DisableApprovalNotifications`** – *Utgått.* Innstillingen styrte de innebygde varslene fra Power Automate Approvals og har ingen effekt i Logic Appen. Den beholdes i listen for bakoverkompatibilitet.
 
 ## Varsel når området er opprettet
 
@@ -37,7 +36,7 @@ Når `ProcessProvisionRequest` har opprettet og konfigurert området, sender den
 
 På et overordnet nivå fungerer `ProcessApprovalRequest` slik:
 
-1. Henter innstillinger fra `Provisioning Request Settings`-listen. Har bestillingen en forretningsenhet, hentes godkjennerne for godkjenning per e-post fra `Business Units`-listen, uansett verdien på `EnableBusinessUnitsApproval`. Webdelen setter ikke forretningsenhet, se [Forretningsenheter](./Business-units.md).
+1. Henter innstillinger fra `Provisioning Request Settings`-listen. Ved godkjenning per e-post er godkjennerne adressene i `ApproverEmail`.
 2. Godkjenner bestillingen automatisk og stopper hvis `EnableAutoApproval` er på.
 3. Sender en bekreftelses-e-post til bestilleren og oppdaterer statusen på bestillingen til `Pending Approval`, eller godkjenner automatisk når `EnablePublicSpaceApprovalOnly` gjelder.
 4. Sender enten en godkjennings-e-post med Approve/Reject-knapper til godkjenner(ne) ELLER poster et Teams adaptive card i den konfigurerte kanalen.

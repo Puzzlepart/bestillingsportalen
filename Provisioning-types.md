@@ -23,11 +23,9 @@ For å tilpasse en type, rediger listeelementet og oppdater verdien på én av f
 - **SortOrder** – Tall som styrer rekkefølgen områdetypene vises i på «Velg mal»-skjermen.
 - **Description** – Beskrivelse av områdetypen. Vises til sluttbrukere i webdel eller Teams app.
 - **Allowed** – Om brukere skal kunne bestille denne områdetypen gjennom webdel eller Teams app. `False` skjuler typen, `True` viser den.
-- **TemplateId** – Intern mal-ID for områdetypen. Gjelder kun enkelte typer og **skal IKKE endres**.
-- **WebTemplateId** – Intern web-template-ID for områdetypen. Gjelder kun enkelte typer og **skal IKKE endres**.
+- **TemplateId** – ID-en til en rad i `Site Templates` med en PnP-mal som skal brukes for typen. Se [PnP-maler](/PnP-templates.md). Standardverdiene i malen, for eksempel `#STS3`, peker ikke på noen rad.
 - **Image** – Bilde av områdetypen som vises i webdel eller Teams app. Du kan endre dette for å matche organisasjonens branding. Dette er en hyperlenke – **sørg for at bildet er tilgjengelig for alle som skal bruke webdel/Teams app**.
 - **Icon** – Ikon for områdetypen som vises på «Velg mal»-steget. Som standard brukes offisielle Microsoft-logoer. **Sørg for at bildet er tilgjengelig for alle brukere**.
-- **Learn Video URL** – URL til en video som hjelper brukeren å lære om områdetypen (f.eks. YouTube). Videoen kan spilles av direkte i webdel eller Teams app.
 - **Visible To** – Sikkerhetsgruppe med brukere som denne områdetypen skal være synlig for. MÅ være en gruppe, ikke enkeltbrukere. Blank = synlig for alle med tilgang til webdel/Teams app. Eksempel: begrense opprettelse av Communication Sites til brukere i Corporate Comms.
 - **Managed Path** – Managed path som skal brukes ved opprettelse av områder av denne typen. Kan brukes til å opprette SharePoint-områder under `sites`-pathen selv om tenant-standarden er `teams`.
 - **Prefix Text** / **Suffix Text** – Fast tekst som legges til foran/etter områdenavnet.
@@ -42,9 +40,9 @@ For å tilpasse en type, rediger listeelementet og oppdater verdien på én av f
 - **Default Retention Label** – Standard oppbevaringsmerke-ID som anvendes på området. Se [Retention Labels](/Retention-labels.md).
 - **Teamify** – Om området skal Teams-aktiveres automatisk som standard.
 - **Join Hub** – Om området som standard skal tilknyttes en hub.
-- **Default Hub** – Standard hub-område denne områdetypen tilknyttes (overstyrer global standard).
+- **Default Hub** – ID-en til hub-området som områder av denne typen kobles til.
 
-  > **Sett alltid Default Hub når Join Hub er på.** Hub-ID-en når bestillingen kun når brukeren velger en hub i webdelen eller typen har en Default Hub — `Join Hub = true` uten Default Hub har i praksis gitt bestillinger med tom hub-ID, og da blir området stående uten hub-tilknytning (`ConfigureSpace` hopper over steget med melding om nettopp dette). Forutsetter at huben ligger i `Hub Sites`-listen med `Enabled = true` (kjør `GetHubSites` først).
+  > **Sett Default Hub når Join Hub er på.** Uten Default Hub bruker webdelen hub-området til området der webdelen ligger. Ligger webdelen på et område utenfor et hub-område, får bestillingen ingen hub-ID, og det nye området blir ikke koblet til noe hub-område. `ConfigureSpace` hopper da over steget og sier hvorfor. ID-en til hub-området står i kolonnen `HubSiteId` i listen `Hub Sites`, som Logic Appen `GetHubSites` fyller.
 - **Teams Channel ID** – Standard Teams-kanal-ID knyttet til denne områdetypen (brukes for intern kanal-funksjonalitet).
 
 **Legg ikke til nye elementer i denne listen – de vil ikke fungere.**

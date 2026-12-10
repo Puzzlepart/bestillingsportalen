@@ -89,5 +89,5 @@ Når aktivert kan funksjonaliteten konfigureres slik:
    1. Rediger siden med webdelen og åpne webdelens egenskaper.
    2. Under «Avansert», klikk «Konfigurer felter» og slå på «Påkrevd felt» for feltet «Følsomhetsetikett». Skal det bare gjelde én type, bruk «Konfigurer typer» og «Påkrevde felt for denne typen».
 
-   Gjør bare feltet påkrevd når `EnableSensitivityLabels` er `true`. Ellers er feltet skjult, men fortsatt påkrevd, og bestillingen kan ikke sendes inn uten et standardmerke. Innstillingen `RequireSensitivityLabel` i `Provisioning Request Settings` er utgått og har ingen virkning.
+   Gjør bare feltet påkrevd når `EnableSensitivityLabels` er `true`. Ellers er feltet skjult, men fortsatt påkrevd, og bestillingen kan ikke sendes inn uten et standardmerke. Innstillingen `RequireSensitivityLabel` i `Provisioning Request Settings` er fjernet i 1.3.0.
 5. Funksjonaliteten er nå konfigurert. Når brukere starter Bestillingsportalen webdel eller Teams app for å bestille samarbeidsområder, vil de se sensitivitets-kombinasjonsboksen på «Datakategorisering»-steget (kun for `Microsoft Teams Team` eller `Office 365 Group`).

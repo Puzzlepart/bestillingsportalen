@@ -4,8 +4,6 @@ Bestillingsportalen støtter opprettelse av Teams basert på maler definert i Te
 
 I tillegg til Admin Center-baserte maler støtter Bestillingsportalen «kloning» av Teams ved å definere disse som en mal.
 
-Du kan også opprette egne navnekonvensjoner for Teams-maler – følg [Navnekonvensjoner](./Naming-conventions.md)-dokumentasjonen for hvordan du konfigurerer dette.
-
 Teams-innstillingene for nye team, for eksempel om medlemmer kan opprette kanaler, settes med innstillingen `DefaultTeamSettings`. Den gjelder alle team, også team uten mal. Se [Teams-innstillinger for nye team](#teams-innstillinger-for-nye-team-defaultteamsettings).
 
 Les videre for mer informasjon om hvordan du kan konfigurere funksjonaliteten.
@@ -35,14 +33,7 @@ Du kan slette listeelementer for maler du ikke trenger. Logic App-en vil imidler
 * **Title** – Tittel på malen
 * **Description** – Beskrivelse av malen
 * **Template id** – ID til malen
-* **Team Id** – ID til et Team (Group ID) du ønsker å bruke som mal (for kloning)
 * **Admin Center Template** – Identifiserer om malen er opprettet i Admin Center
-* **Prefix Attribute** – Attributt brukt for prefiks på team opprettet fra denne malen
-* **Suffix Attribute** – Attributt brukt for suffiks på team opprettet fra denne malen
-* **Prefix Text** – Prefiks-tekst som legges til foran navnet på team opprettet fra denne malen
-* **Suffix Text** – Suffiks-tekst som legges til etter navnet på team opprettet fra denne malen
-* **Prefix Use Attribute** – Om attributt skal brukes som prefiks
-* **Suffix Use Attribute** – Om attributt skal brukes som suffiks
 
 Se stegene nedenfor for hvordan du definerer dine egne maler.
 
@@ -120,11 +111,10 @@ For å bruke denne funksjonaliteten, følg stegene nedenfor.
 
 * Title – Tittel på malen (dette er det brukerne ser når de velger fra listen over maler)
 * Description – Beskrivelse av malen
-* Template Id – La stå tom
-* Team Id – Lim inn Group Id du kopierte tidligere
+* Template Id – Lim inn Group Id du kopierte tidligere
 * Admin Center Template – No
 
-Nøkkelen er å populere `Team Id`-kolonnen i stedet for `Template Id`. Dette er hvordan provisjoneringen avgjør om vi kloner et team eller oppretter fra en Admin Center-mal.
+Webdelen sender `Template Id` med bestillingen. Når malen ikke er Standard, kloner provisjoneringen teamet med denne ID-en.
 
 ![Creating template for cloning team screenshot](./Images/CloneTeamsTemplate.png)
 

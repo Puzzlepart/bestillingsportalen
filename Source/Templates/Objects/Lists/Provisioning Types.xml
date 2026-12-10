@@ -13,7 +13,6 @@
                 <FieldRef Name="SuffixText" />
                 <FieldRef Name="InternalTitle" />
                 <FieldRef Name="TemplateId" />
-                <FieldRef Name="WebTemplateId" />
                 <FieldRef Name="JoinHub" />
                 <FieldRef Name="DefaultHub" />
                 <FieldRef Name="Teamify" />
@@ -27,7 +26,6 @@
                 <FieldRef Name="DefaultSensitivityLabel" />
                 <FieldRef Name="DefaultSensitivityLabelLibrary" />
                 <FieldRef Name="DefaultRetentionLabel" />
-                <FieldRef Name="LearnVideoURL" />
                 <FieldRef Name="PrefixUseAttribute" />
                 <FieldRef Name="PrefixAttribute" />
                 <FieldRef Name="SuffixUseAttribute" />
@@ -45,7 +43,6 @@
         </Field>
         <Field DisplayName="TemplateId" Format="Dropdown" MaxLength="255" Name="TemplateId" Title="TemplateId" Type="Text" ID="{6c1454b6-4581-4995-a231-8953e586c788}" StaticName="TemplateId" />
         <Field Type="URL" DisplayName="Image" Required="TRUE" Format="Image" ID="{8b72c1e6-d71d-4c3c-b79e-7409c8d85db2}" StaticName="Image" Name="Image" />
-        <Field DisplayName="WebTemplateId" Format="Dropdown" MaxLength="255" Name="WebTemplateId" Title="WebTemplateId" Type="Text" ID="{08df96d2-daa8-4430-8d05-96b807af02c4}" StaticName="WebTemplateId" />
         <Field Type="URL" DisplayName="Icon" Required="TRUE" Format="Image" ID="{21b3b798-1a2d-403b-b6e3-404d45898760}" StaticName="Icon" Name="Icon" />
         <Field DisplayName="Prefix Text" Format="Dropdown" MaxLength="255" Name="PrefixText" Title="Prefix Text" Type="Text" ID="{21454b5f-f2c7-4a79-8112-00568515a472}" StaticName="PrefixText" />
         <Field DisplayName="Prefix Use Attribute" Format="Dropdown" Name="PrefixUseAttribute" Title="Prefix Use Attribute" Type="Boolean" ID="{743f51c9-7c70-4a8e-ac78-4004a5178ede}" StaticName="PrefixUseAttribute">
@@ -78,7 +75,6 @@
         <Field DisplayName="Visible To" Format="Dropdown" List="UserInfo" Name="VisibleTo" Title="Visible To" Type="UserMulti" UserSelectionMode="PeopleAndGroups" UserSelectionScope="0" ID="{2325de22-60d1-4898-b2d1-66eb4081cad3}" StaticName="VisibleTo" ShowField="ImnName" Mult="TRUE" />
         <Field DisplayName="Internal Title" Format="Dropdown" MaxLength="255" Name="InternalTitle" Title="Internal Title" Type="Text" ID="{adfbaed2-8037-451c-9693-0cb73647cfb0}" StaticName="InternalTitle" Required="TRUE" ShowInEditForm="FALSE" ShowInNewForm="FALSE" ShowInDisplayForm="FALSE" />
         <Field DisplayName="Managed Path" Format="Dropdown" MaxLength="255" Name="ManagedPath" Title="Managed Path" Type="Text" ID="{3733d280-f7f5-4edf-83e1-5d3b2a3212a2}" StaticName="ManagedPath" />
-        <Field Type="URL" DisplayName="Learn Video URL" Format="Hyperlink" ID="{8d4ab3e0-2f55-4687-adcb-45c53382e59f}" StaticName="LearnVideoURL" Name="LearnVideoURL" />
         <Field CustomFormatter="{&quot;elmType&quot;:&quot;div&quot;,&quot;style&quot;:{&quot;flex-wrap&quot;:&quot;wrap&quot;,&quot;display&quot;:&quot;flex&quot;},&quot;children&quot;:[{&quot;elmType&quot;:&quot;div&quot;,&quot;style&quot;:{&quot;box-sizing&quot;:&quot;border-box&quot;,&quot;padding&quot;:&quot;4px 8px 5px 8px&quot;,&quot;overflow&quot;:&quot;hidden&quot;,&quot;text-overflow&quot;:&quot;ellipsis&quot;,&quot;display&quot;:&quot;flex&quot;,&quot;border-radius&quot;:&quot;16px&quot;,&quot;height&quot;:&quot;24px&quot;,&quot;align-items&quot;:&quot;center&quot;,&quot;white-space&quot;:&quot;nowrap&quot;,&quot;margin&quot;:&quot;4px 4px 4px 4px&quot;},&quot;attributes&quot;:{&quot;class&quot;:{&quot;operator&quot;:&quot;:&quot;,&quot;operands&quot;:[{&quot;operator&quot;:&quot;==&quot;,&quot;operands&quot;:[&quot;@currentField&quot;,&quot;Public&quot;]},&quot;sp-field-fontSizeSmall&quot;,{&quot;operator&quot;:&quot;:&quot;,&quot;operands&quot;:[{&quot;operator&quot;:&quot;==&quot;,&quot;operands&quot;:[&quot;@currentField&quot;,&quot;Private&quot;]},&quot;sp-field-fontSizeSmall&quot;,{&quot;operator&quot;:&quot;:&quot;,&quot;operands&quot;:[{&quot;operator&quot;:&quot;==&quot;,&quot;operands&quot;:[&quot;@currentField&quot;,&quot;&quot;]},&quot;&quot;,&quot;sp-field-borderAllRegular sp-field-borderAllSolid sp-css-borderColor-neutralSecondary&quot;]}]}]}},&quot;txtContent&quot;:&quot;@currentField&quot;}],&quot;templateId&quot;:&quot;BgColorChoicePill&quot;}" DisplayName="Default Visibility" FillInChoice="FALSE" Format="Dropdown" Name="DefaultVisibility" Title="Default Visibility" Type="Choice" ID="{0d1a9e06-b402-487e-85c3-0a11bb1b6ba5}" StaticName="DefaultVisibility">
             <CHOICES>
                 <CHOICE>Public</CHOICE>
@@ -123,7 +119,6 @@
         <pnp:DataValue FieldName="Description">Et SharePoint-gruppeområde lar deg og teamet ditt lagre dokumenter, publisere nyheter og mer.</pnp:DataValue>
         <pnp:DataValue FieldName="Allowed">false</pnp:DataValue>
         <pnp:DataValue FieldName="TemplateId">#STS3</pnp:DataValue>
-        <pnp:DataValue FieldName="WebTemplateId">1</pnp:DataValue>
         <pnp:DataValue FieldName="Image">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesImages/teamsite.png</pnp:DataValue>
         <pnp:DataValue FieldName="Icon">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesIcons/SharePoint.png</pnp:DataValue>
         <pnp:DataValue FieldName="InternalTitle">Team Site</pnp:DataValue>
@@ -135,7 +130,6 @@
         <pnp:DataValue FieldName="SortOrder">30</pnp:DataValue>
         <pnp:DataValue FieldName="Description">En Microsoft 365-gruppe gir ytterligere funksjonalitet utover et gruppeområde, inkludert planner, delt kalender, innboks og mer. Du kan velge å inkludere Teams senere.</pnp:DataValue>
         <pnp:DataValue FieldName="Allowed">true</pnp:DataValue>
-        <pnp:DataValue FieldName="WebTemplateId">64</pnp:DataValue>
         <pnp:DataValue FieldName="Image">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesImages/group.png</pnp:DataValue>
         <pnp:DataValue FieldName="Icon">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesIcons/SharePoint.png</pnp:DataValue>
         <pnp:DataValue FieldName="InternalTitle">Office 365 Group</pnp:DataValue>
@@ -147,7 +141,6 @@
         <pnp:DataValue FieldName="SortOrder">40</pnp:DataValue>
         <pnp:DataValue FieldName="Description">Et kommunikasjonsområde er et attraktivt område som lar deg vise frem et produkt eller fungere som en del av et intranett.</pnp:DataValue>
         <pnp:DataValue FieldName="Allowed">false</pnp:DataValue>
-        <pnp:DataValue FieldName="WebTemplateId">68</pnp:DataValue>
         <pnp:DataValue FieldName="Image">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesImages/commsite.png</pnp:DataValue>
         <pnp:DataValue FieldName="Icon">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesIcons/SharePoint.png</pnp:DataValue>
         <pnp:DataValue FieldName="InternalTitle">Communication Site</pnp:DataValue>
@@ -170,7 +163,6 @@
         <pnp:DataValue FieldName="SortOrder">60</pnp:DataValue>
         <pnp:DataValue FieldName="Description">SharePoint-hubområder hjelper deg med å møte organisasjonens behov ved å koble sammen og organisere områder basert på prosjekt, avdeling, divisjon, region osv.</pnp:DataValue>
         <pnp:DataValue FieldName="Allowed">false</pnp:DataValue>
-        <pnp:DataValue FieldName="WebTemplateId">68</pnp:DataValue>
         <pnp:DataValue FieldName="Image">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesImages/hubsite.png</pnp:DataValue>
         <pnp:DataValue FieldName="Icon">{hosturl}{site}/SiteAssets/Provisioning Request/ProvTypesIcons/SharePoint.png</pnp:DataValue>
         <pnp:DataValue FieldName="InternalTitle">Hub Site</pnp:DataValue>

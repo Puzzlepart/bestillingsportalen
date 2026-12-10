@@ -16,16 +16,13 @@ Følgende egenskaper lagres i listen:
 - **SiteTemplateId** – Unik ID (GUID) på malen
 - **PreviewImage** – Lenke til forhåndsvisningsbilde
 - **WebTemplate** – Web template malen gjelder for (1 for Team Site uten gruppetilknytning, 64 for gruppetilknyttet Team Site, 68 for Communication/Hub site)
-- **Enabled** – Om malen skal vises i Bestillingsportalen webdel eller Teams app for valg. Standard er `false`, og du kan aktivere dem du ønsker.
 - **ThemeName** – Navn på et SharePoint-tema i tenanten som skal anvendes på området når det er opprettet. Blank hvis du ikke vil anvende et tema. Kan være et innebygd tema (f.eks. `Blue`) eller et egendefinert (f.eks. `Contoso Dark`).
 
 ![Site templates list screenshot](/Images/SiteTemplatesList.png)
 
-Brukere kan velge en av disse fra webdel eller Teams app når de oppretter en bestilling. Logic App-en `ProcessProvisionRequest` anvender dem via SharePoint REST API.
+Brukerne velger ikke mal i webdelen eller Teams-appen. Typen i `Provisioning Types` peker på en rad i listen: `TemplateId` på typen er ID-en til listeelementet. Webdelen bruker bare PnP-malen på den raden (`ApplyPnPTemplate` og `PnPTemplateURL`), se [PnP-maler](/PnP-templates.md).
 
-Webdel eller Teams app viser **kun** maler der `WebTemplate` matcher den valgte områdetypen. For eksempel: hvis en bruker velger et gruppetilknyttet Team Site, vises kun Site Templates med `WebTemplate = 64`. Sørg for at du oppretter dine egne Site Templates for ønsket `WebTemplate`.
-
-Som nevnt over: for å vise en mal, sett `Enabled`-kolonnen til `true`.
+> **Site Template og tema brukes ikke i dag.** Webdelen sender verken `SiteTemplateId` eller `ThemeName` med bestillingen, så `ProcessProvisionRequest` bruker ingen av dem for bestillinger fra webdelen eller Teams-appen.
 
 Logic App-en `GetSiteTemplates` håndterer opprettelse, oppdatering og sletting av listeelementer i Site Templates-listen. Den håndterer ikke oppdatering av `ThemeName`-kolonnen – denne må populeres manuelt.
 

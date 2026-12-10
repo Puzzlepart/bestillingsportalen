@@ -45,7 +45,6 @@ const ORDER = [
   'Upgrade-from-pre-1.0.md',
   'Data-stores.md',
   'Naming-conventions.md',
-  'Business-units.md',
   'Provisioning-types.md',
   'Site-templates.md',
   'Sensitivity-labels.md',
