@@ -87,7 +87,7 @@ Bestillingsportalen poster fem kort i Teams. Alle postes av Flow bot med Teams-t
 | Forespørselen er godkjent | Variabelen `ApprovedCard` i `ProcessApprovalRequest` | Bestilleren | `approval-approved.json` |
 | Forespørselen er avvist | Variabelen `RejectedCard` i `ProcessApprovalRequest` | Bestilleren | `approval-rejected.json` |
 | Området finnes allerede | `Post_space_exists_adaptive_card_to_user` i `ProcessProvisionRequest` | Bestilleren | `space-exists.json` |
-| Området er opprettet | `Post_space_created_adaptive_card` og `Post_space_created_adaptive_card_to_approver` i `ProcessProvisionRequest` | Bestilleren, og godkjenneren med `NotifyApproverOnSpaceCreated` | `space-created.json` og `space-created-teamify.json` |
+| Området er opprettet | `Post_space_created_adaptive_card` og `Post_space_created_adaptive_card_to_approver` i `ProcessProvisionRequest` | Bestilleren, og godkjenneren med `NotifyApproverOnSpaceCreated` | `space-created.json` (uten ekstern deling) og `space-created-teamify.json` (med) |
 
 Skjermbildene er fra [Adaptive Cards Designer](https://adaptivecards.microsoft.com/designer), med lyst tema til venstre og mørkt til høyre.
 
@@ -109,12 +109,30 @@ Alle kortene er bygd på samme måte:
 
 - **Topptekst:** Et lite ikon og «Bestillingsportalen» i liten, dempet tekst. Under står tittelen. Et ikon foran tittelen viser utfallet: godkjent, avvist, finnes allerede eller opprettet.
 - **Området:** Navnet på området, og merkelapper for type og synlighet.
-- **Detaljer:** Korte felt står i en faktaliste. Lange felt, som Beskrivelse og Begrunnelse, står som egen tekst som brytes. Godkjenningskortet viser også om bestilleren ber om ekstern deling, og begrunnelsen for det.
+- **Detaljer:** Korte felt står i en faktaliste. Lange felt, som Beskrivelse og Begrunnelse, står som egen tekst som brytes. Godkjenningskortet viser også om bestilleren ber om ekstern deling, og begrunnelsen for det. «Området er opprettet» viser hvilken ekstern deling området har fått, se [Ekstern deling](#ekstern-deling).
 - **Handlinger:** Godkjenningskortet har «Vis forespørselen» og «Chat med bestilleren» under detaljene, og «Godkjenn» og «Avvis» nederst. Svarkortene og «Området finnes allerede» lenker til forespørselen. «Området er opprettet» lenker til området, og til teamet når et SharePoint-område også har fått et team.
 
 Kortene bruker bare fargene Teams definerer selv, som `accent`, `good`, `warning` og `attention`. Teams tilpasser dem til lyst, mørkt og høykontrast-tema. Kortene har ingen faste farger, bakgrunnsbilder eller innebygde bilder. Innstillingene `EmailAccentColor` og `LogoPath` brukes bare i e-postene. Et kort kan ikke gi tekst en vilkårlig farge, og bilder i et kort må ha en adresse Teams kan hente.
 
 All tekst brytes, ingenting kuttes. Ikonene står alltid ved siden av en tekst som sier det samme, så ingenting formidles bare med ikon eller farge. Elementet `Icon` har ikke egen alternativ tekst. Tittelen er merket som overskrift (`style: heading`), og hvert kort har en `speak`-tekst for skjermlesere.
+
+### Ekstern deling
+
+Godkjenningskortet viser «Ber om ekstern deling: Ja» eller «Nei». Det er svaret bestilleren ga i bestillingen (`ExternalSharingRequired`). Området finnes ikke ennå når kortet postes, så kortet kan ikke vise den faktiske innstillingen. Når svaret er Ja, viser kortet også bestillerens begrunnelse (`ExternalSharingJustification`).
+
+«Området er opprettet» viser «Ekstern deling» med nivået `ConfigureSpace` setter i steget `SetExternalSharing`. Nivået kommer fra innstillingen `DefaultExternalSharingSetting` i `Provisioning Request Settings`:
+
+| Ber om ekstern deling | `DefaultExternalSharingSetting` | Kortet viser |
+| --- | --- | --- |
+| Ja | `Anyone` | Alle, også lenker uten pålogging |
+| Ja | `NewExistingGuests` | Nye og eksisterende gjester |
+| Ja | `ExistingGuests` | Bare eksisterende gjester |
+| Ja | Tom eller annen verdi | Bedt om, følger organisasjonens standard |
+| Nei | Alle verdier | Ikke bedt om |
+
+Når bestilleren ikke har bedt om ekstern deling, eller innstillingen er tom, endrer ikke `ConfigureSpace` delingen. Området følger da standarden i tenanten, som kan tillate ekstern deling. Derfor står det «Ikke bedt om» og ikke «Av».
+
+Kortet viser innstillingen som skal settes. Det leser ikke delingen fra området etterpå. Er delingen strengere i tenanten enn i innstillingen, eller har steget `SetExternalSharing` feilet, kan området ha en annen deling enn kortet viser.
 
 ### Dato og tid
 
@@ -164,6 +182,7 @@ Følgende er kontrollert i designeren og med skriptet, men ikke i Teams:
 - **Knappestilene:** Teams-dokumentasjonen sier at `positive` og `destructive` ikke støttes. Dagens kort viser likevel «Godkjenn» som hovedknapp og «Avvis» i rødt. Uten støtte vises vanlige knapper med samme tekst.
 - **Påkrevd begrunnelse:** Det er ikke testet at Teams stopper en avvisning uten begrunnelse i et kort som venter på svar.
 - **Uttrykkene:** Det er ikke testet at Logic Apps godtar uttrykkene ved deploy og gir samme resultat som skriptet.
+- **Ekstern deling på «Området er opprettet»:** Kortet viser nivået fra innstillingene, ikke delingen området faktisk har fått. Se [Ekstern deling](#ekstern-deling).
 - **Svært smale visninger:** Ved den smaleste bredden i designeren (omtrent 210 piksler) kuttes teksten i merkelappene.
 
 ### Kilder

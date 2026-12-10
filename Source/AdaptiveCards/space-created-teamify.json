@@ -115,6 +115,16 @@
       "text": "Området er klart til bruk.",
       "wrap": true,
       "spacing": "Medium"
+    },
+    {
+      "type": "FactSet",
+      "spacing": "Medium",
+      "facts": [
+        {
+          "title": "Ekstern deling",
+          "value": "Nye og eksisterende gjester"
+        }
+      ]
     }
   ],
   "actions": [

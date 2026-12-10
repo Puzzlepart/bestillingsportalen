@@ -53,7 +53,9 @@ const request = {
 const provisionVariables = {
   TeamURL: 'https://teams.microsoft.com/l/team/19%3aexample%40thread.tacv2/conversations?groupId=00000000-0000-0000-0000-000000000000',
   VivaEngageURL: 'https://engage.cloud.microsoft/main/groups/example',
-  EffectiveSiteURL: 'https://contoso.sharepoint.com/sites/prosjekt-nordlys'
+  EffectiveSiteURL: 'https://contoso.sharepoint.com/sites/prosjekt-nordlys',
+  // Fra innstillingen DefaultExternalSharingSetting: Anyone, NewExistingGuests eller ExistingGuests.
+  DefaultExternalSharingSetting: 'NewExistingGuests'
 }
 
 // ApprovalComments slik Logic Appen bygger verdien før den settes inn i
@@ -103,11 +105,11 @@ const CARDS = [
   },
   {
     out: 'space-created.json',
-    description: 'Området er opprettet (Post_space_created_adaptive_card og Post_space_created_adaptive_card_to_approver)',
+    description: 'Området er opprettet, uten ekstern deling (Post_space_created_adaptive_card og Post_space_created_adaptive_card_to_approver)',
     template: 'processprovisionrequest.json',
     action: 'Post_space_created_adaptive_card',
     read: a => a.inputs.body.messageBody,
-    context: { triggerBody: request, variables: provisionVariables }
+    context: { triggerBody: { ...request, ExternalSharingRequired: false }, variables: provisionVariables }
   },
   {
     out: 'space-created-teamify.json',

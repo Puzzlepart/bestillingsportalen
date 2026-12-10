@@ -41,7 +41,7 @@ Planlagt som **1.3.0**.
   - **Farger:** Kortene bruker bare fargene Teams definerer selv, så de virker i lyst, mørkt og høykontrast-tema. Bildene som lå innebygd i toppteksten, er fjernet. `EmailAccentColor` brukes fortsatt bare i e-postene.
   - **Dato:** «Sendt inn» vises i norsk format og norsk tid, for eksempel `10.12.2026 11:52`, i stedet for amerikansk format i UTC.
   - **Avvisning:** Godkjenneren må skrive en begrunnelse for å avvise en forespørsel. Ved godkjenning er kommentaren fortsatt valgfri.
-  - **Ekstern deling:** Godkjenningskortet viser om bestilleren ber om ekstern deling, og begrunnelsen for det.
+  - **Ekstern deling:** Godkjenningskortet viser om bestilleren ber om ekstern deling («Ber om ekstern deling»), og begrunnelsen for det. «Området er opprettet» viser delingsnivået området får fra innstillingen `DefaultExternalSharingSetting`, for eksempel «Nye og eksisterende gjester», eller «Ikke bedt om».
   - **Skjemaversjon:** Kortene bruker versjon 1.5 med elementene `Icon` og `Badge`. Klienter som ikke kan vise dem, viser vanlig tekst i stedet.
   - **Eksempler:** `Source/AdaptiveCards/` har et utfylt eksempel per kort som kan lastes inn i Adaptive Cards Designer. Skriptet `Source/Scripts/export-teams-card-samples.mjs` lager dem fra ARM-malene.
   - **Mer informasjon:** Se [Godkjenningsflyt](./Approval-flow.md#teams-kortene).
