@@ -200,7 +200,7 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 | Sluttbrukere (bestillere) | Lesetilgang (`Visitors`) til Bestillingsportalen-området, samt `Edit` på `Provisioning Requests`-listen (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
 | Brukere av `InviteGuests`-webdelen | Skrivetilgang til `Guest Requests`-listen på Bestillingsportalen-området. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). |
 | Godkjennere | Mottar godkjennings-e-post eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
-| Administratorer av løsningen | Medlemskap i administratorgruppen (`AdminGroupId` i innstillingslisten); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Innstillingsskjermen i appen vises kun for medlemmer av denne gruppen. |
+| Administratorer av løsningen | Full kontroll på Bestillingsportalen-området (eierne av området); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Knappen «Innstillinger» i bestillingsskjemaet og Teams-konfigurasjonen i Teams-appen vises bare for dem. `AdminGroupId` i innstillingslisten er utgått og har ingen virkning. |
 
 ## 5. Hemmeligheter – livssyklus
 

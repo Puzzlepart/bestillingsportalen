@@ -246,6 +246,8 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `NamingConvention`               | Prefiks, suffiks og attributtbasert navngivning.                            |
 | `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
 
+Andre rader vises bare i innstillingsflaten. Klienten bruker dem ikke. Språk og tidssone sendes alltid som `LCID: 1044` og `TimeZoneId: 4`, og `DefaultLCID` og `DefaultTimeZone` leses ikke. Se [Innstillinger uten virkning](./Configuration-guide.md#merknad-innstillinger-uten-virkning) for radene som ikke har noen virkning.
+
 `ProjectProvision` bruker PnPjs session-cache for innstillinger, provisjoneringstyper, maler og merker. En endring i SharePoint kan derfor kreve ny fane eller nettleserøkt før den leses på nytt. Gjesteforespørsler og `TeamsAppConfig.json` omfattes ikke av denne cachen.
 
 ## 6. SharePoint-kontrakter
@@ -287,7 +289,9 @@ Statusflaten tilbyr søk og sortering. Filterkommandoen er synlig i kildekoden, 
 
 `ProvisionSettings` viser konfigurasjonsrader, men redigeringshandlingen er deaktivert. Flaten skal derfor behandles som en lesevisning, ikke som primært administrasjonsverktøy. Innstillinger vedlikeholdes i SharePoint-listene eller gjennom webdelens egenskaper.
 
-Synlighet i klienten er ikke tilgangskontroll. Beskytt innstillingslistene med SharePoint-tillatelser, uavhengig av menyegenskapene `hideSettingsMenu` og `AdminGroupId`-konfigurasjon i eldre oppsett.
+Knappen for innstillingsflaten i bestillingsskjemaet vises bare for brukere med `ManageWeb` (Full kontroll) på Bestillingsportalen-området (`isProvisionSiteAdmin`). Menyvalget i webdelen vises for alle, med mindre `hideSettingsMenu` er slått på. Da vises det bare når `legacyPageContext.isSiteAdmin` er sann. Klienten leser ikke `AdminGroupId`.
+
+Synlighet i klienten er ikke tilgangskontroll. Beskytt innstillingslistene med SharePoint-tillatelser.
 
 ### Tillatelser for sluttbrukere
 

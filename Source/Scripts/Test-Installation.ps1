@@ -171,6 +171,32 @@ $defaultTeamSettingsName = "DefaultTeamSettings"
 # The settings objects ProcessProvisionRequest passes on to Graph; keep in sync with its
 # Build_DefaultTeamSettings_body action
 $teamSettingsKeys = @("memberSettings", "guestSettings", "messagingSettings", "funSettings")
+# Settings rows nothing in the solution reads, with the Value the PnP template seeds.
+# Keep in sync with Provisioning Request Settings.xml and the note "Innstillinger uten
+# virkning" in Configuration-guide.md. TenantURL, SiteClassifications and
+# CustomBlockedWords are left out: their values are set by the installation and by
+# SyncGroupSettings, not by an administrator.
+$settingsWithoutEffect = [ordered]@{
+    AdminGroupId                 = ''
+    AllowHubJoin                 = 'true'
+    RequireSensitivityLabel      = 'false'
+    HideExternalSharing          = 'false'
+    RequireSiteTemplate          = 'false'
+    RequireTeamsTemplate         = 'false'
+    DefaultSiteTemplateItemId    = ''
+    DefaultTeamsTemplateItemId   = ''
+    RequireRetentionLabel        = 'false'
+    DisableApprovalNotifications = 'false'
+    HideSiteTemplate             = 'false'
+    HideDataClassification       = 'false'
+    EnableBusinessUnits          = 'false'
+    EnableBusinessUnitsApproval  = 'false'
+    AppSecAccentColor            = ''
+    AppPriAccentColor            = ''
+    CustomerLogo                 = ''
+    ShowCustomerLogo             = 'true'
+    DefaultTimeZone              = '4'
+}
 $registryKey = "bp_ProvisionUrls"
 
 $automationAccountName = "bestillingsportalen-auto"
@@ -509,6 +535,31 @@ function CheckDefaultTeamSettings {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
+}
+
+# The PnP template never updates existing rows, so older installations still describe
+# these settings as if they worked. A value changed from the default means someone
+# expects an effect the solution does not give.
+function CheckSettingsWithoutEffect {
+    $name = "SharePoint: settings without effect"
+    if (-not (RequireSiteConnection $name)) { return }
+    $items = @(Get-PnPListItem -List $requestSettingsListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $null -ne $_ })
+    $changed = @()
+    foreach ($title in $settingsWithoutEffect.Keys) {
+        $item = $items | Where-Object { "$($_.FieldValues['Title'])".Trim() -eq $title } | Select-Object -First 1
+        if (-not $item) { continue }
+        $value = "$($item.FieldValues['Value'])".Trim()
+        $default = $settingsWithoutEffect[$title]
+        # -eq on strings ignores case, so True and true count as the same
+        if ($value -eq $default) { continue }
+        $entry = if ([string]::IsNullOrEmpty($default)) { "$title (set)" } elseif ([string]::IsNullOrEmpty($value)) { "$title (empty)" } else { "$title = $value" }
+        $changed += $entry
+    }
+    if ($changed.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "Changed from the default, but nothing reads them: $($changed -join ', ')" -Fix "Use what replaces each setting instead - see 'Merknad: Innstillinger uten virkning' in Configuration-guide.md. The rows themselves can stay."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "None of the $($settingsWithoutEffect.Count) is changed from its default"
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -1715,6 +1766,7 @@ try {
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
+        RunCheck "SharePoint: settings without effect" { CheckSettingsWithoutEffect }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

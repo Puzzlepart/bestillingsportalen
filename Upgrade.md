@@ -314,6 +314,7 @@ Når oppgraderingen er fullført:
 2. **Sjekk listedata**
    - Åpne Provisioning Types-listen – verifiser at alle egendefinerte typer fortsatt finnes
    - Sjekk Provisioning Request Settings – bekreft at innstillingene er beholdt (nye standardinnstillinger fra releasen kan ha kommet til)
+   - Noen rader i Provisioning Request Settings har ingen virkning, se [Innstillinger uten virkning](./Configuration-guide.md#merknad-innstillinger-uten-virkning). Oppgraderingen oppdaterer ikke beskrivelsene på rader som finnes, så de kan fortsatt vise til Power App. `Test-Installation.ps1` sier fra hvis noen av radene er endret fra standardverdien.
    - Gjennomgå pågående eller fullførte provisioning requests
 
 3. **Test arbeidsflyten**

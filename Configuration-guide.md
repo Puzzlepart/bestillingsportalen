@@ -4,6 +4,8 @@ Denne veiledningen tar over der [Installasjonsveiledningen](./Deployment-guide.m
 
 Innstillingene for Bestillingsportalen finnes i `Provisioning Request Settings`-listen på Bestillingsportalen-området, som nøkkel/verdi-par (Title/Value). Standardverdiene seedes av PnP-malen ved installasjon (`<pnp:DataRows>` i `Source/Templates/Objects/Lists/Provisioning Request Settings.xml`) — eksisterende elementer røres aldri ved re-apply, og manglende standardelementer legges til.
 
+Noen av radene stammer fra bestillingsskjemaet i Power App og har ingen virkning i dag. Se [Innstillinger uten virkning](#merknad-innstillinger-uten-virkning) før du endrer en innstilling som ikke er nevnt i stegene under.
+
 ## Steg 1: Konfigurere godkjenningsprosess
 
 Godkjenning av bestillinger i løsningen kan skje på to måter:
@@ -82,7 +84,7 @@ Detaljer om disse:
 - **GetHubSites** – Henter alle Hub Sites i tenanten og oppretter dem som listeelementer i `Hub Sites`-listen.
 - **GetSiteTemplates** – Henter alle SharePoint Site Templates installert i tenanten og oppretter dem som listeelementer i `Site Templates`-listen.
 - **GetTeamsTemplates** – Henter Teams-maler konfigurert i Teams Admin Center og oppretter referanser til disse som listeelementer i `Teams Templates`-listen.
-- **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen.
+- **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementene `CustomBlockedWords` og `SiteClassifications` i `Provisioning Request Settings`-listen. Webdelen bruker ikke verdiene i dag, se [Innstillinger uten virkning](#merknad-innstillinger-uten-virkning).
 - **SyncLabels** – Henter alle sensitivitetsmerker fra Purview i tenanten og legger dem til i `IP Labels`-listen.
 
 > **MERK:** `ProcessGuestRequest` Logic App trigges automatisk når et nytt element legges til i `Guest Requests`-listen (1-min polling) og skal **ikke** kjøres manuelt. Det samme gjelder `ProcessApprovalRequest`, som trigges når en bestilling får status `Submitted`. Begge deployes som del av `deploy.ps1`.
@@ -114,22 +116,28 @@ Det finnes en Yes/No-kolonne kalt `Enabled` i `Hub Sites`- og `Site Templates`-l
 
 > **Bruker en provisioning-type `Join Hub`?** Sett også `Default Hub` på typen i `Provisioning Types`-listen — se merknaden om dette i [Provisioning Types](./Provisioning-types.md). Uten den kan bestillinger komme inn uten hub-ID, og området blir stående uten hub-tilknytning.
 
-## Steg 5: Sette opp administratorgruppe
+## Steg 5: Bestemme hvem som er administrator
 
-Bestillingsportalen webdel eller Teams app bruker en innstilling i `Provisioning Request Settings`-listen for å avgjøre om «innstillinger»-skjermen skal vises for en bruker i webdel/Teams app. Innstillingene for løsningen kan konfigureres via denne skjermen som et alternativ til å bruke innstillingslisten i SharePoint-området. *Denne skjermen er eksperimentell og anses som under arbeid.* Innstillingene skal kun være synlige for administratorer av Bestillingsportalen. Før du følger stegene, opprett en av følgende (eller bruk en eksisterende) som inneholder administratorene for Bestillingsportalen:
+Administratorene av Bestillingsportalen er brukerne med Full kontroll på Bestillingsportalen-området, det vil si eierne av området. Du trenger ingen egen administratorgruppe. Innstillingen `AdminGroupId` er utgått og har ingen virkning.
 
-- Microsoft 365-gruppe (kan være samme som Bestillingsportalen SPO-området bruker) ELLER
-- Microsoft Teams-team ELLER
-- Entra ID Security Group
+Brukere med Full kontroll ser to knapper som andre ikke ser:
 
-Hent ID-en til ressursen du opprettet eller en eksisterende du gjenbruker, og følg stegene nedenfor:
+- «Innstillinger» i bestillingsskjemaet, som viser innstillingene fra `Provisioning Request Settings`
+- Teams-konfigurasjonen i Teams-appen, som redigerer `SiteAssets/TeamsAppConfig.json`
+
+Slik gjør du en bruker til administrator:
 
 1. Gå til SharePoint-området opprettet som del av installasjonen.
-2. Finn `Provisioning Request Settings`-listen og åpne den.
-3. Rediger listeelementet `AdminGroupId` og sett `Value`-feltet til ID-en fra over.
-4. Lagre listeelementet.
+2. Legg brukeren til som eier av området under `Settings` → `Site permissions`.
 
-Administratorgruppen er nå satt opp og konfigurert.
+Menyvalget «Innstillinger» øverst i webdelen vises for alle som standard. Slik skjuler du det:
+
+1. Rediger siden med webdelen og åpne webdelens egenskaper.
+2. Slå på «Skjul "Innstillinger" meny» under «Skjul/vis».
+
+Da vises menyvalget bare for områdeadministratorer på området der siden ligger.
+
+Innstillingsskjermen viser bare innstillingene. Endringer gjør du i `Provisioning Request Settings`-listen. Å skjule menyen er ikke tilgangskontroll: alle som kan bestille, har lesetilgang til området og kan lese listen (se [Steg 2](#steg-2-dele-sharepoint-området)).
 
 ## Steg 6 (valgfritt): Slå av godkjenningen
 
@@ -141,7 +149,7 @@ Når brukere sender inn bestillinger via webdelen eller Teams-appen, settes stat
 
 ## Steg 7: Verifiser med en testbestilling
 
-**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet og registreringen i `bp_ProvisionUrls`, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
+**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet, innstillinger uten virkning som er endret fra standardverdien, registreringen i `bp_ProvisionUrls`, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
 
 ```powershell
 ./Test-Installation.ps1 -ParametersPath .\parameters-<tenant>.json
@@ -180,6 +188,57 @@ Husk å rydde opp etterpå: slett testområdet/-teamet (slett Microsoft 365-grup
 ## Konfigurasjonen er nå fullført, og Bestillingsportalen webdel eller Teams app skal være tilgjengelig
 
 Skal løsningen overleveres til kunden, finnes det en [e-postmal for overlevering](./Overlevering-e-postmal.md). Den beskriver hva som er installert, hvordan brukerne bestiller, og har en sjekkliste over det kunden må gjøre før løsningen åpnes for alle.
+
+## Merknad: Innstillinger uten virkning
+
+Radene nedenfor ligger i `Provisioning Request Settings`, men ingen del av løsningen bruker verdiene. De fleste styrte bestillingsskjemaet i Power App, som webdelen har erstattet. Radene blir stående, slik at eksisterende installasjoner ikke mister noe. Ikke endre dem. Bruk det som står i tabellene i stedet.
+
+### Utgått: bruk dette i stedet
+
+| Innstilling | Bruk i stedet |
+|---|---|
+| `AdminGroupId` | Full kontroll på Bestillingsportalen-området. Se [Steg 5](#steg-5-bestemme-hvem-som-er-administrator). |
+| `AllowHubJoin` | `Join Hub` og `Default Hub` på typen i [Provisioning Types](./Provisioning-types.md). |
+| `HideExternalSharing` | `External Sharing` på typen i Provisioning Types. |
+| `HideSiteTemplate`, `RequireSiteTemplate`, `DefaultSiteTemplateItemId` | `TemplateId` på typen i Provisioning Types. Brukeren velger ikke områdemal i webdelen. |
+| `RequireTeamsTemplate` | Trengs ikke. Feltet «Teams mal» har alltid en verdi, fordi webdelen forhåndsvelger Standard. |
+| `RequireSensitivityLabel` | «Påkrevd felt» for feltet «Følsomhetsetikett» i webdelens egenskaper. Se under tabellen. |
+| `RequireRetentionLabel` | «Påkrevd felt» for feltet «Oppbevaringsetikett» i webdelens egenskaper. Se under tabellen. |
+| `HideDataClassification` | «Skjul felt» for enkeltfeltene på steget Klassifisering i webdelens egenskaper. |
+| `SiteClassifications` | Sensitivitetsetiketter (`EnableSensitivityLabels`), se [Sensitivity Labels](./Sensitivity-labels.md). Webdelen har ikke noe felt for klassifisering. |
+| `TenantURL` | Trengs ikke. Logic Appene får tenant-adressen fra installasjonen, og runbookene leser den ut av adressen til området. |
+| `AppPriAccentColor`, `AppSecAccentColor` | Temaet på SharePoint-området. Webdelen henter fargene derfra. |
+| `CustomerLogo`, `ShowCustomerLogo` | Ingen. Webdelen viser ingen kundelogo. Logoen i e-poster settes med `LogoPath`. |
+| `DisableApprovalNotifications` | Ingen. Se [Godkjenningsflyt](./Approval-flow.md). |
+
+Feltene i bestillingsskjemaet konfigurerer du under «Avansert» i webdelens egenskaper:
+
+- «Felt konfigurasjon» (knappen «Konfigurer felter») gjelder alle typer. Her finner du «Påkrevd felt» og «Skjul felt».
+- «Konfigurasjon av typer» (knappen «Konfigurer typer») gjelder én type. Her finner du «Påkrevde felt for denne typen» og «Skjulte felt for denne typen».
+
+I Teams-appen ligger de samme innstillingene i `SiteAssets/TeamsAppConfig.json`.
+
+Gjør bare feltet for en etikett påkrevd når funksjonen er slått på, det vil si når `EnableSensitivityLabels` eller `EnableRetentionLabels` er `true`. Ellers er feltet skjult, men fortsatt påkrevd, og bestillingen kan ikke sendes inn uten en standardetikett.
+
+### Har ingen virkning i dag: mangler i webdelen
+
+| Innstilling | Hva som skjer i dag |
+|---|---|
+| `DefaultTimeZone` | Webdelen sender alltid tidssone 4. Se [Regionale innstillinger](./Regional-settings.md). |
+| `DefaultTeamsTemplateItemId` | Webdelen forhåndsvelger alltid Teams-malen Standard. |
+| `CustomBlockedWords` | `SyncGroupSettings` henter blokkerte ord fra Entra ID, men webdelen sjekker ikke områdenavnet mot dem. |
+| `EnableBusinessUnits` | Webdelen støtter ikke forretningsenheter. Se [Forretningsenheter](./Business-units.md). |
+| `EnableBusinessUnitsApproval` | `ProcessApprovalRequest` leser ikke verdien. Ved godkjenning per e-post bruker den godkjennerne i `Business Units` når bestillingen har en forretningsenhet, uansett verdi. Webdelen setter ikke forretningsenhet. |
+
+`DefaultLCID` virker, men bare for bestillinger som kommer inn uten språk. Webdelen sender alltid 1044 (norsk bokmål). Se [Regionale innstillinger](./Regional-settings.md).
+
+Kolonnen `LogoImage` i listen leses heller ikke.
+
+### Eksisterende installasjoner beholder de gamle beskrivelsene
+
+PnP-malen endrer aldri rader som finnes. Beskrivelsene som sier at en innstilling er utgått eller uten virkning, kommer derfor bare med i nye installasjoner. I eksisterende installasjoner står de gamle beskrivelsene, som viser til Power App.
+
+`Test-Installation.ps1` sier fra med `WARNING` når en av radene over er endret fra standardverdien. Unntakene er `TenantURL`, `SiteClassifications` og `CustomBlockedWords`, som installasjonen og `SyncGroupSettings` fyller ut.
 
 ## Merknad: Bestillings-webdelen følger denne løsningen
 

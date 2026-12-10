@@ -22,7 +22,7 @@ Merker må legges til manuelt i listen `Retention Labels`. Sørg for at verdien 
 
 Hvis funksjonaliteten er aktivert, vises merkene til brukeren i en kombinasjonsboks på «Datakategorisering»-steget.
 
-Du kan angi et standardmerke og velge om brukeren skal måtte velge et merke ved å konfigurere innstillingene `DefaultRetentionLabel` og `RequireRetentionLabel` i `Provisioning Request Settings`-listen. Dette dekkes i Konfigurasjon-seksjonen.
+Du kan angi et standardmerke med innstillingen `DefaultRetentionLabel` i `Provisioning Request Settings`-listen. Om brukeren må velge et merke, styrer du i webdelens egenskaper. Begge deler dekkes i Konfigurasjon-seksjonen.
 
 ## Aktivere funksjonaliteten
 
@@ -35,7 +35,11 @@ Når funksjonaliteten er aktivert, kan den konfigureres slik:
 
 1. Opprett merkene dine i listen **`Retention Labels`** ved å opprette listeelementer manuelt. Sørg for at `Label Name` matcher nøyaktig navnet på merket.
 2. Angi et standardmerke (valgfritt) ved å sette verdien på listeelementet **`DefaultRetentionLabel`** i **`Provisioning Request Settings`**-listen til navnet på det valgte merket. Navnet må **nøyaktig** matche et gyldig merkenavn fra Retention Labels-listen. Du finner navnet i kolonnen **`Label Name`**.
-3. Velg om brukeren skal måtte velge et merke (valgfritt). Standardverdien er **`false`**, som betyr at brukeren ikke er tvunget til å velge et merke og kan la kombinasjonsboksen stå tom. For å kreve at brukere velger et merke, sett verdien på listeelementet **`RequireRetentionLabel`** til **`true`**.
+3. Velg om brukeren skal måtte velge et merke (valgfritt). Som standard kan kombinasjonsboksen stå tom. Slik gjør du merket påkrevd:
+   1. Rediger siden med webdelen og åpne webdelens egenskaper.
+   2. Under «Avansert», klikk «Konfigurer felter» og slå på «Påkrevd felt» for feltet «Oppbevaringsetikett». Skal det bare gjelde én type, bruk «Konfigurer typer» og «Påkrevde felt for denne typen».
+
+   Gjør bare feltet påkrevd når `EnableRetentionLabels` er `true`. Ellers er feltet skjult, men fortsatt påkrevd, og bestillingen kan ikke sendes inn uten et standardmerke. Innstillingen `RequireRetentionLabel` i `Provisioning Request Settings` er utgått og har ingen virkning.
 
 ![Retention label configuration in settings list screenshot](./Images/RetentionLabelSettings.png)
 

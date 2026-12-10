@@ -37,7 +37,7 @@ Når `ProcessProvisionRequest` har opprettet og konfigurert området, sender den
 
 På et overordnet nivå fungerer `ProcessApprovalRequest` slik:
 
-1. Henter innstillinger fra `Provisioning Request Settings`-listen, og godkjennere fra `Business Units`-listen hvis forretningsenheter er aktivert.
+1. Henter innstillinger fra `Provisioning Request Settings`-listen. Har bestillingen en forretningsenhet, hentes godkjennerne for godkjenning per e-post fra `Business Units`-listen, uansett verdien på `EnableBusinessUnitsApproval`. Webdelen setter ikke forretningsenhet, se [Forretningsenheter](./Business-units.md).
 2. Godkjenner bestillingen automatisk og stopper hvis `EnableAutoApproval` er på.
 3. Sender en bekreftelses-e-post til bestilleren og oppdaterer statusen på bestillingen til `Pending Approval`, eller godkjenner automatisk når `EnablePublicSpaceApprovalOnly` gjelder.
 4. Sender enten en godkjennings-e-post med Approve/Reject-knapper til godkjenner(ne) ELLER poster et Teams adaptive card i den konfigurerte kanalen.

@@ -97,7 +97,7 @@ Denne listen lagrer gjesteforespørsler opprettet via `InviteGuests`-webdelen. H
 
 ### Provisioning Request Settings
 
-Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par.
+Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par. Noen rader har ingen virkning i dag, se [Innstillinger uten virkning](./Configuration-guide.md#merknad-innstillinger-uten-virkning).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
@@ -111,8 +111,8 @@ Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen so
 | SuffixText | Text | Tekst-suffiks for navnekonvensjonen. |
 | PrefixUseAttribute | Yes/No | Om attributt skal brukes som prefiks. |
 | SuffixUseAttribute | Yes/No | Om attributt skal brukes som suffiks. |
-| BlockedWordsValue | Note | Blokkerte ord konfigurert i Entra ID, lagret som kommaseparert streng (skjult i skjema). |
-| LogoImage | Thumbnail | Logo som vises i Bestillingsportalen (overstyrer standard logo). |
+| BlockedWordsValue | Note | Blokkerte ord konfigurert i Entra ID, lagret som kommaseparert streng (skjult i skjema). Fylles av `SyncGroupSettings` på raden `CustomBlockedWords`, men leses ikke av webdelen i dag. |
+| LogoImage | Thumbnail | Utgått og uten virkning. Gjaldt logoen i Power App. Webdelen leser ikke kolonnen. |
 
 ### Provisioning Types
 

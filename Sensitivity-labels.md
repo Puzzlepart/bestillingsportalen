@@ -53,7 +53,7 @@ Du kan validere hvilke merker som kan anvendes på områder/grupper via Security
 
 Hvis funksjonaliteten er aktivert, vises merkene til brukeren i en kombinasjonsboks på «Datakategorisering»-skjermen.
 
-Du kan angi et standardmerke og velge om brukeren må velge et merke ved å konfigurere innstillingene `DefaultSensitivityLabel` og `RequireSensitivityLabel` i `Provisioning Request Settings`-listen. Dette dekkes i Konfigurasjon-seksjonen nedenfor.
+Du kan angi et standardmerke med innstillingen `DefaultSensitivityLabel` i `Provisioning Request Settings`-listen. Om brukeren må velge et merke, styrer du i webdelens egenskaper. Begge deler dekkes i Konfigurasjon-seksjonen nedenfor.
 
 ## Aktivere funksjonaliteten
 
@@ -85,5 +85,9 @@ Når aktivert kan funksjonaliteten konfigureres slik:
 
 ![Set default label screenshot](./Images/SetDefaultLabel.png)
 
-4. Velg om brukeren må velge et merke (valgfritt). Standardverdien er **`false`**, som betyr at brukeren ikke er tvunget til å velge et merke og kombinasjonsboksen kan stå tom. For å tvinge brukere til å velge et merke, sett verdien på listeelementet **`RequireSensitivityLabel`** til **`true`**.
+4. Velg om brukeren må velge et merke (valgfritt). Som standard kan kombinasjonsboksen stå tom. Slik gjør du merket påkrevd:
+   1. Rediger siden med webdelen og åpne webdelens egenskaper.
+   2. Under «Avansert», klikk «Konfigurer felter» og slå på «Påkrevd felt» for feltet «Følsomhetsetikett». Skal det bare gjelde én type, bruk «Konfigurer typer» og «Påkrevde felt for denne typen».
+
+   Gjør bare feltet påkrevd når `EnableSensitivityLabels` er `true`. Ellers er feltet skjult, men fortsatt påkrevd, og bestillingen kan ikke sendes inn uten et standardmerke. Innstillingen `RequireSensitivityLabel` i `Provisioning Request Settings` er utgått og har ingen virkning.
 5. Funksjonaliteten er nå konfigurert. Når brukere starter Bestillingsportalen webdel eller Teams app for å bestille samarbeidsområder, vil de se sensitivitets-kombinasjonsboksen på «Datakategorisering»-steget (kun for `Microsoft Teams Team` eller `Office 365 Group`).

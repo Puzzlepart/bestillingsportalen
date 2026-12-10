@@ -35,6 +35,16 @@ Planlagt som **1.3.0**.
 ### Forbedringer
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
+- **`Test-Installation.ps1` sier fra om innstillinger uten virkning**: Den nye sjekken «SharePoint: settings without effect» gir `WARNING` når en rad i `Provisioning Request Settings` som ingen del av løsningen leser, er endret fra standardverdien. Da venter noen en virkning som ikke kommer. Advarselen endrer ikke exit-koden. `TenantURL`, `SiteClassifications` og `CustomBlockedWords` er unntatt, fordi installasjonen og `SyncGroupSettings` fyller dem ut.
+
+### Dokumentasjon
+
+- **Innstillinger uten virkning er merket**: 21 rader i `Provisioning Request Settings` leses ikke av webdelen, Logic Appene, runbookene eller skriptene. De fleste styrte bestillingsskjemaet i Power App. Beskrivelsene i PnP-malen sier nå «Utgått og uten virkning» og hva som brukes i stedet, eller «Har ingen virkning i dag» der webdelen mangler funksjonen. Radene er ikke slettet.
+  - **Utgått:** `AdminGroupId`, `AllowHubJoin`, `HideExternalSharing`, `HideSiteTemplate`, `RequireSiteTemplate`, `DefaultSiteTemplateItemId`, `RequireTeamsTemplate`, `RequireSensitivityLabel`, `RequireRetentionLabel`, `HideDataClassification`, `SiteClassifications`, `TenantURL`, `AppPriAccentColor`, `AppSecAccentColor`, `CustomerLogo` og `ShowCustomerLogo`. Kolonnen `LogoImage` er også utgått.
+  - **Ingen virkning i dag:** `DefaultTimeZone`, `DefaultTeamsTemplateItemId`, `CustomBlockedWords`, `EnableBusinessUnits` og `EnableBusinessUnitsApproval`. Webdelen sender alltid tidssone 4, forhåndsvelger alltid Teams-malen Standard, sjekker ikke blokkerte ord og har ikke noe felt for forretningsenhet. `ProcessApprovalRequest` leser ikke verdien på `EnableBusinessUnitsApproval`.
+  - **Rettede beskrivelser:** `DefaultLCID` gjelder bare bestillinger uten språk, fordi webdelen alltid sender 1044. `MinimumOwners` og `EnableHubSitePermissionsSync` viste til Power App.
+  - **Dokumentene:** Konfigurasjonsveiledningen har fått oversikten [Innstillinger uten virkning](./Configuration-guide.md#merknad-innstillinger-uten-virkning). Steg 5 sier nå at administratorene er brukerne med Full kontroll på området, i stedet for å beskrive `AdminGroupId`. [Regionale innstillinger](./Regional-settings.md), [Forretningsenheter](./Business-units.md), [Sensitivity Labels](./Sensitivity-labels.md), [Retention Labels](./Retention-labels.md), [Godkjenningsflyt](./Approval-flow.md) og de tekniske referansene er rettet.
+  - **Etter oppgradering:** Malen endrer ikke rader som finnes. Eksisterende installasjoner beholder derfor de gamle beskrivelsene. `Test-Installation.ps1` sier fra hvis noen av radene er endret fra standardverdien.
 
 ### Feilrettinger
 
