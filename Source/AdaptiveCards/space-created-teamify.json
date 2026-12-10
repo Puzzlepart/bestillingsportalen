@@ -1,0 +1,133 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "fallbackText": "Området Prosjekt Nordlys er opprettet og klart til bruk.",
+  "speak": "Området Prosjekt Nordlys er opprettet og klart til bruk.",
+  "body": [
+    {
+      "type": "ColumnSet",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "Icon",
+              "name": "AppsAddIn",
+              "size": "xSmall",
+              "style": "Filled",
+              "color": "Accent",
+              "fallback": "drop"
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "stretch",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "Bestillingsportalen",
+              "size": "Small",
+              "isSubtle": true,
+              "wrap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "ColumnSet",
+      "spacing": "Small",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "Icon",
+              "name": "CheckmarkCircle",
+              "size": "Small",
+              "style": "Filled",
+              "color": "Good",
+              "fallback": "drop"
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "stretch",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "Området er opprettet",
+              "size": "Large",
+              "weight": "Bolder",
+              "style": "heading",
+              "wrap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Prosjekt Nordlys",
+      "size": "Medium",
+      "weight": "Bolder",
+      "wrap": true,
+      "spacing": "Medium"
+    },
+    {
+      "type": "ColumnSet",
+      "spacing": "Small",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "items": [
+            {
+              "type": "Badge",
+              "text": "SharePoint Team Site",
+              "appearance": "Tint",
+              "shape": "Rounded",
+              "size": "Large",
+              "style": "Informative",
+              "fallback": {
+                "type": "TextBlock",
+                "text": "SharePoint Team Site",
+                "size": "Small",
+                "isSubtle": true,
+                "wrap": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Området er klart til bruk.",
+      "wrap": true,
+      "spacing": "Medium"
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Gå til teamet",
+      "url": "https://teams.microsoft.com/l/team/19%3aexample%40thread.tacv2/conversations?groupId=00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "type": "Action.OpenUrl",
+      "title": "Gå til området",
+      "style": "positive",
+      "url": "https://contoso.sharepoint.com/sites/prosjekt-nordlys"
+    }
+  ]
+}

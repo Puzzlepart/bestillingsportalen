@@ -132,6 +132,7 @@ Ved installasjon stempler `deploy.ps1` versjonen inn i miljøet på to steder �
 - **DO** fremhev hvordan gjeldende oppførsel er feil når du fikser bugs.
 - **DO** hold diskusjoner fokuserte. Når et nytt eller relatert tema dukker opp, er det ofte bedre å opprette et nytt issue enn å sidespore samtalen.
 - **DO NOT** eksporter en Logic App fra designeren i Azure Portal tilbake til ARM-malene i `Source/ARMTemplates/LogicApps/`. Designeren gjør `[variables('uamiId')]` om til en hardkodet ressurs-ID, som binder malen til én ressursgruppe/subscription. Rediger malene manuelt og behold ARM-uttrykkene.
+- **DO** kjør `node Source/Scripts/export-teams-card-samples.mjs` når du endrer et Teams-kort i en Logic App, og commit eksemplene i `Source/AdaptiveCards/`. Se [Godkjenningsflyt](./Approval-flow.md#endre-kortene).
 - **DO NOT** hardkod versjonsnummeret i `deploy.ps1` eller andre filer — `VERSION` i repo-rot er eneste kilde.
 - **DO NOT** send inn PR-er for kodestilendringer.
 - **DO NOT** overrask oss med store PR-er. Opprett heller et issue og start en diskusjon slik at vi kan bli enige om en retning før du investerer mye tid.
