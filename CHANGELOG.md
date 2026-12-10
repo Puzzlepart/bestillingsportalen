@@ -35,7 +35,7 @@ Planlagt som **1.3.0**.
 ### Forbedringer
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
-- **`deploy.ps1` husker `-SkipTeamsApp`, og `Test-Installation.ps1` ber ikke om en Teams-app som er valgt bort**: `Test-Installation.ps1` visste ikke at installasjonen var kjørt uten Teams-appen. Ved hver kjøring ga det derfor `WARNING` om at appen manglet, eller at appkatalogen ikke kunne leses. I tillegg publiserte neste `-Upgrade` appen hvis bryteren ble glemt. Nå lagrer `deploy.ps1 -SkipTeamsApp` valget som raden `SkipTeamsApp` = `true` i `Provisioning Request Settings`. Senere kjøringer hopper over appen uten bryteren, og `Test-Installation.ps1` viser den som `SKIPPED`. `-SkipTeamsApp:$false` tar appen i bruk igjen, og oppsummeringen sier at den publiseres. `Test-Installation.ps1 -SkipTeamsApp` gir `SKIPPED` for installasjoner fra før valget ble lagret. Se [Teams-appen](./Deployment-guide.md#teams-appen).
+- **`Test-Installation.ps1 -SkipTeamsApp`**: Installasjoner kjørt med `deploy.ps1 -SkipTeamsApp` fikk `WARNING` for Teams-appen ved hver kjøring, enten om at appen manglet eller om at appkatalogen ikke kunne leses. Med den nye bryteren `-SkipTeamsApp` står Teams-appen som `SKIPPED` i stedet. Se [Teams-appen](./Deployment-guide.md#teams-appen).
 
 ### Feilrettinger
 

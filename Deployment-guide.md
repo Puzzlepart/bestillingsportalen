@@ -341,17 +341,13 @@ Steget trengs ved førstegangsinstallasjon og ved oppgraderinger som gir ny appv
 ./deploy.ps1 -SkipTeamsApp
 ```
 
-**Valget huskes.** Skriptet lagrer valget som raden `SkipTeamsApp` med verdien `true` i `Provisioning Request Settings`. Senere kjøringer hopper over Teams-appen uten at du oppgir `-SkipTeamsApp`. Det gjelder også `-Upgrade` og uovervåkede kjøringer med `-Force`. Forhåndssjekken og bekreftelsesoversikten sier fra når skriptet følger et lagret valg. `Test-Installation.ps1` viser Teams-appen som `SKIPPED` i stedet for å be deg laste den opp.
+Valget lagres ikke. Oppgi `-SkipTeamsApp` ved hver kjøring, også ved `-Upgrade`. Uten bryteren pakkes og publiseres appen.
 
-**Ta i bruk appen senere** med `-SkipTeamsApp:$false`. Da pakkes og publiseres appen, og raden får verdien `false`. Forhåndssjekken, bekreftelsesoversikten og DEPLOYMENT SUMMARY sier at appen tas i bruk igjen:
+Kjør `Test-Installation.ps1` med samme bryter. Da står Teams-appen som `SKIPPED` i stedet for `WARNING`:
 
 ```powershell
-./deploy.ps1 -Upgrade -SkipTeamsApp:$false
+./Test-Installation.ps1 -SkipTeamsApp
 ```
-
-En kjøring uten bryteren endrer ikke det lagrede valget.
-
-**Installert med `-SkipTeamsApp` i en eldre versjon?** Eldre versjoner lagret ikke valget. Neste kjøring uten bryteren publiserer derfor appen. Kjør neste oppgradering med `-SkipTeamsApp`, så lagres valget. Til da kan du kjøre `./Test-Installation.ps1 -SkipTeamsApp`, som viser Teams-appen som `SKIPPED`. Du kan også legge inn raden selv: `Title` = `SkipTeamsApp`, `Value` = `true`.
 
 ## Videre: Konfigurasjonsveiledningen
 

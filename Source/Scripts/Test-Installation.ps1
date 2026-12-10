@@ -36,13 +36,8 @@
 
 .PARAMETER SkipTeamsApp
     Do not check the Teams app: it is reported as SKIPPED ("-SkipTeamsApp: the Teams app
-    is not used") instead of a WARNING asking for it.
-
-    Usually not needed: deploy.ps1 -SkipTeamsApp stores the choice as SkipTeamsApp = true
-    in 'Provisioning Request Settings', and the check is then SKIPPED by itself. The
-    switch is for an installation run with -SkipTeamsApp before deploy.ps1 stored the
-    choice. It overrides the stored choice both ways: -SkipTeamsApp:$false checks the app
-    even where the choice says it is not used.
+    is not used") instead of a WARNING asking for it. Use it for an installation deployed
+    with deploy.ps1 -SkipTeamsApp, where the organisation does not use the Teams app.
 
 .PARAMETER TriggerLogicApps
     Also RUN the logic apps that run on a schedule (Recurrence trigger: GetHubSites,
@@ -120,15 +115,14 @@
 
 .EXAMPLE
     ./Test-Installation.ps1 -SkipTeamsApp
-    For an installation without the Teams app that was installed before deploy.ps1
-    stored the -SkipTeamsApp choice: report the Teams app as SKIPPED.
+    After deploy.ps1 -SkipTeamsApp: report the Teams app as SKIPPED.
 #>
 param
 (
     [Parameter(Mandatory = $false)]
     [string]$ParametersPath = ".\parameters.json", # Parameter file the environment was deployed from
     [switch]$SharePointOnly, # Check the SharePoint part only - see the help
-    [switch]$SkipTeamsApp, # Report the Teams app as SKIPPED; -SkipTeamsApp:$false checks it anyway - see the help
+    [switch]$SkipTeamsApp, # Report the Teams app as SKIPPED - for deploy.ps1 -SkipTeamsApp, see the help
     [switch]$TriggerLogicApps, # Also run the scheduled logic apps and wait for the results - see the help
     [ValidateRange(1, 120)]
     [int]$LogicAppTimeoutMinutes = 10, # With -TriggerLogicApps: total wait for the runs
@@ -142,11 +136,6 @@ if ($SharePointOnly -and ($TriggerLogicApps -or $TestProvision)) {
     Write-Host "$(if ($TriggerLogicApps) { '-TriggerLogicApps' } else { '-TestProvision' }) cannot be combined with -SharePointOnly: the logic apps are part of the Azure installation." -ForegroundColor Red
     exit 1
 }
-
-# Given either way (-SkipTeamsApp or -SkipTeamsApp:$false), the switch overrides the
-# choice deploy.ps1 stored - see TeamsAppSkip. Captured here: inside a function
-# $PSBoundParameters is the function's own.
-$teamsAppSwitchGiven = $PSBoundParameters.ContainsKey('SkipTeamsApp')
 
 # Every lookup handles its own failure (try/catch, -ErrorAction Stop where it matters)
 $ErrorActionPreference = "Continue"
@@ -188,9 +177,6 @@ $expectedLists = @(
 )
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
-# Written by deploy.ps1's StoreTeamsAppChoice when it runs with -SkipTeamsApp ('true') or
-# -SkipTeamsApp:$false ('false')
-$skipTeamsAppSettingName = "SkipTeamsApp"
 $defaultTeamSettingsName = "DefaultTeamSettings"
 # The settings objects ProcessProvisionRequest passes on to Graph; keep in sync with its
 # Build_DefaultTeamSettings_body action
@@ -778,40 +764,19 @@ function CheckSpfxPackages {
     }
 }
 
-# An installation run with deploy.ps1 -SkipTeamsApp has no Teams app on purpose, and
-# asking for it on every run is noise. deploy.ps1 stores the choice as SkipTeamsApp in the
-# settings list; -SkipTeamsApp here overrides it either way. Returns the SKIPPED item's
-# Detail and Fix, or $null when the app is to be checked. A stored choice that cannot be
-# read (no site connection, a failed lookup) means the app is checked as before.
-function TeamsAppSkip {
-    if ($teamsAppSwitchGiven) {
-        if ($SkipTeamsApp) { return @{ Detail = "-SkipTeamsApp: the Teams app is not used"; Fix = '' } }
-        return $null
-    }
-    if ($null -eq $script:siteConnection) { return $null }
-    try { $stored = ReadSetting $skipTeamsAppSettingName }
-    catch { return $null }
-    if ($stored -ne 'true') { return $null }
-    return @{
-        Detail = "Not used - installed with deploy.ps1 -SkipTeamsApp ($skipTeamsAppSettingName = true in '$requestSettingsListName')"
-        Fix    = "To start using the Teams app: run deploy.ps1 -Upgrade -SkipTeamsApp:`$false - it publishes the app and clears the choice."
-    }
-}
-
 # Reading the Teams app catalog needs AppCatalog.Read.All (or Directory.Read.All) - the
 # PnP app only has it where AppCatalog.ReadWrite.All was granted for publishing, and the
 # Azure CLI's token rarely does. Tried with both; a refusal is a WARNING saying it could
-# not be checked, never a MISSING: many tenants upload the app by hand. A tenant that does
-# not use the app at all is SKIPPED - see TeamsAppSkip.
+# not be checked, never a MISSING: many tenants upload the app by hand. An installation
+# deployed with -SkipTeamsApp has no app on purpose: -SkipTeamsApp here makes it SKIPPED.
 function CheckTeamsApp {
-    $skip = TeamsAppSkip
     # Shown on the two WARNINGs a tenant without the app would otherwise get on every run
-    $notUsedHint = " Not used by the organisation? Run the next deploy.ps1 -Upgrade with -SkipTeamsApp: the choice is stored, and this check is SKIPPED from then on."
+    $notUsedHint = " Not used by the organisation (deploy.ps1 -SkipTeamsApp)? Run this script with -SkipTeamsApp."
     foreach ($solution in (GetSpfxSolutions)) {
         $manifestPath = Join-Path $solution.FullName "teams/manifest.json"
         if (-not (Test-Path $manifestPath)) { continue }
-        if ($skip) {
-            RecordCheck -Name "Teams app: $($solution.Name)" -Status SKIPPED -Detail $skip.Detail -Fix $skip.Fix
+        if ($SkipTeamsApp) {
+            RecordCheck -Name "Teams app: $($solution.Name)" -Status SKIPPED -Detail "-SkipTeamsApp: the Teams app is not used"
             continue
         }
         RunCheck "Teams app: $($solution.Name)" {
