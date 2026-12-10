@@ -85,6 +85,8 @@ Detaljer om disse:
 - **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen.
 - **SyncLabels** – Henter alle sensitivitetsmerker fra Purview i tenanten og legger dem til i `IP Labels`-listen.
 
+> **Teams governance:** Er modulen installert (`enableGovernance`), kjør `GovernanceSync` manuelt én gang for å fylle `Teams Governance`-listen, og følg utrullingsstegene i [Teams governance](./Teams-governance.md#utrulling). `GovernanceEndDate` og `GovernanceAnnualReview` gjør ingenting før `GovernanceEnabled` er satt til `true`. `GovernanceNotify` skal aldri kjøres manuelt.
+
 > **MERK:** `ProcessGuestRequest` Logic App trigges automatisk når et nytt element legges til i `Guest Requests`-listen (1-min polling) og skal **ikke** kjøres manuelt. Det samme gjelder `ProcessApprovalRequest`, som trigges når en bestilling får status `Submitted`. Begge deployes som del av `deploy.ps1`.
 
 **Raskest: kjør alle med sjekklisten.** `Test-Installation.ps1 -TriggerLogicApps` starter alle Logic Apps med tidsstyrt trigger samtidig, venter på resultatet (opptil 10 minutter, juster med `-LogicAppTimeoutMinutes`) og viser én linje per Logic App i sjekklisten. Linjen viser `OK` med kjøretid, eller `MISSING` med handlingen som feilet og feilkoden. Det krever Logic App Contributor (eller Contributor) på ressursgruppen. Lesetilgang holder for resten av sjekklisten. Deaktiverte Logic Apps startes ikke. Se [Steg 7](#steg-7-verifiser-med-en-testbestilling).
