@@ -14,8 +14,16 @@ export const FALLBACK_LCID = 1044
 /** Time zone the web part sends when `DefaultTimeZone` is missing or invalid. */
 export const FALLBACK_TIME_ZONE_ID = 4
 
-/** Upper bound for an ID: the Logic App and SharePoint handle them as 32-bit integers. */
-const MAX_ID = 2147483647
+/**
+ * A valid ID as text: 1-9 digits without a leading zero. `ProcessProvisionRequest`
+ * reads the same rows with the same rule, and `Test-Installation.ps1` too, so
+ * all three fall back to 1044 and 4 for the same values. Nine digits keep the
+ * value well inside a 32-bit integer.
+ */
+const VALID_ID = /^[1-9]\d{0,8}$/
+
+/** The largest ID `VALID_ID` lets through. */
+const MAX_ID = 999999999
 
 /** An entry from the `Locales` or `Time Zones` list. */
 export interface IRegionalOption {
@@ -30,20 +38,18 @@ export interface IRegionalSettings {
 }
 
 /**
- * Reads an LCID or time zone ID. Accepts a positive whole number, or a text
- * that holds only one (surrounding spaces are ignored). Returns `undefined`
- * for anything else.
+ * Reads an LCID or time zone ID. Accepts a positive whole number up to
+ * 999999999, or a text of 1-9 digits without a leading zero (surrounding
+ * spaces are ignored). Returns `undefined` for anything else.
  */
 export function parseRegionalId(value: unknown): number | undefined {
-  let parsed: number
   if (typeof value === 'number') {
-    parsed = value
-  } else if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    parsed = parseInt(value.trim(), 10)
-  } else {
-    return undefined
+    return Number.isInteger(value) && value > 0 && value <= MAX_ID ? value : undefined
   }
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_ID ? parsed : undefined
+  if (typeof value === 'string' && VALID_ID.test(value.trim())) {
+    return parseInt(value.trim(), 10)
+  }
+  return undefined
 }
 
 /**

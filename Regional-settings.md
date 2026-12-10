@@ -14,9 +14,9 @@ Slik endrer du standardverdiene:
 
 Webdelen mellomlagrer innstillingene i nettleserøkten. En endring gjelder derfor fra brukeren åpner webdelen i en ny fane eller en ny nettleserøkt.
 
-Hvis en verdi mangler, er tom eller ikke er et positivt heltall, bruker webdelen 1044 for språk og 4 for tidssone. Det er de samme verdiene som webdelen sendte før den leste innstillingene. Installasjoner som ikke har endret innstillingene, får derfor de samme verdiene som før.
+En gyldig verdi er et positivt heltall med 1–9 sifre, uten ledende null. Hvis en verdi mangler eller er ugyldig, bruker både webdelen og Logic Appen `ProcessProvisionRequest` 1044 for språk og 4 for tidssone. Det er de samme verdiene som webdelen sendte før den leste innstillingene, så installasjoner som ikke har endret innstillingene, får de samme verdiene som før.
 
-Webdelen kontrollerer ikke verdiene mot listene `Locales` og `Time Zones`. En tidssone-ID som SharePoint ikke kjenner, gir feil i steget `SetRegionalSettings` i runbooken `ConfigureSpace`.
+Verken webdelen eller Logic Appen kontrollerer verdiene mot listene `Locales` og `Time Zones`. En tidssone-ID som SharePoint ikke kjenner, gir feil i steget `SetRegionalSettings` i runbooken `ConfigureSpace`.
 
 > **Om språket:** Områdets språk kan ikke endres etter at området er opprettet. Vi har sett problemer når et område får et annet språk enn tenantens rot-område.
 >
@@ -65,6 +65,10 @@ Språket (LCID) i bestillingen brukes to steder:
 
 ### Reserveverdien i `ProcessProvisionRequest`
 
-Webdelen fyller alltid ut `LCID` og `TimeZoneId`. Logic Appen `ProcessProvisionRequest` har bare én reserveverdi for bestillinger uten `LCID`. Områder som opprettes med `SPSiteManager/create`, får da `DefaultLCID`, og 1033 (engelsk) hvis raden mangler.
+Webdelen fyller alltid ut `LCID` og `TimeZoneId`. Hvis en bestilling fra en annen kilde mangler et av feltene, bruker `ProcessProvisionRequest` `DefaultLCID` eller `DefaultTimeZone` i stedet. Reserveverdien gjelder alle stegene som bruker språk eller tidssone:
 
-Gruppeopprettelsen og `ConfigureSpace` bruker verdiene i bestillingen direkte, og for tidssone finnes det ingen reserveverdi. Andre kilder som legger bestillinger i `Provisioning Requests`, må derfor fylle ut både `LCID` og `TimeZoneId`. `Test-Installation.ps1 -TestProvision` fyller ut begge feltene på samme måte som webdelen.
+- `SPSiteLanguage` når Microsoft 365-gruppen opprettes, og runbooken `CreateGroupWithLanguage`
+- `Lcid` til `SPSiteManager/create`
+- runbookene `ConfigureSpace` og `CustomerSpecific`
+
+Logic Appen leser innstillingene med samme regel som webdelen. En ugyldig verdi gir 1044 og 4, og kjøringen fortsetter. `Test-Installation.ps1 -TestProvision` fyller ut begge feltene på samme måte som webdelen.

@@ -441,14 +441,11 @@ function ReadSetting([string]$Title) {
     return $value
 }
 
-# An LCID or time zone ID read the way the web part reads it (regionalSettings.ts): a
-# positive whole number, otherwise the fallback.
+# An LCID or time zone ID read the way the web part (regionalSettings.ts) and
+# ProcessProvisionRequest read it: 1-9 digits without a leading zero, otherwise the fallback.
 function RegionalId([string]$Value, [int]$Fallback) {
     $text = "$Value".Trim()
-    $parsed = 0
-    if ($text -match '^\d+$' -and [int]::TryParse($text, [ref]$parsed) -and $parsed -gt 0) {
-        return $parsed
-    }
+    if ($text -match '^[1-9][0-9]{0,8}$') { return [int]$text }
     return $Fallback
 }
 

@@ -19,6 +19,7 @@ describe('parseRegionalId', () => {
     expect(parseRegionalId('1033')).toBe(1033)
     expect(parseRegionalId(' 1044 ')).toBe(1044)
     expect(parseRegionalId(4)).toBe(4)
+    expect(parseRegionalId('999999999')).toBe(999999999)
   })
 
   it('rejects everything else', () => {
@@ -33,6 +34,11 @@ describe('parseRegionalId', () => {
       '10.5',
       '1e3',
       '1044 nb',
+      '1 044',
+      '+5',
+      '007',
+      '1234567890',
+      1234567890,
       0,
       -1,
       2.5,

@@ -130,12 +130,12 @@
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">DefaultTimeZone</pnp:DataValue>
       <pnp:DataValue FieldName="Value">4</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Tidssonen nye bestillinger fra webdelen får. ID-ene står i listen Time Zones. Tom eller ugyldig verdi gir 4.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Tidssonen nye områder får. ID-ene står i listen Time Zones. Tom eller ugyldig verdi gir 4.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">DefaultLCID</pnp:DataValue>
       <pnp:DataValue FieldName="Value">1044</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Språket (LCID) nye bestillinger fra webdelen får. Språket på et område kan ikke endres etterpå. LCID-ene står i listen Locales. Tom eller ugyldig verdi gir 1044.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Språket (LCID) nye områder får. Språket på et område kan ikke endres etterpå. LCID-ene står i listen Locales. Tom eller ugyldig verdi gir 1044.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableSensitivityLabels</pnp:DataValue>
