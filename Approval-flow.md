@@ -40,9 +40,9 @@ På et overordnet nivå fungerer `ProcessApprovalRequest` slik:
 1. Henter innstillinger fra `Provisioning Request Settings`-listen, og godkjennere fra `Business Units`-listen hvis forretningsenheter er aktivert.
 2. Godkjenner bestillingen automatisk og stopper hvis `EnableAutoApproval` er på.
 3. Sender en bekreftelses-e-post til bestilleren og oppdaterer statusen på bestillingen til `Pending Approval`, eller godkjenner automatisk når `EnablePublicSpaceApprovalOnly` gjelder.
-4. Sender enten en godkjennings-e-post med Approve/Reject-knapper til godkjenner(ne) ELLER poster et Teams adaptive card i den konfigurerte kanalen.
-5. Venter på svar i inntil 60 dager og sender påminnelses-e-poster til godkjenner(ne) etter påminnelsesinnstillingene. Kommer det ikke svar innen fristen, settes statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
-6. Skriver den som svarte i `Approver`-kolonnen, og oppdaterer deretter statusen til `Approved` eller `Rejected`, med godkjenner og svardato i `Comments`.
+4. Sender enten en godkjennings-e-post med Approve/Reject-knapper til godkjenner(ne) ELLER poster et Teams adaptive card i den konfigurerte kanalen. Kan godkjenningen ikke sendes, får bestillingen status `Not Submitted` med årsaken i `Comments`. Se [Når godkjenningen ikke kan sendes](#når-godkjenningen-ikke-kan-sendes).
+5. Venter på svar i inntil 60 dager og sender påminnelses-e-poster til godkjenner(ne) etter påminnelsesinnstillingene. Kommer det ikke svar innen fristen, setter `Handle_approval_timeout` eller `Handle_card_timeout` statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Ingen annen handling endrer statusen da.
+6. Når en godkjenner har svart: skriver den som svarte i `Approver`-kolonnen, og oppdaterer deretter statusen til `Approved` eller `Rejected`, med godkjenner og svardato i `Comments`.
 7. Sender e-post og adaptive card i Teams til bestilleren for å varsle om utfallet.
 
 Bestillinger som blir `Approved` trigger provisjonering.
@@ -55,6 +55,34 @@ Du kan redigere Logic Appen i Azure-portalen, men endringene overskrives neste g
 
 - **Godkjennings-e-post**: Godkjenneren svarer med Approve/Reject-knappene direkte i e-posten (actionable message i Outlook). Når flere godkjennere er konfigurert, avgjør første svar utfallet. E-posten har ikke kommentarfelt. Trenger dere begrunnelse fra godkjenneren, bruk Teams-metoden. Hvem som svarte registreres i `Approver`-kolonnen når svaret kommer via knappene i e-posten. Svar via reservelenken, som blant annet mottakere utenfor tenanten får, registreres uten identitet.
 - **Teams adaptivt kort**: Kortet postes i den konfigurerte kanalen, og alle med tilgang til kanalen kan svare. Godkjenneren kan legge inn en kommentar, og navnet på den som svarte registreres i `Comments` og `Approver`-kolonnen. Private kanaler støttes ikke av Teams-connectoren.
+
+## Når godkjenningen ikke kan sendes
+
+Kan godkjennings-e-posten eller Teams-kortet ikke sendes, setter `ProcessApprovalRequest` bestillingen til `Not Submitted`. Årsaken står i `Comments`, og kjøringen ender som `Failed` i kjørehistorikken. Bestillingen er ikke avvist, og ingen godkjenner har sett den.
+
+Vanlige årsaker:
+
+- `ApproverEmail` er tom, og bestillingen har ingen forretningsenhet med godkjennere. Outlook-connectoren avviser da e-posten med «Parameter 'To' cannot be null or empty».
+- `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom. Godkjenningen går da som e-post, og e-posten trenger en mottaker.
+- Teams-kortet kan ikke postes, for eksempel fordi kanalen er privat eller tjenestekontoen ikke er medlem av teamet.
+- API-tilkoblingen til Outlook eller Teams er ikke autorisert. Se `Authorize-ApiConnections.ps1`.
+
+`Handle_approval_send_error` (e-post) og `Handle_card_send_error` (Teams) gjør dette:
+
+1. Setter status `Not Submitted` og skriver årsaken i `Comments`, for eksempel: «Godkjenningen kunne ikke sendes: ingen mottaker. ApproverEmail er tom, og bestillingen har ingen forretningsenhet med godkjennere. Sjekk ApproverEmail, PostToTeams, TeamsTeamID og TeamsChannelID i Provisioning Request Settings og godkjennerne i Business Units. Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.»
+2. Sender bestilleren en e-post om at forespørselen ikke ble sendt til godkjenning, med årsaken nederst.
+3. Avslutter kjøringen med status `Failed` og feilkoden `ApprovalNotSent`. Den feilede handlingen, `Send_approval_email` eller `Post_approval_adaptive_card`, viser feilen fra connectoren.
+
+Statusen blir `Not Submitted` fordi utløseren starter `ProcessApprovalRequest` hver gang en bestilling med status `Submitted` endres. Med `Submitted` ville en ny kjøring startet innen ett minutt og feilet på samme måte, i en løkke. `Not Submitted` starter ingen Logic App.
+
+Slik sender du bestillingen til godkjenning på nytt:
+
+1. Les årsaken i `Comments` på bestillingen.
+2. Rett innstillingen i `Provisioning Request Settings`, eller legg til godkjennere i `Business Units`-listen.
+3. Kjør `Test-Installation.ps1`, og kontroller at punktet `SharePoint: approver` er `OK`.
+4. Sett `Status` på bestillingen til `Submitted`.
+
+`ProcessApprovalRequest` starter innen ett minutt og sender godkjenningen. Bestilleren kan også slette bestillingen i webdelen og bestille på nytt.
 
 ## Slå av godkjenningen
 

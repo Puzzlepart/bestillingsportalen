@@ -165,6 +165,7 @@ $expectedLists = @(
     "IP Labels",
     "Guest Requests"
 )
+$businessUnitsListName = "Business Units" # Not in $expectedLists: older installations may not have it
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
 $defaultTeamSettingsName = "DefaultTeamSettings"
@@ -509,6 +510,68 @@ function CheckDefaultTeamSettings {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
+}
+
+# The business units, and whether their Approvers column names anyone. Empty when the list
+# does not exist.
+function GetBusinessUnits {
+    if ($null -eq (Get-PnPList -Identity $businessUnitsListName -Connection $script:siteConnection -ErrorAction SilentlyContinue)) { return @() }
+    return @(Get-PnPListItem -List $businessUnitsListName -Fields 'Title', 'Approvers' -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop | ForEach-Object {
+            [pscustomobject]@{
+                Title        = "$($_.FieldValues['Title'])"
+                HasApprovers = @($_.FieldValues['Approvers'] | Where-Object { $null -ne $_ }).Count -gt 0
+            }
+        })
+}
+
+# Who ProcessApprovalRequest sends the approval to, read the way the logic app reads it:
+# - EnableAutoApproval on (anything but empty and 'false'): nobody, the request is approved
+# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel
+# - otherwise an approval email, to the Approvers of the request's business unit or, when
+#   it has none, to ApproverEmail
+# An email without a recipient fails at once, and the request gets status Not Submitted
+# (Approval-flow.md) - so catch it here, before the first order.
+function CheckApprover {
+    $name = "SharePoint: approver"
+    if (-not (RequireSiteConnection $name)) { return }
+    $where = "in '$requestSettingsListName' (Configuration-guide.md, Steg 1)"
+
+    $autoApproval = ReadSetting 'EnableAutoApproval'
+    if ($autoApproval -and $autoApproval -cne 'false') {
+        RecordCheck -Name $name -Status OK -Detail "EnableAutoApproval is on - requests are approved without an approver"
+        return
+    }
+
+    # The logic app reads PostToTeams with bool(): 'true' in any casing is on
+    $postToTeams = (ReadSetting 'PostToTeams') -eq 'true'
+    $teamsMissing = @(@('TeamsTeamID', 'TeamsChannelID') | Where-Object { -not (ReadSetting $_) })
+    if ($postToTeams -and $teamsMissing.Count -eq 0) {
+        RecordCheck -Name $name -Status OK -Detail "Teams card in the channel in TeamsChannelID - the service account must be a member of the team"
+        return
+    }
+    $teamsText = if ($postToTeams) { "PostToTeams is on, but $($teamsMissing -join ' and ') $(if ($teamsMissing.Count -gt 1) { 'are' } else { 'is' }) empty, so approvals go by email" } else { "PostToTeams is off" }
+    $teamsFix = "Set $($teamsMissing -join ' and ') $where, or set PostToTeams to false to use the approval email on purpose."
+
+    $approverEmail = ReadSetting 'ApproverEmail'
+    $units = @(GetBusinessUnits)
+    $withApprovers = @($units | Where-Object { $_.HasApprovers })
+    $withoutApprovers = @($units | Where-Object { -not $_.HasApprovers } | ForEach-Object { $_.Title })
+
+    if ($approverEmail) {
+        if ($postToTeams) {
+            RecordCheck -Name $name -Status WARNING -Detail "$teamsText to $approverEmail" -Fix $teamsFix
+            return
+        }
+        RecordCheck -Name $name -Status OK -Detail "Approval email to $approverEmail$(if ($withApprovers.Count) { ", or to the Approvers of the request's business unit ($($withApprovers.Count) of $($units.Count) have Approvers)" })"
+        return
+    }
+    $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
+    if ($withApprovers.Count -eq 0) {
+        RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText, ApproverEmail is empty and no business unit has Approvers - every order gets status Not Submitted" -Fix $fix
+        return
+    }
+    $notCovered = "orders without a business unit$(if ($withoutApprovers.Count) { " or for $($withoutApprovers -join ', ')" })"
+    RecordCheck -Name $name -Status WARNING -Detail "$teamsText, and ApproverEmail is empty - only orders for a business unit with Approvers can be sent ($($withApprovers.Count) of $($units.Count)); $notCovered get status Not Submitted" -Fix "Set ApproverEmail $where as the approver for the rest$(if ($withoutApprovers.Count) { ", or add Approvers to $($withoutApprovers -join ', ') in '$businessUnitsListName'" })."
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -1420,6 +1483,9 @@ function TestProvisioning {
                 $lastStatus = $current.Status
             }
             if ($current.Status -in $finalRequestStates) { break }
+            # The order is added as Submitted or Approved, so Not Submitted means
+            # ProcessApprovalRequest could not send the approval (Approval-flow.md)
+            if ($current.Status -eq 'Not Submitted') { break }
         }
         $finished = $true
     }
@@ -1451,6 +1517,10 @@ function TestProvisioning {
         'Space Creation Failed' {
             $reason = FirstLine "$($current.Item.FieldValues['StatusReason'])"
             RecordCheck -Name $name -Status MISSING -Detail "'Space Creation Failed' after $minutes min$(if ($reason) { " - $reason" })" -Fix (RunFailureHint "StatusReason on request $requestId, the ProcessProvisionRequest run history and the ConfigureSpace job")
+        }
+        'Not Submitted' {
+            $reason = FirstLine "$($current.Item.FieldValues['Comments'])"
+            RecordCheck -Name $name -Status MISSING -Detail "'Not Submitted' after $minutes min - $(if ($reason) { $reason } else { 'the approval could not be sent' })" -Fix "See the 'SharePoint: approver' check above, and Send_approval_email or Post_approval_adaptive_card in the ProcessApprovalRequest run history (Approval-flow.md)."
         }
         'Rejected' {
             RecordCheck -Name $name -Status WARNING -Detail "Rejected by the approver - the approval works, the provisioning was not tested" -Fix "Approve the next test order, or turn on EnableAutoApproval for the test."
@@ -1715,6 +1785,7 @@ try {
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
+        RunCheck "SharePoint: approver" { CheckApprover }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

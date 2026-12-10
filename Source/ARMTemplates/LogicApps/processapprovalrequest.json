@@ -1081,6 +1081,91 @@
                                                 }
                                             }
                                         },
+                                        "Handle_card_send_error": {
+                                            "runAfter": {
+                                                "Post_approval_adaptive_card": [
+                                                    "Failed"
+                                                ]
+                                            },
+                                            "type": "Scope",
+                                            "description": "The approval card could not be posted in the Teams channel. Nobody has answered, so the request is not Rejected: it gets status Not Submitted with the reason in Comments, the requester is told, and the run ends as Failed.",
+                                            "actions": {
+                                                "Compose_send_error_message_-_from_teams": {
+                                                    "runAfter": {},
+                                                    "type": "Compose",
+                                                    "inputs": "@{concat('Godkjenningen kunne ikke sendes: Teams-kortet kunne ikke postes i kanalen (', coalesce(actions('Post_approval_adaptive_card')?['error']?['message'], actions('Post_approval_adaptive_card')?['code'], 'ukjent feil'), '). ', 'Sjekk TeamsTeamID og TeamsChannelID i Provisioning Request Settings, at kanalen ikke er privat, og at tjenestekontoen er medlem av teamet. ', 'Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.')}"
+                                                },
+                                                "Update_status_to_Not_Submitted_-_from_teams": {
+                                                    "runAfter": {
+                                                        "Compose_send_error_message_-_from_teams": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "PATCH",
+                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items','/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                        "body": {
+                                                            "Title": "@body('Update_status_to_Pending_Approval')['Title']",
+                                                            "Description": "@triggerBody()?['Description']",
+                                                            "Status": {
+                                                                "Value": "Not Submitted"
+                                                            },
+                                                            "Comments": "@{outputs('Compose_send_error_message_-_from_teams')}"
+                                                        }
+                                                    },
+                                                    "description": "Not Submitted, not Submitted: the trigger starts this logic app on every change to a request with status Submitted, so Submitted would start a new run within a minute that fails the same way - in a loop, with a new confirmation email to the requester every time."
+                                                },
+                                                "Send_approval_not_sent_email_-_from_teams": {
+                                                    "runAfter": {
+                                                        "Update_status_to_Not_Submitted_-_from_teams": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['office365']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "POST",
+                                                        "path": "/v2/Mail",
+                                                        "body": {
+                                                            "To": "@triggerBody()?['Author']?['Email']",
+                                                            "Subject": "Bestillingsportalen - Forespørselen ble ikke sendt til godkjenning - '@{triggerBody()?['SpaceDisplayName']}'",
+                                                            "Body": "<!doctype html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\">\n        <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n        <title>Forespørselen ble ikke sendt til godkjenning</title>\n    </head>\n    <body style=\"margin:0; padding:0; background-color:#FAFAFA;\">\n        <table align=\"center\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"max-width:600px; background-color:#FFFFFF; font-family:Helvetica, Arial, sans-serif; font-size:14px; color:#000000;\">\n            <tr>\n                <td style=\"padding:18px; text-align:center;\"><img alt=\"\" src=\"@{variables('CompanyLogoPath')}\" width=\"278\" style=\"max-width:278px;\"></td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; background-color:@{variables('EmailAccentColor')}; color:#FFFFFF; font-size:22px; font-weight:bold; text-align:center;\">Bestillingsportalen</td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; text-align:center;\">\n                    <span style=\"font-size:19px\"><strong>Forespørselen ble ikke sendt til godkjenning - @{triggerBody()?['SpaceDisplayName']}</strong></span><br>\n                    <br>\n                    Forespørselen din om @{triggerBody()?['SpaceType']?['Value']} - '@{triggerBody()?['SpaceDisplayName']}' kunne ikke sendes til godkjenning, fordi godkjenningen i Bestillingsportalen ikke er riktig satt opp. Forespørselen er ikke avvist.<br>\n                    <br>\n                    Forespørselen har nå status «Ikke sendt inn». Ta kontakt med den som administrerer Bestillingsportalen. Når feilen er rettet, kan administratoren sende forespørselen til godkjenning på nytt. Du trenger ikke å bestille på nytt.<br>\n                    <br>\n                    <span style=\"font-size:12px; color:#606060;\">Teknisk årsak, til administratoren: @{outputs('Compose_send_error_message_-_from_teams')}</span>\n                </td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; text-align:center; font-size:12px; color:#606060;\">Sendt fra Bestillingsportalen - ikke svar på denne e-posten</td>\n            </tr>\n        </table>\n    </body>\n</html>",
+                                                            "Importance": "Normal"
+                                                        }
+                                                    },
+                                                    "description": "Best effort: tells the requester the request was not sent for approval, and that it is not rejected."
+                                                },
+                                                "Terminate_-_send_error_from_teams": {
+                                                    "runAfter": {
+                                                        "Send_approval_not_sent_email_-_from_teams": [
+                                                            "Succeeded",
+                                                            "Failed",
+                                                            "Skipped",
+                                                            "TimedOut"
+                                                        ]
+                                                    },
+                                                    "type": "Terminate",
+                                                    "inputs": {
+                                                        "runStatus": "Failed",
+                                                        "runError": {
+                                                            "code": "ApprovalNotSent",
+                                                            "message": "Godkjenningen kunne ikke sendes. Feilen står i Post_approval_adaptive_card i denne kjøringen og i Comments på bestillingen, som har fått status Not Submitted."
+                                                        }
+                                                    },
+                                                    "description": "Runs whatever happened to the status update and the email: it ends the run as Failed, so it stands out in the run history, and stops the reminder loop."
+                                                }
+                                            }
+                                        },
                                         "Parse_adaptive_card_JSON": {
                                             "runAfter": {
                                                 "Post_approval_adaptive_card": [
@@ -1215,21 +1300,22 @@
                                         "Set_ApprovalResponse_variable_-_from_adaptive_card": {
                                             "runAfter": {
                                                 "Check_Approval_Response_-_adaptive_card": [
-                                                    "Succeeded"
+                                                    "Succeeded",
+                                                    "Failed"
                                                 ]
                                             },
                                             "type": "SetVariable",
                                             "inputs": {
                                                 "name": "ApprovalResponse",
                                                 "value": "@body('Parse_adaptive_card_JSON')?['submitActionId']"
-                                            }
+                                            },
+                                            "description": "Failed is allowed: Check_Approval_Response_-_adaptive_card only fails when the result card to the requester cannot be posted, and the answer itself is in Parse_adaptive_card_JSON."
                                         },
                                         "Update_status_-_from_teams": {
                                             "runAfter": {
                                                 "Set_Approver_-_from_teams": [
                                                     "Succeeded",
-                                                    "Failed",
-                                                    "Skipped"
+                                                    "Failed"
                                                 ]
                                             },
                                             "type": "ApiConnection",
@@ -1250,7 +1336,8 @@
                                                     "Comments": "@variables('ApprovalComments')",
                                                     "ApprovedDate": "@utcNow()"
                                                 }
-                                            }
+                                            },
+                                            "description": "Runs only when an approver has answered. Failed is allowed on Set_Approver because it is best effort; Skipped is not: that means the card could not be posted or timed out, and Handle_card_send_error or Handle_card_timeout owns the status then."
                                         },
                                         "Set_Approver_-_from_teams": {
                                             "runAfter": {
@@ -1474,6 +1561,91 @@
                                                     }
                                                 }
                                             },
+                                            "Handle_approval_send_error": {
+                                                "runAfter": {
+                                                    "Send_approval_email": [
+                                                        "Failed"
+                                                    ]
+                                                },
+                                                "type": "Scope",
+                                                "description": "The approval email could not be sent, for instance because it has no recipient (ApproverEmail is empty and the business unit has no approvers). Nobody has answered, so the request is not Rejected: it gets status Not Submitted with the reason in Comments, the requester is told, and the run ends as Failed.",
+                                                "actions": {
+                                                    "Compose_send_error_message_-_from_approval": {
+                                                        "runAfter": {},
+                                                        "type": "Compose",
+                                                        "inputs": "@{concat('Godkjenningen kunne ikke sendes: ', if(empty(trim(outputs('Compose_approver_list'))), 'ingen mottaker. ApproverEmail er tom, og bestillingen har ingen forretningsenhet med godkjennere', coalesce(actions('Send_approval_email')?['error']?['message'], actions('Send_approval_email')?['code'], 'ukjent feil')), '. ', if(equals(variables('PostToTeams'), true), 'PostToTeams er på, men TeamsTeamID eller TeamsChannelID mangler, så godkjenningen gikk som e-post. ', ''), 'Sjekk ApproverEmail, PostToTeams, TeamsTeamID og TeamsChannelID i Provisioning Request Settings og godkjennerne i Business Units. ', 'Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.')}"
+                                                    },
+                                                    "Update_status_to_Not_Submitted_-_from_approval": {
+                                                        "runAfter": {
+                                                            "Compose_send_error_message_-_from_approval": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "PATCH",
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items','/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                            "body": {
+                                                                "Title": "@body('Update_status_to_Pending_Approval')['Title']",
+                                                                "Description": "@triggerBody()?['Description']",
+                                                                "Status": {
+                                                                    "Value": "Not Submitted"
+                                                                },
+                                                                "Comments": "@{outputs('Compose_send_error_message_-_from_approval')}"
+                                                            }
+                                                        },
+                                                        "description": "Not Submitted, not Submitted: the trigger starts this logic app on every change to a request with status Submitted, so Submitted would start a new run within a minute that fails the same way - in a loop, with a new confirmation email to the requester every time."
+                                                    },
+                                                    "Send_approval_not_sent_email_-_from_approval": {
+                                                        "runAfter": {
+                                                            "Update_status_to_Not_Submitted_-_from_approval": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['office365']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "POST",
+                                                            "path": "/v2/Mail",
+                                                            "body": {
+                                                                "To": "@triggerBody()?['Author']?['Email']",
+                                                                "Subject": "Bestillingsportalen - Forespørselen ble ikke sendt til godkjenning - '@{triggerBody()?['SpaceDisplayName']}'",
+                                                                "Body": "<!doctype html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\">\n        <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n        <title>Forespørselen ble ikke sendt til godkjenning</title>\n    </head>\n    <body style=\"margin:0; padding:0; background-color:#FAFAFA;\">\n        <table align=\"center\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"max-width:600px; background-color:#FFFFFF; font-family:Helvetica, Arial, sans-serif; font-size:14px; color:#000000;\">\n            <tr>\n                <td style=\"padding:18px; text-align:center;\"><img alt=\"\" src=\"@{variables('CompanyLogoPath')}\" width=\"278\" style=\"max-width:278px;\"></td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; background-color:@{variables('EmailAccentColor')}; color:#FFFFFF; font-size:22px; font-weight:bold; text-align:center;\">Bestillingsportalen</td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; text-align:center;\">\n                    <span style=\"font-size:19px\"><strong>Forespørselen ble ikke sendt til godkjenning - @{triggerBody()?['SpaceDisplayName']}</strong></span><br>\n                    <br>\n                    Forespørselen din om @{triggerBody()?['SpaceType']?['Value']} - '@{triggerBody()?['SpaceDisplayName']}' kunne ikke sendes til godkjenning, fordi godkjenningen i Bestillingsportalen ikke er riktig satt opp. Forespørselen er ikke avvist.<br>\n                    <br>\n                    Forespørselen har nå status «Ikke sendt inn». Ta kontakt med den som administrerer Bestillingsportalen. Når feilen er rettet, kan administratoren sende forespørselen til godkjenning på nytt. Du trenger ikke å bestille på nytt.<br>\n                    <br>\n                    <span style=\"font-size:12px; color:#606060;\">Teknisk årsak, til administratoren: @{outputs('Compose_send_error_message_-_from_approval')}</span>\n                </td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; text-align:center; font-size:12px; color:#606060;\">Sendt fra Bestillingsportalen - ikke svar på denne e-posten</td>\n            </tr>\n        </table>\n    </body>\n</html>",
+                                                                "Importance": "Normal"
+                                                            }
+                                                        },
+                                                        "description": "Best effort: tells the requester the request was not sent for approval, and that it is not rejected."
+                                                    },
+                                                    "Terminate_-_send_error_from_approval": {
+                                                        "runAfter": {
+                                                            "Send_approval_not_sent_email_-_from_approval": [
+                                                                "Succeeded",
+                                                                "Failed",
+                                                                "Skipped",
+                                                                "TimedOut"
+                                                            ]
+                                                        },
+                                                        "type": "Terminate",
+                                                        "inputs": {
+                                                            "runStatus": "Failed",
+                                                            "runError": {
+                                                                "code": "ApprovalNotSent",
+                                                                "message": "Godkjenningen kunne ikke sendes. Feilen står i Send_approval_email i denne kjøringen og i Comments på bestillingen, som har fått status Not Submitted."
+                                                            }
+                                                        },
+                                                        "description": "Runs whatever happened to the status update and the email: it ends the run as Failed, so it stands out in the run history, and stops the reminder loop."
+                                                    }
+                                                }
+                                            },
                                             "Set_ApprovalResponse_variable_-_from_approval": {
                                                 "runAfter": {
                                                     "Send_approval_email": [
@@ -1578,8 +1750,7 @@
                                                 "runAfter": {
                                                     "Set_Approver_-_from_approval": [
                                                         "Succeeded",
-                                                        "Failed",
-                                                        "Skipped"
+                                                        "Failed"
                                                     ]
                                                 },
                                                 "type": "ApiConnection",
@@ -1600,12 +1771,14 @@
                                                         "Comments": "@variables('ApprovalComments')",
                                                         "ApprovedDate": "@utcNow()"
                                                     }
-                                                }
+                                                },
+                                                "description": "Runs only when an approver has answered. Failed is allowed on Set_Approver (and, before it, on the result card to the requester) because both are best effort; Skipped is not: that means Send_approval_email failed or timed out, and Handle_approval_send_error or Handle_approval_timeout owns the status then."
                                             },
                                             "Set_Approver_-_from_approval": {
                                                 "runAfter": {
                                                     "Check_Approval_Response_-_from_approval": [
-                                                        "Succeeded"
+                                                        "Succeeded",
+                                                        "Failed"
                                                     ]
                                                 },
                                                 "type": "If",
