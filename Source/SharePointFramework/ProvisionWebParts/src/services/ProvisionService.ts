@@ -615,6 +615,34 @@ export class ProvisionService {
     }
   }
 
+  /**
+   * Checks whether the 'Provisioning Requests' list has a column with the given
+   * internal name. A column added in a later version only reaches an existing
+   * installation when the PnP template is applied again (deploy.ps1 -Upgrade,
+   * answering y), and writing a value to a column that is missing fails the whole
+   * request. A failed lookup counts as missing, so the form leaves the field out
+   * instead of failing the order.
+   */
+  public async provisionRequestFieldExists(
+    provisionUrl: string,
+    internalName: string
+  ): Promise<boolean> {
+    try {
+      const fields = await this._spfi(provisionUrl)
+        .web.lists.getByTitle('Provisioning Requests')
+        .fields.filter(`InternalName eq '${internalName}'`)
+        .select('InternalName')
+        .using(DefaultCaching)()
+      return fields.length > 0
+    } catch (error) {
+      console.warn(
+        `(ProvisionService) (provisionRequestFieldExists) Could not look up the column '${internalName}':`,
+        error
+      )
+      return false
+    }
+  }
+
   public async siteExists(siteUrl: string): Promise<boolean> {
     const normalizedUrl = siteUrl.replace(/\/+$/, '')
     try {

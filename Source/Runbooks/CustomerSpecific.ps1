@@ -25,6 +25,9 @@ Param
     [string] $members,
     [string] $visitors,
     [string] $visibility,
+    # The class chosen in the order form, whatever ApplyClassificationToSpace is set to:
+    # unlike ConfigureSpace, which only gets it when the setting is true. Empty when no
+    # class was chosen.
     [string] $classification,
     [string] $joinHub,
     [string] $hubSiteId,

@@ -1,5 +1,26 @@
 import { useEffect } from 'react'
 import { IProjectProvisionProps, IProjectProvisionState } from './types'
+import { parseSiteClassifications } from '../../utils/parseSiteClassifications'
+
+/**
+ * The classes the order form offers: the `SiteClassifications` setting, but only
+ * when the 'Provisioning Requests' list has the Classification column to store the
+ * choice in. The column is only looked up when there are classes to offer.
+ */
+async function getClassifications(
+  props: IProjectProvisionProps,
+  settings: any[]
+): Promise<string[]> {
+  const classifications = parseSiteClassifications(
+    settings?.find((setting) => setting.title === 'SiteClassifications')?.value
+  )
+  if (classifications.length === 0) return []
+  const hasColumn = await props.provisionService.provisionRequestFieldExists(
+    props.provisionUrl,
+    'Classification'
+  )
+  return hasColumn ? classifications : []
+}
 
 /**
  * Component data fetch hook for `ProjectProvision`. This hook is responsible for
@@ -43,7 +64,7 @@ export function useProjectProvisionDataFetch(
           )
         ])
           .then(
-            ([
+            async ([
               settings,
               types,
               siteTemplates,
@@ -52,6 +73,7 @@ export function useProjectProvisionDataFetch(
               retentionLabels,
               requests
             ]) => {
+              const classifications = await getClassifications(props, settings)
               setState({
                 settings,
                 types: types.filter(
@@ -67,6 +89,7 @@ export function useProjectProvisionDataFetch(
                 sensitivityLabels: sensitivityLabels.filter((label) => !label.isLibrary),
                 sensitivityLabelsLibrary: sensitivityLabels.filter((label) => label.isLibrary),
                 retentionLabels,
+                classifications,
                 requests,
                 isProvisionSiteAdmin: isAdmin,
                 loading: false,

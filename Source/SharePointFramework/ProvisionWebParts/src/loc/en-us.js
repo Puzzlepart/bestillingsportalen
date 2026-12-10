@@ -370,6 +370,8 @@ define([], function () {
       "GuestFieldLabel": "Guest(s)",
       "GuestFieldDescription": "Guests have limited access. You can add more guests later. Please enter a valid email address.",
       "GuestFieldNoOptionsText": "Cannot add...",
+      "ClassificationFieldLabel": "Classification",
+      "ClassificationFieldDescription": "Choose the class that fits the information in the site.",
       "SensitivityLabelFieldLabel": "Sensitivity label",
       "SensitivityLabelFieldDescription": "Which sensitivity label do you want to apply to this site?",
       "RetentionLabelFieldLabel": "Retention label",

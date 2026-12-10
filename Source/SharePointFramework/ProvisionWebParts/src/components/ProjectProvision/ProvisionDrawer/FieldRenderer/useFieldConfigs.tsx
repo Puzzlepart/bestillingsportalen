@@ -357,6 +357,16 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
     hidden: params.getField('externalSharing')?.hidden || !context.column.get('externalSharing')
   }
 
+  // The field is already hidden in getField when there are no classes to offer -
+  // see useProvisionDrawer
+  configs.classification = {
+    hidden: params.getField('classification')?.hidden,
+    options: (context.state.classifications ?? []).map((classification: string) => ({
+      key: classification,
+      text: classification
+    }))
+  }
+
   configs.sensitivityLabel = {
     hidden: params.getField('sensitivityLabel')?.hidden || !params.enableSensitivityLabels,
     options:

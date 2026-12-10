@@ -186,6 +186,7 @@ De kan ikke eksplisitt gjøre et felt synlig eller valgfritt dersom grunnkonfigu
 | Lesetilgangsgruppe                              | Krever `EnableReadOnlyGroup` og en feltdefinisjon som ikke er skjult.                                                    |
 | Intern kanal                                    | Krever `EnableInternalChannel`, en feltdefinisjon som ikke er skjult/deaktivert, og kan avhenge av `readOnlyGroupLogic`. |
 | Hub                                             | Vises når valgt type krever hub-tilknytning.                                                                             |
+| Klassifisering                                  | Krever klasser i `SiteClassifications` og kolonnen `Classification` i `Provisioning Requests`; ellers skjult.             |
 
 ### Validering og duplikatkontroll
 
@@ -214,6 +215,7 @@ Payloaden omfatter blant annet:
 - Teams-valg og Teams-mal
 - personvern, konfidensialitet, ekstern deling og gjester
 - sensitivitets- og oppbevaringsmerker
+- klassifisering (`Classification`), bare når feltet vises og en klasse er valgt
 - PnP-mal og områdetittel for mal
 - hub, forelderområde og metadata
 - utløpsdato, språk og tidssone
@@ -245,6 +247,7 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `UseNamingConventions`           | Velger global navnekonvensjon fremfor typekonvensjon.                       |
 | `NamingConvention`               | Prefiks, suffiks og attributtbasert navngivning.                            |
 | `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
+| `SiteClassifications`            | Kommaseparerte klasser for feltet Klassifisering; tom verdi skjuler feltet. |
 
 `ProjectProvision` bruker PnPjs session-cache for innstillinger, provisjoneringstyper, maler og merker. En endring i SharePoint kan derfor kreve ny fane eller nettleserøkt før den leses på nytt. Gjesteforespørsler og `TeamsAppConfig.json` omfattes ikke av denne cachen.
 

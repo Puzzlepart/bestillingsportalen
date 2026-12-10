@@ -103,6 +103,8 @@ import {
   LightbulbCircleFilled,
   LockOpenFilled,
   LockOpenRegular,
+  ShieldFilled,
+  ShieldRegular,
   LightbulbCircleRegular,
   LightbulbFilled,
   LightbulbRegular,
@@ -460,6 +462,10 @@ export const iconCatalog: Record<string, IIconBundle> = {
   LockOpen: {
     regular: LockOpenRegular,
     filled: LockOpenFilled
+  },
+  Shield: {
+    regular: ShieldRegular,
+    filled: ShieldFilled
   },
   LocalLanguage: {
     regular: LocalLanguageRegular,

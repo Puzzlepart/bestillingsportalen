@@ -17,6 +17,7 @@ export interface IProvisionRequestItem {
   Visibility?: string
   ExternalSharingRequired?: boolean
   Guests?: any
+  Classification?: string
   SensitivityLabelName?: string
   SensitivityLabelId?: string
   SensitivityLabelLibraryName?: string

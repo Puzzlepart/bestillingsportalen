@@ -33,6 +33,14 @@ Når `ProcessProvisionRequest` har opprettet og konfigurert området, sender den
 
 - **`NotifyApproverOnSpaceCreated`** – Når `true`, sendes samme kort og e-post også til godkjenneren av bestillingen (`Approver`). Nyttig når godkjenneren skal sette opp området etterpå, for eksempel med Prosjektportalens oppsettveiviser. Varselet hoppes over når godkjenneren er den samme som bestilleren, og når bestillingen ble automatisk godkjent og derfor ikke har noen godkjenner. Standardverdien er `false`.
 
+## Klassifisering i godkjenningen
+
+Har bestilleren valgt en klasse, vises den på godkjenningskortet i Teams og i godkjennings-e-posten, og i e-posten til bestilleren om at bestillingen er sendt til godkjenning. Klassen vises ikke når bestillingen ikke har noen klasse.
+
+- **`HideSiteClassifications`** – Når `true`, skjules klassen i alle tre. Standardverdien er `false`.
+
+Se [Klassifisering i bestillingsskjemaet](./Configuration-guide.md#merknad-klassifisering-i-bestillingsskjemaet).
+
 ## Prosess
 
 På et overordnet nivå fungerer `ProcessApprovalRequest` slik:

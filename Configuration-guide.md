@@ -82,7 +82,7 @@ Detaljer om disse:
 - **GetHubSites** – Henter alle Hub Sites i tenanten og oppretter dem som listeelementer i `Hub Sites`-listen.
 - **GetSiteTemplates** – Henter alle SharePoint Site Templates installert i tenanten og oppretter dem som listeelementer i `Site Templates`-listen.
 - **GetTeamsTemplates** – Henter Teams-maler konfigurert i Teams Admin Center og oppretter referanser til disse som listeelementer i `Teams Templates`-listen.
-- **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen.
+- **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen. `SiteClassifications` overskrives bare når Entra ID har en `ClassificationList` med verdier. Se [Klassifisering i bestillingsskjemaet](#merknad-klassifisering-i-bestillingsskjemaet).
 - **SyncLabels** – Henter alle sensitivitetsmerker fra Purview i tenanten og legger dem til i `IP Labels`-listen.
 
 > **MERK:** `ProcessGuestRequest` Logic App trigges automatisk når et nytt element legges til i `Guest Requests`-listen (1-min polling) og skal **ikke** kjøres manuelt. Det samme gjelder `ProcessApprovalRequest`, som trigges når en bestilling får status `Submitted`. Begge deployes som del av `deploy.ps1`.
@@ -199,6 +199,92 @@ Gruppen opprettes **ikke** automatisk — verken av `deploy.ps1` eller av PnP-ma
 > **Tenanter med Prosjektportalen 365:** Porteføljer provisjonert med PP365 ≤ 1.13 har allerede gruppen — `Bestillingsportalen` på norske installasjoner, **`Provision portal`** på engelske (sett i så fall `provisionAccessGroupTitle` til den engelske tittelen). Fra og med PP365 1.14 provisjonerer ikke PP365-malen gruppen lenger; eksisterende grupper består.
 
 > **Oppgradering i tenanter med Prosjektportalen 365:** Til og med PP365 1.14 fulgte webdelen med PP365-pakken `pp-portfolio-web-parts`, med samme komponent-id. Appkatalogen tillater ikke to pakker som registrerer samme komponent — oppgrader derfor **først** Prosjektportalen 365 til en versjon uten webdelen, og distribuer **deretter** denne pakken, i samme vedlikeholdsvindu. Eksisterende Bestillingsportalen-sider viser «finner ikke komponenten» i mellomtiden og virker igjen så snart denne pakken er distribuert (komponent-id-en er beholdt). Oppdater til slutt Teams-appen fra denne pakken (se under).
+
+## Merknad: Klassifisering i bestillingsskjemaet
+
+Bestilleren kan velge en klasse for området, for eksempel Åpen, Intern eller Fortrolig. Klassen lagres i kolonnen `Classification` på bestillingen i `Provisioning Requests`. Som standard brukes den ikke til noe mer, og det trengs ingen innstillinger i Entra ID.
+
+### Slå på feltet
+
+1. Gå til `Provisioning Request Settings`-listen på Bestillingsportalen-området.
+2. Rediger listeelementet `SiteClassifications` og sett `Value` til klassene, skilt med komma, for eksempel `Åpen,Intern,Fortrolig`. Klassene vises i den rekkefølgen de står. Mellomrom rundt kommaene fjernes, og en klasse som står to ganger, vises én gang.
+3. Åpne bestillingsskjemaet i en ny fane. Innstillingene mellomlagres i nettleserøkten.
+
+Står `SiteClassifications` tom, vises ikke feltet, og skjemaet er som før.
+
+Feltet er obligatorisk når det vises. Vil dere gjøre det valgfritt eller skjule det, åpner dere egenskapene til webdelen, velger **Konfigurer felter** og endrer **Påkrevd felt** eller **Skjul felt** på raden `classification`. I Teams-appen setter dere `required` eller `hidden` på raden med `"fieldName": "classification"` i `fields` i `SiteAssets/TeamsAppConfig.json`. Finnes ikke raden der, legger dere den til.
+
+Feltet krever kolonnen `Classification` i `Provisioning Requests`. Kolonnen kommer med PnP-malen når du kjører `deploy.ps1 -Upgrade` og svarer `y` på spørsmålet om å anvende malen. Mangler kolonnen, skjuler skjemaet feltet, slik at bestillinger ikke feiler, og `Test-Installation.ps1` advarer om det.
+
+### To moduser: `ApplyClassificationToSpace`
+
+Innstillingen `ApplyClassificationToSpace` i `Provisioning Request Settings` avgjør om klassen bare lagres, eller også settes på gruppen og området. Bare verdien `true` slår den på.
+
+| Verdi | Hva skjer med klassen | Krav i Entra ID |
+| --- | --- | --- |
+| `false` (standard) | Lagres bare på bestillingen. `ProcessProvisionRequest` sender `classification: null` til Microsoft Graph, og `ConfigureSpace` setter ingen klassifisering på området. | Ingen. |
+| `true` | Settes som `classification` på Microsoft 365-gruppen når den opprettes (typene `Office 365 Group`, `Project` og `Microsoft Teams Team`, også når et team klones). For områder uten gruppe setter `ConfigureSpace` den med `Set-PnPSite -Classification`. | `ClassificationList` i innstillingen `Group.Unified`, med de samme klassene. |
+
+**Før dere setter `ApplyClassificationToSpace` til `true`:**
+
+- Definer klassene i `ClassificationList` i Entra ID, med nøyaktig samme stavemåte som i `SiteClassifications`. Microsoft beskriver hvordan i [Microsoft Entra cmdlets for configuring group settings](https://learn.microsoft.com/en-us/entra/identity/users/groups-settings-cmdlets).
+- Når `ClassificationList` har verdier, kopierer `SyncGroupSettings` den til `SiteClassifications` hver uke. Entra ID er da kilden, og endringer gjøres der. Er `ClassificationList` tom eller ikke satt, beholdes verdien dere har skrevet inn i `SiteClassifications`.
+- Klassifisering av grupper kan ikke kombineres med sensitivitetsetiketter. Når `EnableMIPLabels` er `true` i Entra ID, erstatter etikettene klassifiseringen på gruppene.
+- Send en testbestilling ([Steg 7](#steg-7-verifiser-med-en-testbestilling)) før dere slår det på i produksjon.
+
+> **Ikke verifisert:** Det er ikke testet mot en tenant om Microsoft Graph avviser en klasse som ikke står i `ClassificationList`, eller hvordan Graph og `Set-PnPSite -Classification` håndterer æ, ø og å. Med `false` lagres klassen bare som tekst i SharePoint, og der fungerer æ, ø og å som i andre tekstfelt. Skjemaet normaliserer klassene (Unicode NFC), slik at en «Å» skrevet på to ulike måter regnes som samme klasse.
+
+Når klassifisering er i bruk, sjekker `Test-Installation.ps1` oppsettet og advarer når:
+
+- `ApplyClassificationToSpace` er `true` og Entra ID mangler `ClassificationList`
+- `SiteClassifications` og `ClassificationList` har ulike klasser, siden `SyncGroupSettings` da erstatter klassene ved neste kjøring
+- Entra ID har `EnableMIPLabels = true`
+- kolonnen `Classification` mangler
+
+Runbooken `CustomerSpecific` får alltid klassen fra bestillingen i parameteren `classification`, uansett modus. Kundetilpasninger kan derfor bruke klassen selv om den ikke settes på området.
+
+### Klassen i godkjenningen
+
+Godkjenneren ser klassen på godkjenningskortet i Teams og i godkjennings-e-posten. Bestilleren ser den i e-posten om at bestillingen er sendt til godkjenning. Sett `HideSiteClassifications` til `true` for å skjule klassen i alle tre. Innstillingen påvirker ikke skjemaet.
+
+### Bruke klassen til å velge sensitivitetsetikett
+
+Når dere tar i bruk sensitivitetsetiketter ([Sensitivitetsmerker](./Sensitivity-labels.md)), kan klassen på bestillingene brukes til å merke områdene som allerede er opprettet. Hver bestilling har:
+
+- `Classification`: klassen bestilleren valgte
+- `SiteURL`: adressen til området
+- `GroupId`: Microsoft 365-gruppen, for områder med gruppe
+
+Skriptet nedenfor leser bestillingene og viser hvilken etikett hvert område ville fått. Etikett-ID-ene finner dere i kolonnen `Label Id` i `IP Labels`-listen etter at `SyncLabels` har kjørt. Fjern `#` foran `Set-PnPTenantSite` når listen ser riktig ut. Det er samme kall som `ConfigureSpace` bruker, og for områder med gruppe følger etiketten med til gruppen. Bestillinger fra før denne versjonen har ingen klasse og hoppes over.
+
+```powershell
+# Klasse -> etikett-ID (Label Id i IP Labels-listen)
+$labelByClass = @{
+    'Åpen'      = '<etikett-id>'
+    'Intern'    = '<etikett-id>'
+    'Fortrolig' = '<etikett-id>'
+}
+
+$bp = Connect-PnPOnline -Url "https://<tenant>.sharepoint.com/sites/bestillingsportalen" -ClientId <your-pnp-app-id> -Interactive -ReturnConnection
+$admin = Connect-PnPOnline -Url "https://<tenant>-admin.sharepoint.com" -ClientId <your-pnp-app-id> -Interactive -ReturnConnection
+
+$requests = Get-PnPListItem -List "Provisioning Requests" -PageSize 500 -Connection $bp |
+    Where-Object { $_.FieldValues['Status'] -eq 'Space Created' -and $_.FieldValues['Classification'] }
+
+foreach ($request in $requests) {
+    $class = $request.FieldValues['Classification']
+    $siteUrl = $request.FieldValues['SiteURL'].Url
+    $labelId = $labelByClass[$class]
+    if (-not $labelId -or -not $siteUrl) {
+        Write-Warning "Bestilling $($request.Id): ingen etikett for '$class' eller ingen områdeadresse"
+        continue
+    }
+    Write-Host "$siteUrl (gruppe $($request.FieldValues['GroupId'])): $class -> $labelId"
+    # Set-PnPTenantSite -Identity $siteUrl -SensitivityLabel $labelId -Connection $admin
+}
+```
+
+Skriptet krever PowerShell 7.4 og PnP.PowerShell, slik som `deploy.ps1`. Lagre det som UTF-8, så æ, ø og å i klassenavnene leses riktig. Kontoen må være SharePoint-administrator. For områder med gruppe kan dere kontrollere etiketten etterpå ved å lese `assignedLabels` på gruppen (`GroupId`), slik `ConfigureSpace` gjør.
 
 ## Merknad: Webdelen Samarbeidsparter
 
