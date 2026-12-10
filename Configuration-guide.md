@@ -139,6 +139,14 @@ Rediger listeelementet `EnableAutoApproval` og sett `Value`-kolonnen til `true`.
 
 Når brukere sender inn bestillinger via webdelen eller Teams-appen, settes statusen til `Approved`, og provisjoneringen starter umiddelbart. Kommer en bestilling inn som `Submitted` på en annen måte, godkjenner `ProcessApprovalRequest` den automatisk. Se [Slå av godkjenningen](./Approval-flow.md#slå-av-godkjenningen).
 
+## Språk og tidssone på nye områder (valgfritt)
+
+Nye områder får språket i `DefaultLCID` og tidssonen i `DefaultTimeZone` fra `Provisioning Request Settings`. Etter installasjon er verdiene 1044 (norsk bokmål) og 4 ((UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna).
+
+Bestem språket før løsningen tas i bruk, fordi språket på et område ikke kan endres etterpå. Hvis tenantens rot-område har et annet språk, les merknaden om rot-områdets språk i [Installasjonsveiledningen](./Deployment-guide.md) først.
+
+Hvordan du endrer verdiene, og hvordan brukerne kan velge selv, står i [Regionale innstillinger](./Regional-settings.md).
+
 ## Steg 7: Verifiser med en testbestilling
 
 **Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet og registreringen i `bp_ProvisionUrls`, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
@@ -170,7 +178,7 @@ Når sjekklisten er ren, sender du testbestillingen. Send en bestilling gjennom 
 2. Send inn en testbestilling via webdelen eller Teams-appen — gjerne av en type med Teams-avhuking og hub-tilknytning, så testes mest mulig.
 3. Godkjenn bestillingen (godkjennings-e-post eller Teams-kort, avhengig av Steg 1).
 4. Følg statusfeltet i `Provisioning Requests`-listen: `Submitted` → `Approved` → `Space Creation` → `Space Created`. Logic App-en kjører på 1-minutts polling og gruppeprovisjonering har innebygde ventetider, så regn med 10–15 minutter totalt.
-5. Verifiser resultatet: området/teamet finnes, riktige eiere og medlemmer, hub-tilknytning og regionale innstillinger (norsk språk/tidssone) er på plass, og bestilleren har fått e-post og adaptivt kort.
+5. Verifiser resultatet: området/teamet finnes, riktige eiere og medlemmer, hub-tilknytning og regionale innstillinger (språket og tidssonen fra `DefaultLCID` og `DefaultTimeZone`) er på plass, og bestilleren har fått e-post og adaptivt kort.
 6. Ved **`Space Creation Failed`**: les `StatusReason`-feltet på bestillingen — det navngir steget som feilet og feilmeldingen. For runbook-feil: åpne `ConfigureSpace`-jobben i Automation-kontoen og les stegtabellen nederst i loggen (`Succeeded`/`Skipped`/`Failed` per konfigurasjonssteg). Se [Feilhåndtering](./Error-handling.md).
 
 > **Det første døgnet etter installasjon kan gi falske feil.** App-rollene tildeles under deployen, men managed identity-tokens utstedes med rollene som gjaldt på utstedelsestidspunktet og caches i opptil ~24 timer i Azure-infrastrukturen. De første timene kan Logic Apps og runbooks derfor få sporadiske 401/403 eller Graph-feil av typen `Roles on the request ''` — også blandet, der noen kall lykkes og andre feiler i samme kjøring — selv om alt er riktig konfigurert. Dette leger seg selv senest 24 timer etter tildelingen. Feiler testbestillingen med slike symptomer på installasjonsdagen: ikke feilsøk konfigurasjonen — vent, og test på nytt neste dag.

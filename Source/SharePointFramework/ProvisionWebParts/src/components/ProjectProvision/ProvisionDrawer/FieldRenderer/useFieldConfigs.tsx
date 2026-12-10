@@ -8,6 +8,11 @@ import { ProjectProvisionContext } from '../../context'
 import { SiteType } from '../SiteType'
 import { IFieldConfig } from './types'
 import { calculateAliasValue } from '../../calculateAlias'
+import {
+  getRegionalTitle,
+  IRegionalOption,
+  resolveRegionalSettings
+} from '../../../../utils/regionalSettings'
 import drawerStyles from '../ProvisionDrawer.module.scss'
 
 interface LocalInputHandle {
@@ -438,19 +443,43 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
       (context.props.readOnlyGroupLogic && !context.column.get('readOnlyGroup'))
   }
 
+  // The fields show what the order is sent with: the same call builds the
+  // request in useProvisionDrawer. They are locked unless the web part lets the
+  // user choose (`allowRegionalChoice`), and stay locked when the list to
+  // choose from could not be read. Controlled `value`, not `defaultValue`: the
+  // settings and lists load asynchronously.
+  const allowRegionalChoice = !!context.props.allowRegionalChoice
+  const { lcid, timeZoneId } = resolveRegionalSettings(
+    context.state.settings,
+    { language: context.column.get('language'), timeZone: context.column.get('timeZone') },
+    allowRegionalChoice
+  )
+  const locales = context.state.locales ?? []
+  const timeZones = context.state.timeZones ?? []
+  const toOptions = (options: IRegionalOption[]) =>
+    allowRegionalChoice ? options.map((o) => ({ key: String(o.id), text: o.title })) : []
+
   configs.language = {
-    disabled: true,
+    disabled: !allowRegionalChoice || locales.length === 0,
+    description:
+      allowRegionalChoice && !params.getField('language')?.description
+        ? strings.Provision.LanguageFieldChoiceDescription
+        : undefined,
+    options: toOptions(locales),
     inputProps: {
-      defaultValue: context.column.get('language'),
-      defaultSelectedOptions: [context.column.get('language')]
+      value: getRegionalTitle(locales, lcid) ?? format(strings.Provision.LanguageIdText, lcid),
+      selectedOptions: [String(lcid)]
     }
   }
 
   configs.timeZone = {
-    disabled: true,
+    disabled: !allowRegionalChoice || timeZones.length === 0,
+    options: toOptions(timeZones),
     inputProps: {
-      defaultValue: context.column.get('timeZone'),
-      defaultSelectedOptions: [context.column.get('timeZone')]
+      value:
+        getRegionalTitle(timeZones, timeZoneId) ??
+        format(strings.Provision.TimeZoneIdText, timeZoneId),
+      selectedOptions: [String(timeZoneId)]
     }
   }
 

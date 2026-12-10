@@ -9,6 +9,7 @@ import strings from 'ProvisionWebPartsStrings'
 import { getFieldsForType } from '../getFieldsForType'
 import { normalizeHubSiteId } from '../../../utils/normalizeHubSiteId'
 import { parseMinimumOwners } from '../../../utils/parseMinimumOwners'
+import { resolveRegionalSettings } from '../../../utils/regionalSettings'
 import {
   applyProjectPropertiesFromMetadata,
   applyTaxonomyUpdatesAfterAdd
@@ -64,6 +65,26 @@ export const useProvisionDrawer = () => {
 
   const getGlobalSetting = (setting: string) => {
     return context.state.settings?.find((t) => t.title === setting)?.value
+  }
+
+  // Language and time zone the order is sent with: DefaultLCID and
+  // DefaultTimeZone from the settings (1044 and 4 when they are missing or
+  // invalid), or the user's choice when the web part allows it. Parent mode
+  // orders use the same values.
+  const regional = resolveRegionalSettings(
+    context.state.settings,
+    { language: context.column.get('language'), timeZone: context.column.get('timeZone') },
+    !!context.props.allowRegionalChoice
+  )
+
+  /**
+   * The value a field is submitted with. `language` and `timeZone` always have
+   * one, so a configuration that marks them required never blocks saving.
+   */
+  const getFieldValue = (fieldName: string) => {
+    if (fieldName === 'language') return regional.lcid
+    if (fieldName === 'timeZone') return regional.timeZoneId
+    return context.column.get(fieldName)
   }
 
   const enableSensitivityLabels = getGlobalSetting('EnableSensitivityLabels')
@@ -224,8 +245,8 @@ export const useProvisionDrawer = () => {
       },
       SiteAlias: alias,
       MailboxAlias: alias,
-      TimeZoneId: 4,
-      LCID: 1044,
+      TimeZoneId: regional.timeZoneId,
+      LCID: regional.lcid,
       JoinHub: joinHub,
       HubSiteTitle: joinHub ? context.column.get('hubSiteTitle') || '' : '',
       HubSite: joinHub ? context.column.get('hubSite') || '' : '',
@@ -327,7 +348,7 @@ export const useProvisionDrawer = () => {
     const requiredFields = fieldsToUse.filter((field) => field.required && !field.hidden)
 
     const missingRequiredFields = requiredFields.some((field) => {
-      const value = context.column.get(field.fieldName)
+      const value = getFieldValue(field.fieldName)
 
       if (value === null || value === undefined) {
         return true
@@ -397,7 +418,7 @@ export const useProvisionDrawer = () => {
 
     const missingFields = requiredFields
       .filter((field) => {
-        const value = context.column.get(field.fieldName)
+        const value = getFieldValue(field.fieldName)
 
         if (value === null || value === undefined) return true
         if (Array.isArray(value)) return value.length === 0
