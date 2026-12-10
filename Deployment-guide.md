@@ -341,6 +341,18 @@ Steget trengs ved førstegangsinstallasjon og ved oppgraderinger som gir ny appv
 ./deploy.ps1 -SkipTeamsApp
 ```
 
+**Valget huskes.** Skriptet lagrer valget som raden `SkipTeamsApp` med verdien `true` i `Provisioning Request Settings`. Senere kjøringer hopper over Teams-appen uten at du oppgir `-SkipTeamsApp`. Det gjelder også `-Upgrade` og uovervåkede kjøringer med `-Force`. Forhåndssjekken og bekreftelsesoversikten sier fra når skriptet følger et lagret valg. `Test-Installation.ps1` viser Teams-appen som `SKIPPED` i stedet for å be deg laste den opp.
+
+**Ta i bruk appen senere** med `-SkipTeamsApp:$false`. Da pakkes og publiseres appen, og raden får verdien `false`. Forhåndssjekken, bekreftelsesoversikten og DEPLOYMENT SUMMARY sier at appen tas i bruk igjen:
+
+```powershell
+./deploy.ps1 -Upgrade -SkipTeamsApp:$false
+```
+
+En kjøring uten bryteren endrer ikke det lagrede valget.
+
+**Installert med `-SkipTeamsApp` i en eldre versjon?** Eldre versjoner lagret ikke valget. Neste kjøring uten bryteren publiserer derfor appen. Kjør neste oppgradering med `-SkipTeamsApp`, så lagres valget. Til da kan du kjøre `./Test-Installation.ps1 -SkipTeamsApp`, som viser Teams-appen som `SKIPPED`. Du kan også legge inn raden selv: `Title` = `SkipTeamsApp`, `Value` = `true`.
+
 ## Videre: Konfigurasjonsveiledningen
 
 Den skriptede delen av installasjonen er nå ferdig. Resten — godkjenningsoppsett, deling med brukerne, støtte-Logic Apps, aktivering av maler/huber, administratorgruppe og en verifiserende testbestilling — gjøres uten Azure-tilganger og er beskrevet i **[Konfigurasjonsveiledningen](./Configuration-guide.md)**.

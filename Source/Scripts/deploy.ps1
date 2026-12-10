@@ -54,6 +54,13 @@
     manually. Use this when the organisation does not use the Teams app, or manages it in
     the Teams admin center itself. Implied by -SkipSPFxDeploy.
 
+    The choice is remembered: the run stores it as SkipTeamsApp = true in 'Provisioning
+    Request Settings', and later runs - an -Upgrade too - skip the Teams app without the
+    switch. Test-Installation.ps1 then reports the app as SKIPPED instead of asking for it.
+    Run with -SkipTeamsApp:$false to start using the app: the run packages and publishes
+    it, and stores SkipTeamsApp = false. A run without the switch never changes the stored
+    choice. The pre-flight checklist and the confirmation say when a stored choice is used.
+
 .PARAMETER BuildSPFx
     Build the SPFx packages (npm install and npm run build) even when a built .sppkg is
     already there. By default a solution is only built when its sharepoint/solution/
@@ -124,6 +131,11 @@
     deploy.ps1 -BuildSPFx
     Build the SPFx packages before publishing them, even though a built .sppkg exists -
     for a clone of the repo where the source has changed.
+
+.EXAMPLE
+    deploy.ps1 -Upgrade -SkipTeamsApp:$false
+    Upgrade an installation that was run with -SkipTeamsApp, and start using the Teams
+    app: it is packaged and published, and later runs include it again.
 #>
 
 <# Valid Azure locations that support Azure Automation & Logic Apps at the time of writing - https://azure.microsoft.com/en-gb/global-infrastructure/services/?products=logic-apps,automation&regions=all #>
@@ -141,7 +153,7 @@ param
     [switch]$Preflight, # Run only the pre-deployment checks, print the checklist, exit - see the help
     [switch]$SkipAppRoles, # Skip app role assignment (needs GA) and print a handover command instead - see the help
     [switch]$SkipSPFxDeploy,
-    [switch]$SkipTeamsApp, # Do not package or publish the Teams app - see the help
+    [switch]$SkipTeamsApp, # Do not package or publish the Teams app, remembered for later runs; -SkipTeamsApp:$false takes it back into use - see the help
     [switch]$BuildSPFx, # Build the SPFx packages even when a built .sppkg exists - see the help
     [switch]$SkipSPFxBuild, # Never build - publish the already built .sppkg, or fail - see the help
     [switch]$SharePointOnly, # SharePoint site + SPFx + registry only, no Azure sign-in - see the help
@@ -185,6 +197,12 @@ if ($SharePointOnly) {
     $SkipDeployAPIConnections = $true
     Write-Host "-SharePointOnly: installing the SharePoint site, SPFx packages and instance registry only. Nothing in Azure is signed in to or deployed." -ForegroundColor Yellow
 }
+
+# -SkipTeamsApp is remembered in the settings list. Given either way (-SkipTeamsApp or
+# -SkipTeamsApp:$false), the run stores the new choice (StoreTeamsAppChoice); left out,
+# the run follows the stored one (ReadStoredSettings). Captured here: inside a function
+# $PSBoundParameters is the function's own.
+$script:teamsAppChoiceGiven = $PSBoundParameters.ContainsKey('SkipTeamsApp')
 
 Add-Type -AssemblyName System.Web
 
@@ -319,6 +337,11 @@ else {
 # deliberately NOT seeded by the PnP template - see the comment on that function.
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
+# The remembered -SkipTeamsApp choice, 'true' or 'false'. Written by StoreTeamsAppChoice,
+# read by ReadStoredSettings and by Test-Installation.ps1 - not seeded by the template either.
+$skipTeamsAppSettingName = "SkipTeamsApp"
+$script:storedSkipTeamsApp = $null # The stored value as read before the run, $null when there is none
+$script:teamsAppRemembered = $false # True when this run skips the Teams app because of the stored choice
 
 # Global variables
 $global:context = $null
@@ -2310,21 +2333,27 @@ function CheckTeamsAppPublish {
         RecordPreflightCheck -Name "Teams app publish" -Status SKIPPED -Detail "-SkipSPFxDeploy"
         return
     }
-    if ($SkipTeamsApp) {
-        RecordPreflightCheck -Name "Teams app publish" -Status SKIPPED -Detail "-SkipTeamsApp"
+    if ($script:teamsAppRemembered) {
+        RecordPreflightCheck -Name "Teams app publish" -Status SKIPPED -Detail "Not used - remembered from an earlier run with -SkipTeamsApp ($skipTeamsAppSettingName = true in '$requestSettingsListName'). Run with -SkipTeamsApp:`$false to start using it"
         return
     }
+    if ($SkipTeamsApp) {
+        RecordPreflightCheck -Name "Teams app publish" -Status SKIPPED -Detail "-SkipTeamsApp$(if (-not $Preflight) { ' - stored at the end of the run, so later runs skip the Teams app too' })"
+        return
+    }
+    # -SkipTeamsApp:$false over a stored 'true': the app comes back - say so up front
+    $comesBack = if ($script:teamsAppChoiceGiven -and $script:storedSkipTeamsApp -eq 'true') { " (-SkipTeamsApp:`$false: the app was skipped by earlier runs, and is used from now on)" } else { "" }
     try {
         $scopes = @("$((ReadJwtClaims (Get-PnPAccessToken)).scp)" -split ' ')
         $script:teamsAppPublishScope = [bool]($scopes | Where-Object { $_ -in @('AppCatalog.ReadWrite.All', 'Directory.ReadWrite.All') })
         if ($script:teamsAppPublishScope) {
-            RecordPreflightCheck -Name "Teams app publish" -Status OK -Detail "The PnP app has AppCatalog.ReadWrite.All - the Teams app is published automatically"
+            RecordPreflightCheck -Name "Teams app publish" -Status OK -Detail "The PnP app has AppCatalog.ReadWrite.All - the Teams app is published automatically$comesBack"
             return
         }
-        RecordPreflightCheck -Name "Teams app publish" -Status WARNING -Detail "The PnP app lacks the delegated Graph permission AppCatalog.ReadWrite.All - the Teams app zip is built, but must be uploaded manually in the Teams admin center after the run" -Fix "Nothing needed - the run prints the upload steps at the end. To publish automatically instead, grant the PnP app AppCatalog.ReadWrite.All (delegated, admin consent). See 'Teams-appen' in Deployment-guide.md."
+        RecordPreflightCheck -Name "Teams app publish" -Status WARNING -Detail "The PnP app lacks the delegated Graph permission AppCatalog.ReadWrite.All - the Teams app zip is built, but must be uploaded manually in the Teams admin center after the run$comesBack" -Fix "Nothing needed - the run prints the upload steps at the end. To publish automatically instead, grant the PnP app AppCatalog.ReadWrite.All (delegated, admin consent). See 'Teams-appen' in Deployment-guide.md."
     }
     catch {
-        RecordPreflightCheck -Name "Teams app publish" -Status UNKNOWN -Detail "Could not read the PnP Graph token - automatic publish is attempted, with manual upload as fallback"
+        RecordPreflightCheck -Name "Teams app publish" -Status UNKNOWN -Detail "Could not read the PnP Graph token - automatic publish is attempted, with manual upload as fallback$comesBack"
     }
 }
 
@@ -2383,39 +2412,51 @@ function SettingQuery {
     return "<View><Query><Where><Eq><FieldRef Name='Title'/><Value Type='Text'>$Title</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
 }
 
-# Reads the version a previous run stamped into the settings list, so the checklist and
-# the pre-flight summary can show what this run upgrades FROM. Same approach as
-# GetRootSiteLanguage: a SEPARATE connection (-ReturnConnection) leaves the -admin
-# connection the pre-flight runs on untouched, and the cached token means no extra
-# browser prompt. Never throws - on a new installation the site does not exist yet,
-# which is a normal outcome and returns $null.
-function GetInstalledVersion {
+# Reads what earlier runs stored in the settings list, before anything is decided:
+# - the version stamp, so the checklist and the pre-flight summary can show what this run
+#   upgrades FROM ($script:previousInstalledVersion)
+# - the -SkipTeamsApp choice ($script:storedSkipTeamsApp). Followed when the switch is not
+#   given: this run then skips the Teams app as well ($script:teamsAppRemembered).
+# Same approach as GetRootSiteLanguage: a SEPARATE connection (-ReturnConnection) leaves
+# the -admin connection the pre-flight runs on untouched, and the cached token means no
+# extra browser prompt. Never throws - on a new installation the site does not exist yet,
+# which is a normal outcome and leaves both unset. Runs before CheckVersionFile and
+# CheckTeamsAppPublish, which report what it found.
+function ReadStoredSettings {
+    $values = @{}
     try {
         # Same existence check ValidateSiteAlias uses, on the -admin connection the
         # pre-flight already holds: on a new installation there is nothing to read, and
         # connecting to a site that does not exist is slow and noisy for no reason.
         # A site owner without the admin role cannot ask the tenant, and has already
         # read the site in the sign-in probe.
-        if (-not $script:siteOwnerMode -and $null -eq (Get-PnPTenantSite -Url $requestsSiteUrl -ErrorAction SilentlyContinue)) { return $null }
-
-        $siteConnection = Connect-PnPOnline -Url $requestsSiteUrl -ClientId $parameters.pnpAppId.Value -Tenant $parameters.tenantId.Value -Interactive -ReturnConnection -ErrorAction Stop
-        $item = @(Get-PnPListItem -List $requestSettingsListName -Query (SettingQuery $installedVersionSettingName) -Connection $siteConnection -ErrorAction Stop)
-        if ($item.Count -eq 0) { return $null }
-        $value = "$($item[0].FieldValues['Value'])".Trim()
-        if ([string]::IsNullOrEmpty($value)) { return $null }
-        return $value
+        if ($script:siteOwnerMode -or $null -ne (Get-PnPTenantSite -Url $requestsSiteUrl -ErrorAction SilentlyContinue)) {
+            $siteConnection = Connect-PnPOnline -Url $requestsSiteUrl -ClientId $parameters.pnpAppId.Value -Tenant $parameters.tenantId.Value -Interactive -ReturnConnection -ErrorAction Stop
+            foreach ($title in @($installedVersionSettingName, $skipTeamsAppSettingName)) {
+                $item = @(Get-PnPListItem -List $requestSettingsListName -Query (SettingQuery $title) -Connection $siteConnection -ErrorAction Stop)
+                if ($item.Count -eq 0) { continue }
+                $value = "$($item[0].FieldValues['Value'])".Trim()
+                if (-not [string]::IsNullOrEmpty($value)) { $values[$title] = $value }
+            }
+        }
     }
-    catch {
-        return $null
+    catch {}
+
+    $script:previousInstalledVersion = $values[$installedVersionSettingName]
+    $script:storedSkipTeamsApp = $values[$skipTeamsAppSettingName]
+    # Only 'true' skips: anything else - 'false', a typo, nothing - keeps the Teams app,
+    # as before the choice was stored
+    if (-not $script:teamsAppChoiceGiven -and $script:storedSkipTeamsApp -eq 'true') {
+        $script:SkipTeamsApp = $true
+        $script:teamsAppRemembered = $true
     }
 }
 
 # A bad or missing VERSION file does not stop anything - it only means the installation
 # gets stamped "unknown", which is worth seeing before the run rather than discovering
-# months later in a support case. Doubles as the place the installed version is read,
-# so -Preflight also reports what a full run would upgrade from.
+# months later in a support case. Also reports the installed version ReadStoredSettings
+# read, so -Preflight shows what a full run would upgrade from.
 function CheckVersionFile {
-    $script:previousInstalledVersion = GetInstalledVersion
     $installed = if ($script:previousInstalledVersion) { "installed: $script:previousInstalledVersion" } else { "no version stamped in the environment yet" }
 
     if ($script:versionFileIssue) {
@@ -2507,7 +2548,17 @@ function ConfirmDeployment {
     else { "Build $($spfxBuilding -join ', ') (no built .sppkg), publish the rest as they are" }
     WritePlanLine "SPFx packages" $spfxPlan $SkipSPFxDeploy
     $teamsAppPlan = if ($script:teamsAppPublishScope -eq $false) { "Package only - upload manually in the Teams admin center afterwards" } else { "Package + publish to the Teams app catalog" }
-    WritePlanLine "Teams app" $teamsAppPlan ($SkipSPFxDeploy -or $SkipTeamsApp)
+    if ($script:teamsAppChoiceGiven -and -not $SkipTeamsApp -and $script:storedSkipTeamsApp -eq 'true') {
+        $teamsAppPlan += " - skipped by earlier runs, used from now on (-SkipTeamsApp:`$false)"
+    }
+    if ($script:teamsAppRemembered -and -not $SkipSPFxDeploy) {
+        # WritePlanLine prints only "(skipped)" - here the reason is the point: nobody gave
+        # -SkipTeamsApp on this run
+        Write-Host ("    {0,-20}(skipped - remembered from an earlier run with -SkipTeamsApp; -SkipTeamsApp:`$false publishes it)" -f "Teams app:") -ForegroundColor DarkGray
+    }
+    else {
+        WritePlanLine "Teams app" $teamsAppPlan ($SkipSPFxDeploy -or $SkipTeamsApp)
+    }
 
     Write-Host ""
     Write-Host "############################################################" -ForegroundColor Magenta
@@ -3066,8 +3117,9 @@ function PublishTeamsApp {
 
     $componentName = "Teams app: $($Solution.Name)"
     if ($SkipTeamsApp) {
-        Write-Host "Skipping the Teams app (-SkipTeamsApp)" -ForegroundColor DarkGray
-        RecordDeployStatus -Component $componentName -Status 'SKIPPED' -Detail "-SkipTeamsApp: not packaged or published"
+        $why = if ($script:teamsAppRemembered) { "remembered from an earlier run with -SkipTeamsApp" } else { "-SkipTeamsApp" }
+        Write-Host "Skipping the Teams app ($why)" -ForegroundColor DarkGray
+        RecordDeployStatus -Component $componentName -Status 'SKIPPED' -Detail "$($why): not packaged or published$(if ($script:teamsAppRemembered) { '. -SkipTeamsApp:$false publishes it' })"
         return
     }
     $zipPath = Join-Path $Solution.FullName "sharepoint/solution/bestillingsportalen-teams-app.zip"
@@ -3561,6 +3613,45 @@ function StampInstalledVersion {
     RecordDeployStatus -Component "Version stamp" -Status 'OK' -Detail "$versionDetail - settings list + resource group tags"
 }
 
+# Remembers -SkipTeamsApp as the SkipTeamsApp row in the settings list, so a later run -
+# an unattended -Upgrade -Force in particular - does not publish an app the organisation
+# chose not to use, and Test-Installation.ps1 reports the app as SKIPPED instead of asking
+# for it. Stored only when the switch was given, either way: -SkipTeamsApp stores 'true',
+# -SkipTeamsApp:$false 'false'. A run without it follows the stored choice
+# (ReadStoredSettings) and leaves it as it is.
+#
+# In the settings list rather than as a resource group tag next to the version: a
+# -SharePointOnly installation has no resource group, and Test-Installation.ps1 checks the
+# Teams app on the SharePoint connection alone - the same place it reads InstalledVersion.
+#
+# Unlike the version stamp it is stored also when other components FAILED: it records a
+# choice, not a result. A run that stops early stores nothing - the re-run does. A failure
+# to store is a WARNING, never fatal.
+function StoreTeamsAppChoice {
+    if (-not $script:teamsAppChoiceGiven) { return }
+    $componentName = "Teams app choice"
+    $value = if ($SkipTeamsApp) { 'true' } else { 'false' }
+    try {
+        # The default PnP connection is on the app catalog or the -admin site by now -
+        # reconnect to the requests site. The token is cached in-session, no new prompt.
+        ConnectPnP $requestsSiteUrl
+        SetSettingValue -Title $skipTeamsAppSettingName -Value $value -Description "true: organisasjonen bruker ikke Teams-appen. Da hopper deploy.ps1 over appen, selv med -Upgrade, og Test-Installation.ps1 sjekker den ikke. Settes av deploy.ps1 -SkipTeamsApp (true) og -SkipTeamsApp:`$false (false)."
+    }
+    catch {
+        $reason = ($_.Exception.Message -split "`r?`n")[0]
+        $before = if ($script:storedSkipTeamsApp) { "$skipTeamsAppSettingName = $script:storedSkipTeamsApp" } else { "nothing - the Teams app is used" }
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "Not stored ($reason) - later runs and Test-Installation.ps1 follow what was stored before ($before). Re-run with -SkipTeamsApp$(if (-not $SkipTeamsApp) { ':$false' }), or set $skipTeamsAppSettingName to $value in '$requestSettingsListName' on $requestsSiteUrl."
+        return
+    }
+    if ($SkipTeamsApp) {
+        RecordDeployStatus -Component $componentName -Status 'OK' -Detail "Not used: stored as $skipTeamsAppSettingName = true - later runs skip the Teams app too, and Test-Installation.ps1 reports it as SKIPPED. -SkipTeamsApp:`$false starts using it"
+    }
+    else {
+        $comesBack = if ($script:storedSkipTeamsApp -eq 'true') { " - earlier runs skipped it, from now on it is packaged and published" } else { "" }
+        RecordDeployStatus -Component $componentName -Status 'OK' -Detail "Used: stored as $skipTeamsAppSettingName = false$comesBack"
+    }
+}
+
 $ErrorActionPreference = "stop"
 
 # The main flow runs inside try/finally so the run log is closed however the script
@@ -3844,6 +3935,9 @@ catch {
 # need ordering from customer admins, and finding them one re-run at a time is slow.
 # The checks themselves are quiet on success; the checklist below is the output.
 Write-Host "Running pre-deployment checks (version, SharePoint admin access, MFA, templates, service account, site alias, subscription, RBAC, resource providers, app roles, guest group, app catalog, Teams app publish, Node.js - takes ~30 seconds)..." -ForegroundColor Yellow
+# First: the stored -SkipTeamsApp choice decides what the checks below and the
+# confirmation say about the Teams app
+ReadStoredSettings
 CheckVersionFile
 CheckSpoAdminAccess
 if ($SharePointOnly) {
@@ -3979,6 +4073,9 @@ if ($SharePointOnly) {
 
     RegisterProvisionInstance
 
+    # Stored here too, so the full run that follows remembers -SkipTeamsApp
+    StoreTeamsAppChoice
+
     # Deliberately not stamped: the runbooks and logic apps are not there yet, so the
     # environment must not claim to be a complete $deployVersion. The full run stamps it.
     RecordDeployStatus -Component "Azure resources (resource group, Automation, UAMI, app roles, Logic Apps)" -Status 'SKIPPED' -Detail "-SharePointOnly"
@@ -4060,6 +4157,8 @@ if ($global:upgrade) {
     }
 
     RegisterProvisionInstance
+
+    StoreTeamsAppChoice
 
     StampInstalledVersion
 
@@ -4184,6 +4283,8 @@ else {
 }
 
 RegisterProvisionInstance
+
+StoreTeamsAppChoice
 
 StampInstalledVersion
 
