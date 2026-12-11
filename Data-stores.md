@@ -167,7 +167,7 @@ Denne listen lagrer SharePoint Site Templates (tidligere Site Designs) som finne
 
 ### Teams Templates
 
-Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Center-maler og Teams som skal klones.
+Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Center-maler og Teams som skal klones. Logic Appen `GetTeamsTemplates` legger til, oppdaterer og sletter radene for Admin Center-malene ukentlig. Rader for kloning har `Admin Center Template` = Nei og røres ikke. Se [Teams-maler](./Teams-templates.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|

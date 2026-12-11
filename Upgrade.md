@@ -147,7 +147,7 @@ Bruk oppgraderingsmodus når du vil:
    - IP Labels
    - Eksisterende provisioning requests
 
-   **Merk:** PnP-malen seeder standardelementer via `<pnp:DataRows>` med `UpdateBehavior="Skip"`. Eksisterende elementer røres aldri, men **manglende standardelementer legges til** når malen anvendes — det er slik nye innstillinger i en release når oppgraderte miljøer. To konsekvenser: standardelementer som bevisst er slettet (f.eks. en fjernet områdetype) kommer tilbake ved oppgradering (sett heller `Allowed` til `false`), og standardelementer må ikke gis nytt navn — `Title` er nøkkelen som avgjør om elementet finnes (unntatt Time Zones, som bruker `TimeZoneId`), så et omdøpt element re-opprettes som duplikat.
+   **Merk:** PnP-malen seeder standardelementer via `<pnp:DataRows>` med `UpdateBehavior="Skip"`. Eksisterende elementer røres aldri, men **manglende standardelementer legges til** når malen anvendes — det er slik nye innstillinger i en release når oppgraderte miljøer. To konsekvenser: standardelementer som bevisst er slettet (f.eks. en fjernet områdetype) kommer tilbake ved oppgradering (sett heller `Allowed` til `false`), og standardelementer må ikke gis nytt navn — `Title` er nøkkelen som avgjør om elementet finnes (unntatt Time Zones, som bruker `TimeZoneId`), så et omdøpt element re-opprettes som duplikat. Fra 1.3.0 seedes ikke `Teams Templates` lenger. Den listen fylles bare av Logic Appen `GetTeamsTemplates`, og rader som synkroniseringen har slettet, kommer ikke tilbake ved oppgradering.
 
 2. **Ressurser (bilder/ikoner):**
    - Bilder for Provisioning Types

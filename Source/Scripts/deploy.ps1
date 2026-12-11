@@ -958,7 +958,9 @@ function ConfigureSharePointSite {
 
         Write-Host "Configured Provisioning Types list" -ForegroundColor Green
 
-        # Get id of the Teams Templates list (items are seeded by the template)
+        # Get id of the Teams Templates list. Its items are not seeded by the template: the
+        # GetTeamsTemplates logic app fills the list from Graph and deletes rows whose
+        # template is gone, so seeded rows only came back on every re-apply.
         $teamsTemplatesList = Get-PnPList $teamsTemplatesListName
         $context.Load($teamsTemplatesList)
         $context.ExecuteQuery()
