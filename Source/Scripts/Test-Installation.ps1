@@ -452,6 +452,14 @@ function ReadSetting([string]$Title) {
     return $value
 }
 
+# An LCID or time zone ID read the way the web part (regionalSettings.ts) and
+# ProcessProvisionRequest read it: 1-9 digits without a leading zero, otherwise the fallback.
+function RegionalId([string]$Value, [int]$Fallback) {
+    $text = "$Value".Trim()
+    if ($text -match '^[1-9][0-9]{0,8}$') { return [int]$text }
+    return $Fallback
+}
+
 # The version stamp is written by deploy.ps1's StampInstalledVersion - and only when no
 # component FAILED, so a missing stamp also says the last run did not finish cleanly.
 function CheckInstalledVersion {
@@ -1433,6 +1441,9 @@ function TestProvisioning {
     $autoApproval = $autoApprovalValue -and $autoApprovalValue -cne 'false'
     $managedPath = ReadSetting 'SPOManagedPath'
     if (-not $managedPath) { $managedPath = $parameters.managedPath.Value }
+    # Language and time zone as in the web part: DefaultLCID and DefaultTimeZone, or 1044 and 4
+    $lcid = RegionalId (ReadSetting 'DefaultLCID') 1044
+    $timeZoneId = RegionalId (ReadSetting 'DefaultTimeZone') 4
 
     $stamp = Get-Date -Format 'yyyyMMddHHmmss'
     $alias = "bptest$stamp"
@@ -1466,8 +1477,8 @@ function TestProvisioning {
         SiteURL                 = "$siteUrl, $siteUrl"
         SiteAlias               = $alias
         MailboxAlias            = $alias
-        TimeZoneId              = 4
-        LCID                    = 1044
+        TimeZoneId              = $timeZoneId
+        LCID                    = $lcid
         JoinHub                 = $false
         HubSiteTitle            = ''
         HubSite                 = ''
@@ -1478,7 +1489,7 @@ function TestProvisioning {
     }
 
     Write-Host ""
-    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
+    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner, LCID $lcid, time zone $timeZoneId - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
     $created = Add-PnPListItem -List $requestsListName -Values $values -Connection $script:siteConnection -ErrorAction Stop
     $requestId = [int]$created.Id
     Write-Host "  Request $requestId added as '$status' - waiting up to $TestProvisionTimeoutMinutes min. Ctrl+C stops the script, not the order." -ForegroundColor Gray

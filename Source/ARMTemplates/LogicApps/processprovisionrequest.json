@@ -429,7 +429,7 @@
                                                     "type": "SetVariable",
                                                     "inputs": {
                                                         "name": "MembersRequestBody",
-                                                        "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{triggerBody()?['LCID']}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"members@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('MembersGraph'),variables('MembersGraph')),10),union(variables('MembersGraph'),variables('MembersGraph')))},\n  \"owners@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('OwnersGraph'),variables('OwnersGraph')),10),union(variables('OwnersGraph'),variables('OwnersGraph')))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\": @{if(empty(triggerBody()?['Classification']),'null',concat('\"',triggerBody()?['Classification'],'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
+                                                        "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"members@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('MembersGraph'),variables('MembersGraph')),10),union(variables('MembersGraph'),variables('MembersGraph')))},\n  \"owners@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('OwnersGraph'),variables('OwnersGraph')),10),union(variables('OwnersGraph'),variables('OwnersGraph')))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\": @{if(empty(triggerBody()?['Classification']),'null',concat('\"',triggerBody()?['Classification'],'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
                                                     }
                                                 }
                                             },
@@ -440,7 +440,7 @@
                                                         "type": "SetVariable",
                                                         "inputs": {
                                                             "name": "MembersRequestBody",
-                                                            "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{triggerBody()?['LCID']}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"owners@odata.bind\": @{union(variables('OwnersGraph'),variables('OwnersGraph'))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\":@{if(empty(triggerBody()?['Classification']),'null',concat('\"',triggerBody()?['Classification'],'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
+                                                            "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"owners@odata.bind\": @{union(variables('OwnersGraph'),variables('OwnersGraph'))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\":@{if(empty(triggerBody()?['Classification']),'null',concat('\"',triggerBody()?['Classification'],'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
                                                         }
                                                     }
                                                 }
@@ -755,7 +755,7 @@
                                                                 "parameters": {
                                                                     "groupBody": "@base64(variables('MembersRequestBody'))",
                                                                     "siteUrl": "@triggerBody()?['SiteURL']",
-                                                                    "lcid": "@{triggerBody()?['LCID']}",
+                                                                    "lcid": "@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}",
                                                                     "batchSize": "@{variables('GroupLanguageRetryParallel')}",
                                                                     "maxRounds": "@{variables('GroupLanguageRetryMaxRounds')}"
                                                                 }
@@ -1173,7 +1173,7 @@
                                                     ]
                                                 },
                                                 "type": "SetVariable",
-                                                "description": "Body for POST /_api/SPSiteManager/create. Lcid is the language the order asked for, falling back to the DefaultLCID setting when the order has no LCID. The site language cannot be changed after creation; ConfigureSpace only sets the regional settings (LocaleId).",
+                                                "description": "Body for POST /_api/SPSiteManager/create. Lcid is the language the order asked for, falling back to the DefaultLCID setting when the order has no LCID (1044 when the setting is missing or invalid). The site language cannot be changed after creation; ConfigureSpace only sets the regional settings (LocaleId).",
                                                 "inputs": {
                                                     "name": "SiteCreationBody",
                                                     "value": "{\n  \"request\": {\n    \"Description\": \"@{triggerBody()?['Description']}\",\n    \"Lcid\": @{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))},\n    \"Owner\": \"@{first(variables('OwnerUPNs'))}\",\n    \"ShareByEmailEnabled\": false,\n@{if(equals(empty(triggerBody()?['SensitivityLabelId']),true),'',concat('\"SensitivityLabel\":\"',triggerBody()?['SensitivityLabelId'],'\",'))}\n    \"Title\": \"@{If(equals(variables('UseNamingConventions'), true), If(and(equals(empty(triggerBody()?['Prefix']), true), equals(empty(triggerBody()?['Suffix']), true)), triggerBody()?['Title'], concat(triggerBody()?['Prefix'], triggerBody()?['Title'], triggerBody()?['Suffix'])), triggerBody()?['Title'])}\",\n    \"Url\": \"@{variables('EffectiveSiteURL')}\",\n    \"WebTemplate\": \"@{variables('WebTemplate')}\"\n@{outputs('Build_sitedesign_JSON_properties')}\n  }\n}\n"
@@ -2141,7 +2141,7 @@
                                             "sensitivityLabel": "@{triggerBody()?['SensitivityLabelId']}",
                                             "sensitivityLabelLibrary": "@{triggerBody()?['SensitivityLabelLibraryId']}",
                                             "siteUrl": "@variables('EffectiveSiteURL')",
-                                            "timeZoneId": "@{triggerBody()?['TimeZoneId']}",
+                                            "timeZoneId": "@{coalesce(triggerBody()?['TimeZoneId'], variables('DefaultTimeZone'))}",
                                             "visitors": "@{outputs('Create_Visitors_string')}",
                                             "applyPnPTemplate": "@{triggerBody()?['ApplyPnPTemplate']}",
                                             "classification": "@triggerBody()?['Classification']",
@@ -2152,7 +2152,7 @@
                                             "featuresToActivate": "@variables('FeaturesToActivate')",
                                             "hubSiteId": "@triggerBody()?['HubSite']",
                                             "joinHub": "@{triggerBody()?['JoinHub']}",
-                                            "lcid": "@{triggerBody()?['LCID']}",
+                                            "lcid": "@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}",
                                             "pnpTemplateUrl": "@triggerBody()?['PnPTemplateURL']",
                                             "siteTemplateTitle": "@triggerBody()?['SiteTemplateTitle']",
                                             "spaceType": "@triggerBody()?['SpaceType']?['Value']",
@@ -2255,7 +2255,7 @@
                                             "sensitivityLabel": "@{triggerBody()?['SensitivityLabelId']}",
                                             "sensitivityLabelLibrary": "@{triggerBody()?['SensitivityLabelLibraryId']}",
                                             "siteUrl": "@variables('EffectiveSiteURL')",
-                                            "timeZoneId": "@{triggerBody()?['TimeZoneId']}",
+                                            "timeZoneId": "@{coalesce(triggerBody()?['TimeZoneId'], variables('DefaultTimeZone'))}",
                                             "visitors": "@{outputs('Create_Visitors_string')}",
                                             "applyPnPTemplate": "@{triggerBody()?['ApplyPnPTemplate']}",
                                             "classification": "@triggerBody()?['Classification']",
@@ -2266,7 +2266,7 @@
                                             "featuresToActivate": "@variables('FeaturesToActivate')",
                                             "hubSiteId": "@triggerBody()?['HubSite']",
                                             "joinHub": "@{triggerBody()?['JoinHub']}",
-                                            "lcid": "@{triggerBody()?['LCID']}",
+                                            "lcid": "@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}",
                                             "pnpTemplateUrl": "@triggerBody()?['PnPTemplateURL']",
                                             "siteTemplateTitle": "@triggerBody()?['SiteTemplateTitle']",
                                             "spaceType": "@triggerBody()?['SpaceType']?['Value']",
@@ -2548,9 +2548,24 @@
                                                         "Set_DefaultLCID_variable": {
                                                             "runAfter": {},
                                                             "type": "SetVariable",
+                                                            "description": "A valid value is 1-9 digits without a leading zero, the same rule as the web part (regionalSettings.ts). Anything else gives 1044, so an invalid row never fails the run.",
                                                             "inputs": {
                                                                 "name": "DefaultLCID",
-                                                                "value": "@if(empty(items('For_each_setting')?['Value']), 1033, int(trim(items('For_each_setting')?['Value'])))"
+                                                                "value": "@int(if(and(and(not(empty(trim(string(coalesce(items('For_each_setting')?['Value'], ''))))), not(startsWith(trim(string(coalesce(items('For_each_setting')?['Value'], ''))), '0'))), and(lessOrEquals(length(trim(string(coalesce(items('For_each_setting')?['Value'], '')))), 9), empty(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(trim(string(coalesce(items('For_each_setting')?['Value'], ''))), '0', ''), '1', ''), '2', ''), '3', ''), '4', ''), '5', ''), '6', ''), '7', ''), '8', ''), '9', '')))), trim(string(coalesce(items('For_each_setting')?['Value'], ''))), '1044'))"
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "Case_DefaultTimeZone": {
+                                                    "case": "DefaultTimeZone",
+                                                    "actions": {
+                                                        "Set_DefaultTimeZone_variable": {
+                                                            "runAfter": {},
+                                                            "type": "SetVariable",
+                                                            "description": "A valid value is 1-9 digits without a leading zero, the same rule as the web part (regionalSettings.ts). Anything else gives 4, so an invalid row never fails the run.",
+                                                            "inputs": {
+                                                                "name": "DefaultTimeZone",
+                                                                "value": "@int(if(and(and(not(empty(trim(string(coalesce(items('For_each_setting')?['Value'], ''))))), not(startsWith(trim(string(coalesce(items('For_each_setting')?['Value'], ''))), '0'))), and(lessOrEquals(length(trim(string(coalesce(items('For_each_setting')?['Value'], '')))), 9), empty(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(trim(string(coalesce(items('For_each_setting')?['Value'], ''))), '0', ''), '1', ''), '2', ''), '3', ''), '4', ''), '5', ''), '6', ''), '7', ''), '8', ''), '9', '')))), trim(string(coalesce(items('For_each_setting')?['Value'], ''))), '4'))"
                                                             }
                                                         }
                                                     }
@@ -2837,20 +2852,38 @@
                                 ]
                             },
                             "type": "InitializeVariable",
-                            "description": "Fallback language for sites created through SPSiteManager when the order has no LCID. Overwritten by the DefaultLCID row in Provisioning Request Settings.",
+                            "description": "Language for orders without LCID. Overwritten by the DefaultLCID row in Provisioning Request Settings; 1044 when the row is missing or invalid, as in the web part.",
                             "inputs": {
                                 "variables": [
                                     {
                                         "name": "DefaultLCID",
                                         "type": "integer",
-                                        "value": 1033
+                                        "value": 1044
+                                    }
+                                ]
+                            }
+                        },
+                        "Initialize_DefaultTimeZone_variable": {
+                            "runAfter": {
+                                "Initialize_DefaultLCID_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "InitializeVariable",
+                            "description": "Time zone for orders without TimeZoneId. Overwritten by the DefaultTimeZone row in Provisioning Request Settings; 4 when the row is missing or invalid, as in the web part.",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "DefaultTimeZone",
+                                        "type": "integer",
+                                        "value": 4
                                     }
                                 ]
                             }
                         },
                         "Initialize_GroupJson_variable": {
                             "runAfter": {
-                                "Initialize_DefaultLCID_variable": [
+                                "Initialize_DefaultTimeZone_variable": [
                                     "Succeeded"
                                 ]
                             },

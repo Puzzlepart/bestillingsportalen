@@ -79,8 +79,11 @@ export function useEditableColumn(
         ['privacy', strings.Provision.PrivacyFieldOptionPrivate],
         ['externalSharing', false],
         ['guest', []],
-        ['language', strings.Provision.DefaultLanguage],
-        ['timeZone', strings.Provision.DefaultTimeZone],
+        // The user's own choice of LCID and time zone ID, when the web part
+        // allows it. Empty means the defaults from the settings - see
+        // resolveRegionalSettings.
+        ['language', null],
+        ['timeZone', null],
         ['hubSite', normalizeHubSiteId(props.pageContext.legacyPageContext.hubSiteId)],
         ['hubSiteTitle', hubSiteTitle],
         ['hubSiteUrl', ''],
