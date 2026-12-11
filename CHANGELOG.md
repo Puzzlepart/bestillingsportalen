@@ -108,6 +108,7 @@ Planlagt som **1.3.0**.
   - **Områder som finnes fra før, endres ikke.** Malen til et område kan ikke byttes etter at området er opprettet. «Gruppeområder» som ble kommunikasjonsområder, forblir kommunikasjonsområder. Skal de være gruppeområder, må de bestilles på nytt.
   - **Finne dem:** Bestillingene står i `Provisioning Requests` med typens visningsnavn i Space Type. `Get-PnPTenantSite -Identity <URL>` viser `Template` = `SITEPAGEPUBLISHING#0` for områder som ble kommunikasjonsområder.
   - **Samme feil i e-posten til bestilleren:** E-posten om at bestillingen er sendt til godkjenning (`ProcessApprovalRequest`) viste Teams-malen bare når typen het «Microsoft Teams Team». Ellers viste den områdemalen. Den bruker nå også `SpaceTypeInternal`. Typen heter «Microsoft Teams Team» i standardoppsettet, så der blir e-posten som før.
+  - **Dokumentasjonen** i [Datalagre](./Data-stores.md) sa at `SpaceType` inneholder internnavnene. Nå står det at `SpaceType` har visningsnavnet og `SpaceTypeInternal` internnavnet.
   - **Distribusjon:** Endringen krever nye versjoner av `ProcessProvisionRequest` og `ProcessApprovalRequest`. Begge distribueres av `deploy.ps1 -Upgrade`.
 
 ### Dokumentasjon
