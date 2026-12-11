@@ -104,6 +104,11 @@ Planlagt som **1.3.0**.
   - **Distribusjon:** Endringen krever ny SPFx-pakke og ny versjon av `ProcessProvisionRequest`. Begge distribueres av `deploy.ps1 -Upgrade`.
   - **Før oppgradering:** Kontroller `DefaultLCID` og `DefaultTimeZone` før du distribuerer den nye pakken. Verdier som noen har endret tidligere, gjelder fra nå av, og språket på et område kan ikke endres etterpå.
   - **Mer informasjon:** Se [Regionale innstillinger](./Regional-settings.md).
+- **«Gruppeområde» ble opprettet som kommunikasjonsområde**: Bestillinger av typen med `InternalTitle` = `Team Site` (i standardoppsettet «Gruppeområde») fikk malen `SITEPAGEPUBLISHING#0`, ikke `STS#3`. `ProcessProvisionRequest` valgte malen ut fra valgfeltet `SpaceType`. Webdelen skriver typens visningsnavn i det feltet, for eksempel «Gruppeområde», så malen ble bare `STS#3` når typen het «Team Site». Nå velges malen ut fra `SpaceTypeInternal`, som resten av flyten bruker.
+  - **Områder som finnes fra før, endres ikke.** Malen til et område kan ikke byttes etter at området er opprettet. «Gruppeområder» som ble kommunikasjonsområder, forblir kommunikasjonsområder. Skal de være gruppeområder, må de bestilles på nytt.
+  - **Finne dem:** Bestillingene står i `Provisioning Requests` med typens visningsnavn i Space Type. `Get-PnPTenantSite -Identity <URL>` viser `Template` = `SITEPAGEPUBLISHING#0` for områder som ble kommunikasjonsområder.
+  - **Samme feil i e-posten til bestilleren:** E-posten om at bestillingen er sendt til godkjenning (`ProcessApprovalRequest`) viste Teams-malen bare når typen het «Microsoft Teams Team». Ellers viste den områdemalen. Den bruker nå også `SpaceTypeInternal`. Typen heter «Microsoft Teams Team» i standardoppsettet, så der blir e-posten som før.
+  - **Distribusjon:** Endringen krever nye versjoner av `ProcessProvisionRequest` og `ProcessApprovalRequest`. Begge distribueres av `deploy.ps1 -Upgrade`.
 
 ### Dokumentasjon
 
