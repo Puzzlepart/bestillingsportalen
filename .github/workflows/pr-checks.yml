@@ -1,0 +1,129 @@
+# Checks a pull request before it is merged: that the SPFx solution builds and its tests
+# pass, that the ARM templates are valid JSON, that the PnP templates are valid XML and
+# that the PowerShell scripts parse. Runs on pull requests to any branch.
+#
+# Each check runs only when the pull request changes files it covers. The others are
+# skipped rather than left out, and a skipped job counts as passed - so a pull request
+# without such changes is never left waiting, even if the checks are made required.
+# A change to this workflow runs all of them.
+#
+# The JSON, XML and PowerShell checks are .github/scripts/check-syntax.ps1, which can
+# also be run locally.
+name: PR checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Find the changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      spfx: ${{ steps.filter.outputs.spfx }}
+      json: ${{ steps.filter.outputs.json }}
+      xml: ${{ steps.filter.outputs.xml }}
+      powershell: ${{ steps.filter.outputs.powershell }}
+    steps:
+      # Gets the pull request's changed files from the API, without a checkout
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            spfx:
+              - '.github/workflows/pr-checks.yml'
+              - 'Source/SharePointFramework/**'
+            json:
+              - '.github/workflows/pr-checks.yml'
+              - '.github/scripts/check-syntax.ps1'
+              - 'Source/ARMTemplates/**/*.json'
+            xml:
+              - '.github/workflows/pr-checks.yml'
+              - '.github/scripts/check-syntax.ps1'
+              - 'Source/Templates/**/*.xml'
+            powershell:
+              - '.github/workflows/pr-checks.yml'
+              - '**/*.ps1'
+
+  spfx:
+    name: SPFx build and tests
+    needs: changes
+    if: needs.changes.outputs.spfx == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Source/SharePointFramework/ProvisionWebParts
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The same Node.js version as the release workflow
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: Source/SharePointFramework/ProvisionWebParts/.nvmrc
+          cache: npm
+          cache-dependency-path: Source/SharePointFramework/*/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      # Runs the Heft tests, builds for production and packages the .sppkg
+      - name: Build
+        run: npm run build
+
+  json:
+    name: ARM templates are valid JSON
+    needs: changes
+    if: needs.changes.outputs.json == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the JSON files under Source/ARMTemplates/
+        shell: pwsh
+        run: ./.github/scripts/check-syntax.ps1 -Check Json
+
+  xml:
+    name: PnP templates are valid XML
+    needs: changes
+    if: needs.changes.outputs.xml == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the XML files under Source/Templates/
+        shell: pwsh
+        run: ./.github/scripts/check-syntax.ps1 -Check Xml
+
+  powershell:
+    name: PowerShell scripts parse
+    needs: changes
+    if: needs.changes.outputs.powershell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Parse every .ps1 file
+        shell: pwsh
+        run: ./.github/scripts/check-syntax.ps1 -Check PowerShell

@@ -341,6 +341,14 @@ Steget trengs ved førstegangsinstallasjon og ved oppgraderinger som gir ny appv
 ./deploy.ps1 -SkipTeamsApp
 ```
 
+Valget lagres ikke. Oppgi `-SkipTeamsApp` ved hver kjøring, også ved `-Upgrade`. Uten bryteren pakkes og publiseres appen.
+
+Kjør `Test-Installation.ps1` med samme bryter. Da står Teams-appen som `SKIPPED` i stedet for `WARNING`:
+
+```powershell
+./Test-Installation.ps1 -SkipTeamsApp
+```
+
 ## Videre: Konfigurasjonsveiledningen
 
 Den skriptede delen av installasjonen er nå ferdig. Resten — godkjenningsoppsett, deling med brukerne, støtte-Logic Apps, aktivering av maler/huber, administratorgruppe og en verifiserende testbestilling — gjøres uten Azure-tilganger og er beskrevet i **[Konfigurasjonsveiledningen](./Configuration-guide.md)**.
