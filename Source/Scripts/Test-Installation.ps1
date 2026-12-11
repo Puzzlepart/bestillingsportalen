@@ -597,6 +597,9 @@ function SplitClassifications([string]$Value) {
 # of 'Provisioning Requests'. With ApplyClassificationToSpace = true, ProcessProvisionRequest
 # also sends the class to Graph as the group's classification and ConfigureSpace sets it
 # on the site - which needs the classes in ClassificationList in Entra ID (Group.Unified).
+# Graph refuses POST /groups with a class that is not in ClassificationList, also when the
+# list is empty (verified 11.12.2026), so such a class is MISSING: every group and team
+# order with it fails. Sites without a group take any class (Set-PnPSite -Classification).
 # Read-only: the Entra ID part is one GET of /groupSettings with the Azure CLI.
 function CheckSiteClassification {
     $name = "SharePoint: classification"
@@ -610,6 +613,9 @@ function CheckSiteClassification {
         return
     }
 
+    # $blocking makes orders fail (MISSING), $problems does not (WARNING)
+    $blocking = @()
+    $blockingFixes = @()
     $problems = @()
     $fixes = @()
 
@@ -650,8 +656,19 @@ function CheckSiteClassification {
     }
 
     if ($null -eq $entraError) {
-        if ($apply -and $classificationList.Count -eq 0) {
-            $problems += "$applyClassificationSettingName is true, but Entra ID has no ClassificationList (Group.Unified) - Graph may reject the classification when the group is created"
+        if ($apply -and $classes.Count -gt 0) {
+            # Case-insensitive here: whether Graph tells casing apart is not verified, so only a
+            # class that is missing in any casing is taken as a sure failure. The comparison
+            # below still warns about a difference in casing.
+            $rejected = @($classes | Where-Object { $classificationList -notcontains $_ })
+            if ($rejected.Count -gt 0) {
+                $inEntra = if ($classificationList.Count -gt 0) { "ClassificationList in Entra ID ($($classificationList -join ', '))" } else { "Entra ID, which has no ClassificationList (Group.Unified)" }
+                $blocking += "$applyClassificationSettingName is true, but $($rejected -join ', ') from $siteClassificationsSettingName $(if ($rejected.Count -gt 1) { 'are' } else { 'is' }) not in $inEntra - Graph refuses to create a group or team with such a class ('Property classification has an invalid value'), so those orders fail"
+                $blockingFixes += "Add the classes to ClassificationList in Entra ID with the same spelling (Configuration-guide.md), or set $applyClassificationSettingName to false to only store the class on the request (the default)."
+            }
+        }
+        elseif ($apply -and $classificationList.Count -eq 0) {
+            $problems += "$applyClassificationSettingName is true, but Entra ID has no ClassificationList (Group.Unified) - Graph refuses a class that is not in it when the group is created"
             $fixes += "Set $applyClassificationSettingName to false to only store the class on the request (the default), or define ClassificationList in Entra ID (Configuration-guide.md)."
         }
         if ($classificationList.Count -gt 0) {
@@ -676,6 +693,10 @@ function CheckSiteClassification {
 
     $mode = if ($apply) { "$applyClassificationSettingName = true - set on the group and the site" } else { "$applyClassificationSettingName = false - only stored on the request" }
     $classText = if ($classes.Count -gt 0) { "Classes: $($classes -join ', ')" } else { "No classes" }
+    if ($blocking.Count -gt 0) {
+        RecordCheck -Name $name -Status MISSING -Detail "$(($blocking + $problems) -join '; ')" -Fix "$(($blockingFixes + $fixes) -join ' ')"
+        return
+    }
     if ($problems.Count -gt 0) {
         RecordCheck -Name $name -Status WARNING -Detail "$($problems -join '; ')" -Fix "$($fixes -join ' ')"
         return

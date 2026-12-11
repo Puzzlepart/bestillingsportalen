@@ -312,16 +312,22 @@ Innstillingen `ApplyClassificationToSpace` i `Provisioning Request Settings` avg
 
 **Før dere setter `ApplyClassificationToSpace` til `true`:**
 
-- Definer klassene i `ClassificationList` i Entra ID, med nøyaktig samme stavemåte som i `SiteClassifications`. Microsoft beskriver hvordan i [Microsoft Entra cmdlets for configuring group settings](https://learn.microsoft.com/en-us/entra/identity/users/groups-settings-cmdlets).
+- Definer klassene i `ClassificationList` i Entra ID, med nøyaktig samme stavemåte som i `SiteClassifications`. Ellers avviser Microsoft Graph gruppen, og bestillingen feiler. Microsoft beskriver hvordan i [Microsoft Entra cmdlets for configuring group settings](https://learn.microsoft.com/en-us/entra/identity/users/groups-settings-cmdlets).
 - Når `ClassificationList` har verdier, kopierer `SyncGroupSettings` den til `SiteClassifications` hver uke. Entra ID er da kilden, og endringer gjøres der. Er `ClassificationList` tom eller ikke satt, beholdes verdien dere har skrevet inn i `SiteClassifications`.
 - Klassifisering av grupper kan ikke kombineres med sensitivitetsetiketter. Når `EnableMIPLabels` er `true` i Entra ID, erstatter etikettene klassifiseringen på gruppene.
 - Send en testbestilling ([Steg 7](#steg-7-verifiser-med-en-testbestilling)) før dere slår det på i produksjon.
 
-> **Ikke verifisert:** Det er ikke testet mot en tenant om Microsoft Graph avviser en klasse som ikke står i `ClassificationList`, eller hvordan Graph og `Set-PnPSite -Classification` håndterer æ, ø og å. Med `false` lagres klassen bare som tekst i SharePoint, og der fungerer æ, ø og å som i andre tekstfelt. Skjemaet normaliserer klassene (Unicode NFC), slik at en «Å» skrevet på to ulike måter regnes som samme klasse.
+> **Verifisert i tenant 11.12.2026:**
+>
+> - Microsoft Graph avviser en klasse som ikke står i `ClassificationList`, også når listen er tom. Bestillinger av gruppe og team med en slik klasse får status `Space Creation Failed`. `StatusReason` har feilen fra Graph, «Property classification has an invalid value», og et hint om `ClassificationList`.
+> - Står klassen i listen, godtar Graph den, også med Å («Åpen»).
+> - Områder uten gruppe får klassen med `Set-PnPSite -Classification`, også med Å og uten liste i Entra ID.
+>
+> Med `false` lagres klassen bare som tekst i SharePoint, og der fungerer æ, ø og å som i andre tekstfelt. Skjemaet normaliserer klassene (Unicode NFC), slik at en «Å» skrevet på to ulike måter regnes som samme klasse.
 
-Når klassifisering er i bruk, sjekker `Test-Installation.ps1` oppsettet og advarer når:
+Når klassifisering er i bruk, sjekker `Test-Installation.ps1` oppsettet. Den gir `MISSING` når `ApplyClassificationToSpace` er `true` og en klasse i `SiteClassifications` ikke står i `ClassificationList`, også når listen er tom eller mangler. Da feiler alle bestillinger av gruppe og team med den klassen. Den advarer (`WARNING`) når:
 
-- `ApplyClassificationToSpace` er `true` og Entra ID mangler `ClassificationList`
+- `ApplyClassificationToSpace` er `true`, men `SiteClassifications` er tom, så ingen klasse settes
 - `SiteClassifications` og `ClassificationList` har ulike klasser, siden `SyncGroupSettings` da erstatter klassene ved neste kjøring
 - Entra ID har `EnableMIPLabels = true`
 - kolonnen `Classification` mangler
