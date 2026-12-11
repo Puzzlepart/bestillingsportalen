@@ -100,7 +100,17 @@
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">SiteClassifications</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Nettstedsklassifikasjoner konfigurert for tenanten.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Kommaseparert liste over klasser bestilleren kan velge i bestillingsskjemaet, for eksempel Åpen,Intern,Fortrolig. Tom verdi skjuler feltet. Kan fylles ut for hånd. Har Entra ID en ikke-tom ClassificationList, overskriver SyncGroupSettings verdien med den hver uke. Se Configuration-guide.md.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">ApplyClassificationToSpace</pnp:DataValue>
+      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">false (standard): klassen lagres bare på bestillingen, og ingenting sendes til Microsoft Graph. true: klassen settes også på Microsoft 365-gruppen og på området. Krever at klassene finnes i ClassificationList i Entra ID. Se Configuration-guide.md.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">HideSiteClassifications</pnp:DataValue>
+      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Skjul klassen for godkjenneren i godkjennings-e-posten, på godkjenningskortet i Teams og i e-posten til bestilleren om at bestillingen er sendt til godkjenning. Påvirker ikke bestillingsskjemaet.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">UseNamingConventions</pnp:DataValue>
@@ -114,12 +124,12 @@
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">DefaultTimeZone</pnp:DataValue>
       <pnp:DataValue FieldName="Value">4</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Har ingen virkning i dag. Webdelen sender alltid tidssone 4, (UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna. Se Regional-settings.md.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Tidssonen nye områder får. ID-ene står i listen Time Zones. Tom eller ugyldig verdi gir 4.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">DefaultLCID</pnp:DataValue>
       <pnp:DataValue FieldName="Value">1044</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Språk (LCID) som Logic Appen bruker når bestillingen mangler språk. Webdelen sender alltid 1044 (norsk bokmål), så verdien gjelder bare bestillinger som kommer inn på andre måter. Se Regional-settings.md.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Språket (LCID) nye områder får. Språket på et område kan ikke endres etterpå. LCID-ene står i listen Locales. Tom eller ugyldig verdi gir 1044.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableSensitivityLabels</pnp:DataValue>

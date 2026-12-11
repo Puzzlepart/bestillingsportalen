@@ -392,12 +392,16 @@ function SetAccessRequestSettings {
 }
 
 function SetSiteClassification {
-    if ($spaceTypeInternal -in "Office 365 Group", "Project") {
+    # The same group-backed types as the logic app's Check_space_type: their
+    # classification is set on the M365 group when it is created
+    if ($spaceTypeInternal -in "Office 365 Group", "Project", "Microsoft Teams Team") {
         Skip-Step "Space type '$spaceTypeInternal' carries its classification on the M365 group"
         return
     }
+    # ProcessProvisionRequest only passes a classification when the setting
+    # ApplyClassificationToSpace is true. Otherwise it stays on the request.
     if ($classification -eq "") {
-        Skip-Step "No classification on the request"
+        Skip-Step "No classification to set (none on the request, or ApplyClassificationToSpace is false)"
         return
     }
 

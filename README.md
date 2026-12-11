@@ -69,7 +69,7 @@ Installasjonen gjøres av en administrator med et PowerShell-skript, etterfulgt 
 **Rekkefølge**
 
 1. **Les [Teknisk løsningsbeskrivelse](./Teknisk-losningsbeskrivelse.md).** Den beskriver hva som installeres, hvilke tilganger installasjonen og driften krever, og kan brukes som underlag for sikkerhetsvurdering før dere begynner.
-2. **Hent installasjonspakken.** Last ned `bestillingsportalen-<versjon>.zip` fra [nyeste release](https://github.com/Puzzlepart/bestillingsportalen/releases) og pakk den ut. Den har alt installasjonen trenger, med SPFx-pakken ferdig bygd. Skriptene ligger i `Source/Scripts/`. En klone av repoet går også, men bygger SPFx-pakken selv og krever Node.js.
+2. **Hent installasjonspakken.** Last ned `bestillingsportalen-<versjon>.zip` fra [nyeste release](https://github.com/Puzzlepart/bestillingsportalen/releases) og pakk den ut. Den har alt installasjonen trenger, med SPFx-pakken ferdig bygd. Skriptene ligger i `Source/Scripts/`. En klone av repoet går også, men bygger SPFx-pakken selv og krever Node.js. Klon da `main` eller en versjonstag (`git clone --branch main …`). Standardgrenen `dev` har endringer som ikke er utgitt ennå.
 3. **Følg [Installasjonsveiledningen](./Deployment-guide.md).** `GenerateParameters.ps1` lager parameterfila fra tenanten du er logget inn i, `deploy.ps1 -Preflight` sjekker alle forutsetningene uten å installere noe, og `deploy.ps1` oppretter Azure-ressursene, SharePoint-området og SPFx-pakken.
 4. **Fortsett i [Konfigurasjonsveiledningen](./Configuration-guide.md).** Den tar over med godkjenningsoppsett, deling, aktivering av Teams-appen og en verifiserende testbestilling. Før testbestillingen sjekker `Test-Installation.ps1` installasjonen punkt for punkt uten å endre noe.
 

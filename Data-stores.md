@@ -51,6 +51,7 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | Teamify | Yes/No | Indikerer om området skal Teams-aktiveres. |
 | InternalChannel | Yes/No | Indikerer om området skal ha en intern kanal i Teams. |
 | ReadOnlyGroup | Yes/No | Indikerer om området skal ha en spesifikk gruppe med lesetilgang. |
+| Classification | Text | Klassen bestilleren valgte, blant verdiene i innstillingen `SiteClassifications` (f.eks. `Åpen`, `Intern`, `Fortrolig`). Tom når feltet ikke vises. Settes på gruppen og området bare når `ApplyClassificationToSpace` er `true`. Se [Klassifisering i bestillingsskjemaet](./Configuration-guide.md#merknad-klassifisering-i-bestillingsskjemaet). |
 | SensitivityLabelId | Text | ID til valgt sensitivitetsmerke. |
 | SensitivityLabelName | Text | Navn på valgt sensitivitetsmerke. |
 | SensitivityLabelLibraryId | Text | ID til sensitivitetsmerke for dokumentbibliotek. |
@@ -217,7 +218,7 @@ Denne listen lagrer oppbevaringsmerker som kan velges for SharePoint-dokumentbib
 
 ### Time Zones
 
-Denne listen lagrer alle tidssonene som kan velges og anvendes på et SharePoint-område.
+Denne listen lagrer alle tidssonene som kan anvendes på et SharePoint-område. Bestillingsskjemaet henter navnene på tidssonene herfra, og brukeren velger fra listen når webdelen har `allowRegionalChoice` på. Se [Regionale innstillinger](./Regional-settings.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
@@ -226,7 +227,7 @@ Denne listen lagrer alle tidssonene som kan velges og anvendes på et SharePoint
 
 ### Locales
 
-Denne listen lagrer alle språk/lokaler (LCID) som SharePoint Online støtter og som kan velges i webdel/Teams app.
+Denne listen lagrer alle språk/lokaler (LCID) som SharePoint Online støtter. Bestillingsskjemaet henter navnene på språkene herfra, og brukeren velger fra listen når webdelen har `allowRegionalChoice` på. Se [Regionale innstillinger](./Regional-settings.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|

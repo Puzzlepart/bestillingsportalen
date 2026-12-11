@@ -65,6 +65,35 @@ Failed to configure space using runbook: An error occured: One or more configura
 
 Azure Automation-connectoren returnerer HTTP 200 selv når runbook-jobben internt har status `Failed`. Etter `Configure_space` ligger derfor en egen `Check_runbook_status`-If som leser `body('Configure_space')?['properties']?['status']` og setter bestillingen til "Space Creation Failed" hvis jobben feilet. `Update_status_to_Space_Created` er kjedet etter denne sjekken, ikke etter `Configure_space` – ellers kunne en bestilling bli stemplet "Space Created" før `Terminate` rakk å stoppe kjøringen.
 
+## Feilhåndtering i godkjenningen (processapprovalrequest)
+
+`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode. Begge aktiveres når sendingen får status `Failed`:
+
+| Scope | Aktiveres når |
+|--|--|
+| `Handle_approval_send_error` | `Send_approval_email` feiler, for eksempel fordi e-posten ikke har noen mottaker |
+| `Handle_card_send_error` | `Post_approval_adaptive_card` feiler, for eksempel fordi kanalen ikke finnes |
+
+Hvert scope:
+
+1. Henter feilen fra handlingen som feilet, med `actions('<handling>')?['error']?['message']`. Er mottakerlisten tom, står årsaken i klartekst i stedet.
+2. Setter status `Not Submitted` og skriver årsaken i `Comments`.
+3. Sender bestilleren en e-post om at bestillingen ikke ble sendt til godkjenning.
+4. Avslutter kjøringen med `Failed` og feilkoden `ApprovalNotSent`. `Terminate` stopper også påminnelsesløkken.
+
+Status `Submitted` ville startet Logic Appen på nytt innen ett minutt, og feilen ville gjentatt seg i en løkke. Derfor blir statusen `Not Submitted`. Se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes) for hvordan bestillingen sendes på nytt.
+
+`TimedOut` håndteres av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
+
+### Statusoppdateringen kjører bare etter et svar
+
+`Update_status_-_from_approval` og `Update_status_-_from_teams` setter `Approved` eller `Rejected`. `runAfter` på dem tillater `Succeeded` og `Failed` fra `Set_Approver_*`:
+
+- `Failed` er med fordi `Set_Approver_*` og resultatkortet til bestilleren er «best effort». En feil der skal ikke stoppe statusoppdateringen.
+- `Skipped` er utelatt. `Set_Approver_*` får `Skipped` når sendingen feilet eller fikk tidsavbrudd, og da eier et av scopene over statusen.
+
+Før 1.3.0 var `Skipped` med. Statusoppdateringen kjørte da med tomt svar etter en feil eller et tidsavbrudd, og satte `Rejected`.
+
 ## Feilhåndtering i ConfigureSpace Runbook
 
 ConfigureSpace.ps1 runbook har også omfattende feilhåndtering for alle konfigurasjonsfunksjoner.
@@ -154,6 +183,10 @@ Når en forespørsel får status "Space Creation Failed":
 5. Ekspander de feilede stegene for å se detaljerte feilmeldinger
 
 ### Vanlige feilscenarier
+
+#### Status «Not Submitted» med «Godkjenningen kunne ikke sendes» i Comments
+- Godkjennings-e-posten eller Teams-kortet kunne ikke sendes, se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes)
+- Oftest: `ApproverEmail` er tom. `Test-Installation.ps1` melder `MISSING` for punktet `SharePoint: approver`
 
 #### "Failed to check if space exists"
 - Problem med tilkobling til SharePoint

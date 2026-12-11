@@ -58,6 +58,10 @@
     manually. Use this when the organisation does not use the Teams app, or manages it in
     the Teams admin center itself. Implied by -SkipSPFxDeploy.
 
+    The choice is not stored: give the switch on every run, -Upgrade included - without it
+    the Teams app is packaged and published. Check the installation with
+    Test-Installation.ps1 -SkipTeamsApp, which reports the app as SKIPPED.
+
 .PARAMETER BuildSPFx
     Build the SPFx packages (npm install and npm run build) even when a built .sppkg is
     already there. By default a solution is only built when its sharepoint/solution/

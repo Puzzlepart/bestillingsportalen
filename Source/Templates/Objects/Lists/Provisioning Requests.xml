@@ -19,6 +19,7 @@
         <FieldRef Name="RequestedBy" />
         <FieldRef Name="RequestedSource" />
         <FieldRef Name="Teamify" />
+        <FieldRef Name="Classification" />
         <FieldRef Name="SensitivityLabelName" />
         <FieldRef Name="SensitivityLabelLibraryName" />
         <FieldRef Name="RetentionLabelName" />
@@ -137,6 +138,7 @@
     <Field Type="Text" DisplayName="Sensitivity Label Library Name" MaxLength="255" ID="{e7b3a0d4-8e9b-4576-87a6-b5f0f8526f59}" StaticName="SensitivityLabelLibraryName" Name="SensitivityLabelLibraryName" />
     <Field Type="DateTime" DisplayName="Expiration Date" Format="DateOnly" FriendlyDisplayFormat="Disabled" ID="{7231cdee-ed49-4744-b6a6-29dc0764f7a5}" StaticName="ExpirationDate" Name="ExpirationDate" CalType="0" />
     <Field Type="Text" DisplayName="Space Display Name" MaxLength="255" ID="{0f9c9f53-942c-4a3e-ae0d-3383fcfe9224}" StaticName="SpaceDisplayName" Name="SpaceDisplayName" />
+    <Field Type="Text" DisplayName="Classification" Description="Klassen bestilleren valgte, blant verdiene i innstillingen SiteClassifications. Settes bare på området når ApplyClassificationToSpace er true." MaxLength="255" ID="{0f1c29c6-a6d7-408a-9d00-bdb2391c28c7}" StaticName="Classification" Name="Classification" />
     <Field Type="Text" DisplayName="Retention Label Name" MaxLength="255" ID="{692d4351-e455-4c50-a1eb-a9c7b1039f8f}" StaticName="RetentionLabelName" Name="RetentionLabelName" />
     <Field Type="Boolean" DisplayName="Apply PnP Template" ID="{b57481ca-7ede-40f8-a340-93ac62b9e79e}" StaticName="ApplyPnPTemplate" Name="ApplyPnPTemplate">
       <Default>0</Default>

@@ -57,6 +57,15 @@ Teksten i <span style="color:red">rødt</span> er Channel Id. Teksten i <span st
 
 Godkjenninger bruker nå adaptive cards i Teams. Gå tilbake til denne seksjonen hvis du senere ønsker å bytte til godkjennings-e-post.
 
+### Kontroller godkjenneren
+
+Kjør `Test-Installation.ps1` før den første bestillingen (se [Steg 7](#steg-7-verifiser-med-en-testbestilling)). Punktet `SharePoint: approver` viser hvem godkjenningen går til:
+
+- `MISSING`: Godkjenningen har ingen mottaker. `EnableAutoApproval` er av, Teams-kortet er ikke satt opp, og `ApproverEmail` er tom. Hver bestilling får da status `Not Submitted`.
+- `WARNING`: `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom, så godkjenningen går som e-post.
+
+Se [Når godkjenningen ikke kan sendes](./Approval-flow.md#når-godkjenningen-ikke-kan-sendes).
+
 ## Steg 2: Dele SharePoint-området
 
 Før Bestillingsportalen kan rulles ut, må SharePoint-området deles med alle brukerne som skal sende inn bestillinger.
@@ -84,7 +93,7 @@ Detaljer om disse:
 - **GetHubSites** – Henter alle Hub Sites i tenanten og oppretter dem som listeelementer i `Hub Sites`-listen.
 - **GetSiteTemplates** – Henter alle SharePoint Site Templates installert i tenanten og oppretter dem som listeelementer i `Site Templates`-listen.
 - **GetTeamsTemplates** – Henter Teams-maler konfigurert i Teams Admin Center og oppretter referanser til disse som listeelementer i `Teams Templates`-listen.
-- **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen.
+- **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen. `SiteClassifications` overskrives bare når Entra ID har en `ClassificationList` med verdier. Se [Klassifisering i bestillingsskjemaet](#merknad-klassifisering-i-bestillingsskjemaet).
 - **SyncLabels** – Henter alle sensitivitetsmerker fra Purview i tenanten og legger dem til i `IP Labels`-listen.
 
 > **MERK:** `ProcessGuestRequest` Logic App trigges automatisk når et nytt element legges til i `Guest Requests`-listen (1-min polling) og skal **ikke** kjøres manuelt. Det samme gjelder `ProcessApprovalRequest`, som trigges når en bestilling får status `Submitted`. Begge deployes som del av `deploy.ps1`.
@@ -147,19 +156,27 @@ Rediger listeelementet `EnableAutoApproval` og sett `Value`-kolonnen til `true`.
 
 Når brukere sender inn bestillinger via webdelen eller Teams-appen, settes statusen til `Approved`, og provisjoneringen starter umiddelbart. Kommer en bestilling inn som `Submitted` på en annen måte, godkjenner `ProcessApprovalRequest` den automatisk. Se [Slå av godkjenningen](./Approval-flow.md#slå-av-godkjenningen).
 
+## Språk og tidssone på nye områder (valgfritt)
+
+Nye områder får språket i `DefaultLCID` og tidssonen i `DefaultTimeZone` fra `Provisioning Request Settings`. Etter installasjon er verdiene 1044 (norsk bokmål) og 4 ((UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna).
+
+Bestem språket før løsningen tas i bruk, fordi språket på et område ikke kan endres etterpå. Hvis tenantens rot-område har et annet språk, les merknaden om rot-områdets språk i [Installasjonsveiledningen](./Deployment-guide.md) først.
+
+Hvordan du endrer verdiene, og hvordan brukerne kan velge selv, står i [Regionale innstillinger](./Regional-settings.md).
+
 ## Steg 7: Verifiser med en testbestilling
 
-**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet, rester av det som er fjernet i 1.3.0, registreringen i `bp_ProvisionUrls`, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
+**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet, rester av det som er fjernet i 1.3.0, registreringen i `bp_ProvisionUrls`, at godkjenningen har en mottaker, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
 
 ```powershell
 ./Test-Installation.ps1 -ParametersPath .\parameters-<tenant>.json
 ```
 
-Hvert punkt får `OK`, `MISSING`, `WARNING`, `UNKNOWN` eller `SKIPPED`, og en `Fix`-linje som sier hva som må gjøres. Rett opp alle `MISSING` og kjør skriptet på nytt — exit-koden er 0 når ingenting mangler. `UNKNOWN` betyr at et oppslag ikke fikk svar, som regel fordi kontoen mangler lesetilgang (SharePoint-administrator og Reader på ressursgruppen er nok). Godkjennings-Logic Appen `ProcessApprovalRequest` sjekkes sammen med de andre Logic Appene. Selve testbestillingen kan ikke sjekkes av skriptet, og står som `SKIPPED` med hva som må sjekkes for hånd. Etter `deploy.ps1 -SharePointOnly` kjøres skriptet med `-SharePointOnly`.
+Hvert punkt får `OK`, `MISSING`, `WARNING`, `UNKNOWN` eller `SKIPPED`, og en `Fix`-linje som sier hva som må gjøres. Rett opp alle `MISSING` og kjør skriptet på nytt — exit-koden er 0 når ingenting mangler. `UNKNOWN` betyr at et oppslag ikke fikk svar, som regel fordi kontoen mangler lesetilgang (SharePoint-administrator og Reader på ressursgruppen er nok). Godkjennings-Logic Appen `ProcessApprovalRequest` sjekkes sammen med de andre Logic Appene. Selve testbestillingen kan ikke sjekkes av skriptet, og står som `SKIPPED` med hva som må sjekkes for hånd. Etter `deploy.ps1 -SharePointOnly` kjøres skriptet med `-SharePointOnly`. Er installasjonen kjørt med `deploy.ps1 -SkipTeamsApp`, kjøres skriptet med `-SkipTeamsApp`. Da står Teams-appen som `SKIPPED`.
 
 Med `-TriggerLogicApps` kjører skriptet i tillegg Logic Apps med tidsstyrt trigger og venter på resultatet, som beskrevet i [Steg 3](#steg-3-kjørekonfigurere-støttende-logic-apps). Det er den raskeste måten å se at app-rollene og API-tilkoblingene faktisk virker, før testbestillingen. Kjøringene fyller listene slik de ellers gjør ukentlig, og det er det eneste skriptet da endrer. En kjøring som feiler, blir `MISSING`. Er app-rollene tildelt det siste døgnet, kan en 401/403 være token-cachen, og da sier `Fix`-linjen når det er verdt å prøve igjen.
 
-Med `-TestProvision` bestiller skriptet i tillegg et testområde og følger det til det er ferdig. Bestillingen legges i `Provisioning Requests`-listen med de samme feltene som webdelen fyller ut. Kontoen som er logget inn i SharePoint, blir eier og bestiller. Navnet er `BP-test <tidspunkt>`, og aliaset er `bptest<tidspunkt>`. Skriptet viser hver statusendring og registrerer resultatet i sjekklisten: `OK` ved `Space Created`, og `MISSING` med `StatusReason` ved `Space Creation Failed`. Til slutt sletter det testområdet: en Microsoft 365-gruppe slettes (kan gjenopprettes i 30 dager, og området følger med), og et vanlig område flyttes til papirkurven. Bestillingselementet beholdes som dokumentasjon.
+Med `-TestProvision` bestiller skriptet i tillegg et testområde og følger det til det er ferdig. Bestillingen legges i `Provisioning Requests`-listen med de samme feltene som webdelen fyller ut. Kontoen som er logget inn i SharePoint, blir eier og bestiller. Navnet er `BP-test <tidspunkt>`, og aliaset er `bptest<tidspunkt>`. Skriptet viser hver statusendring og registrerer resultatet i sjekklisten: `OK` ved `Space Created`, `MISSING` med `StatusReason` ved `Space Creation Failed`, og `MISSING` med `Comments` ved `Not Submitted`, det vil si når godkjenningen ikke kunne sendes. Til slutt sletter det testområdet: en Microsoft 365-gruppe slettes (kan gjenopprettes i 30 dager, og området følger med), og et vanlig område flyttes til papirkurven. Bestillingselementet beholdes som dokumentasjon.
 
 ```powershell
 ./Test-Installation.ps1 -ParametersPath .\parameters-<tenant>.json -TriggerLogicApps -TestProvision
@@ -178,7 +195,7 @@ Når sjekklisten er ren, sender du testbestillingen. Send en bestilling gjennom 
 2. Send inn en testbestilling via webdelen eller Teams-appen — gjerne av en type med Teams-avhuking og hub-tilknytning, så testes mest mulig.
 3. Godkjenn bestillingen (godkjennings-e-post eller Teams-kort, avhengig av Steg 1).
 4. Følg statusfeltet i `Provisioning Requests`-listen: `Submitted` → `Approved` → `Space Creation` → `Space Created`. Logic App-en kjører på 1-minutts polling og gruppeprovisjonering har innebygde ventetider, så regn med 10–15 minutter totalt.
-5. Verifiser resultatet: området/teamet finnes, riktige eiere og medlemmer, hub-tilknytning og regionale innstillinger (norsk språk/tidssone) er på plass, og bestilleren har fått e-post og adaptivt kort.
+5. Verifiser resultatet: området/teamet finnes, riktige eiere og medlemmer, hub-tilknytning og regionale innstillinger (språket og tidssonen fra `DefaultLCID` og `DefaultTimeZone`) er på plass, og bestilleren har fått e-post og adaptivt kort.
 6. Ved **`Space Creation Failed`**: les `StatusReason`-feltet på bestillingen — det navngir steget som feilet og feilmeldingen. For runbook-feil: åpne `ConfigureSpace`-jobben i Automation-kontoen og les stegtabellen nederst i loggen (`Succeeded`/`Skipped`/`Failed` per konfigurasjonssteg). Se [Feilhåndtering](./Error-handling.md).
 
 > **Det første døgnet etter installasjon kan gi falske feil.** App-rollene tildeles under deployen, men managed identity-tokens utstedes med rollene som gjaldt på utstedelsestidspunktet og caches i opptil ~24 timer i Azure-infrastrukturen. De første timene kan Logic Apps og runbooks derfor få sporadiske 401/403 eller Graph-feil av typen `Roles on the request ''` — også blandet, der noen kall lykkes og andre feiler i samme kjøring — selv om alt er riktig konfigurert. Dette leger seg selv senest 24 timer etter tildelingen. Feiler testbestillingen med slike symptomer på installasjonsdagen: ikke feilsøk konfigurasjonen — vent, og test på nytt neste dag.
@@ -239,17 +256,15 @@ Ingen kode leste eller skrev disse kolonnene:
 
 `Enabled` i `Site Templates` og `Hub Sites` skulle styre hvilke maler og hub-områder brukerne så. Brukerne velger dem ikke, se [Steg 4](#steg-4-valgfritt-koble-typene-til-et-hub-område). `Enabled` i `IP Labels` virker fortsatt.
 
-### Ikke fjernet: klassifisering, blokkerte ord og navn per Teams-mal
+### Ikke fjernet: blokkerte ord
 
-Disse leses ikke i dag, men er beholdt fordi arbeid som pågår, tar dem i bruk:
+`CustomBlockedWords` og kolonnen `BlockedWordsValue` er beholdt. `SyncGroupSettings` henter de blokkerte ordene fra Entra ID hit, sammen med klassene i `SiteClassifications`. Webdelen sjekker ikke områdenavnet mot dem i dag, men trenger dem hvis den skal gjøre det.
 
-- `SiteClassifications` og Logic Appen `SyncGroupSettings`: Klassifisering i bestillingsskjemaet skal bygge på dem.
-- `CustomBlockedWords` og kolonnen `BlockedWordsValue`: `SyncGroupSettings` henter de blokkerte ordene fra Entra ID hit. Webdelen sjekker ikke områdenavnet mot dem i dag, men trenger dem hvis den skal gjøre det.
-- Navnekolonnene i `Teams Templates` (`Prefix Text`, `Suffix Text` og attributtkolonnene): Navnekonvensjon per Teams-mal skal tas i bruk i webdelen. Se [Navnekonvensjoner](./Naming-conventions.md).
+Disse ble heller ikke lest før 1.3.0, men er tatt i bruk i samme versjon:
 
-### Ikke fjernet: språk og tidssone
-
-`DefaultTimeZone` og `DefaultLCID` er ikke fjernet. Webdelen sender i dag alltid språk 1044 (norsk bokmål) og tidssone 4. `DefaultLCID` brukes bare for bestillinger som kommer inn uten språk. Se [Regionale innstillinger](./Regional-settings.md).
+- `SiteClassifications` og Logic Appen `SyncGroupSettings`: klassifisering i bestillingsskjemaet. Se [Klassifisering i bestillingsskjemaet](#merknad-klassifisering-i-bestillingsskjemaet).
+- `Prefix Text` og `Suffix Text` i `Teams Templates`: navnekonvensjon per Teams-mal. Attributtkolonnene leses fortsatt ikke. Se [Navnekonvensjoner](./Naming-conventions.md).
+- `DefaultLCID` og `DefaultTimeZone`: språk og tidssone på nye områder. Se [Regionale innstillinger](./Regional-settings.md).
 
 ## Merknad: Bestillings-webdelen følger denne løsningen
 
@@ -269,6 +284,92 @@ Gruppen opprettes **ikke** automatisk — verken av `deploy.ps1` eller av PnP-ma
 > **Tenanter med Prosjektportalen 365:** Porteføljer provisjonert med PP365 ≤ 1.13 har allerede gruppen — `Bestillingsportalen` på norske installasjoner, **`Provision portal`** på engelske (sett i så fall `provisionAccessGroupTitle` til den engelske tittelen). Fra og med PP365 1.14 provisjonerer ikke PP365-malen gruppen lenger; eksisterende grupper består.
 
 > **Oppgradering i tenanter med Prosjektportalen 365:** Til og med PP365 1.14 fulgte webdelen med PP365-pakken `pp-portfolio-web-parts`, med samme komponent-id. Appkatalogen tillater ikke to pakker som registrerer samme komponent — oppgrader derfor **først** Prosjektportalen 365 til en versjon uten webdelen, og distribuer **deretter** denne pakken, i samme vedlikeholdsvindu. Eksisterende Bestillingsportalen-sider viser «finner ikke komponenten» i mellomtiden og virker igjen så snart denne pakken er distribuert (komponent-id-en er beholdt). Oppdater til slutt Teams-appen fra denne pakken (se under).
+
+## Merknad: Klassifisering i bestillingsskjemaet
+
+Bestilleren kan velge en klasse for området, for eksempel Åpen, Intern eller Fortrolig. Klassen lagres i kolonnen `Classification` på bestillingen i `Provisioning Requests`. Som standard brukes den ikke til noe mer, og det trengs ingen innstillinger i Entra ID.
+
+### Slå på feltet
+
+1. Gå til `Provisioning Request Settings`-listen på Bestillingsportalen-området.
+2. Rediger listeelementet `SiteClassifications` og sett `Value` til klassene, skilt med komma, for eksempel `Åpen,Intern,Fortrolig`. Klassene vises i den rekkefølgen de står. Mellomrom rundt kommaene fjernes, og en klasse som står to ganger, vises én gang.
+3. Åpne bestillingsskjemaet i en ny fane. Innstillingene mellomlagres i nettleserøkten.
+
+Står `SiteClassifications` tom, vises ikke feltet, og skjemaet er som før.
+
+Feltet er obligatorisk når det vises. Vil dere gjøre det valgfritt eller skjule det, åpner dere egenskapene til webdelen, velger **Konfigurer felter** og endrer **Påkrevd felt** eller **Skjul felt** på raden `classification`. I Teams-appen setter dere `required` eller `hidden` på raden med `"fieldName": "classification"` i `fields` i `SiteAssets/TeamsAppConfig.json`. Finnes ikke raden der, legger dere den til.
+
+Feltet krever kolonnen `Classification` i `Provisioning Requests`. Kolonnen kommer med PnP-malen når du kjører `deploy.ps1 -Upgrade` og svarer `y` på spørsmålet om å anvende malen. Mangler kolonnen, skjuler skjemaet feltet, slik at bestillinger ikke feiler, og `Test-Installation.ps1` advarer om det.
+
+### To moduser: `ApplyClassificationToSpace`
+
+Innstillingen `ApplyClassificationToSpace` i `Provisioning Request Settings` avgjør om klassen bare lagres, eller også settes på gruppen og området. Bare verdien `true` slår den på.
+
+| Verdi | Hva skjer med klassen | Krav i Entra ID |
+| --- | --- | --- |
+| `false` (standard) | Lagres bare på bestillingen. `ProcessProvisionRequest` sender `classification: null` til Microsoft Graph, og `ConfigureSpace` setter ingen klassifisering på området. | Ingen. |
+| `true` | Settes som `classification` på Microsoft 365-gruppen når den opprettes (typene `Office 365 Group`, `Project` og `Microsoft Teams Team`, også når et team klones). For områder uten gruppe setter `ConfigureSpace` den med `Set-PnPSite -Classification`. | `ClassificationList` i innstillingen `Group.Unified`, med de samme klassene. |
+
+**Før dere setter `ApplyClassificationToSpace` til `true`:**
+
+- Definer klassene i `ClassificationList` i Entra ID, med nøyaktig samme stavemåte som i `SiteClassifications`. Microsoft beskriver hvordan i [Microsoft Entra cmdlets for configuring group settings](https://learn.microsoft.com/en-us/entra/identity/users/groups-settings-cmdlets).
+- Når `ClassificationList` har verdier, kopierer `SyncGroupSettings` den til `SiteClassifications` hver uke. Entra ID er da kilden, og endringer gjøres der. Er `ClassificationList` tom eller ikke satt, beholdes verdien dere har skrevet inn i `SiteClassifications`.
+- Klassifisering av grupper kan ikke kombineres med sensitivitetsetiketter. Når `EnableMIPLabels` er `true` i Entra ID, erstatter etikettene klassifiseringen på gruppene.
+- Send en testbestilling ([Steg 7](#steg-7-verifiser-med-en-testbestilling)) før dere slår det på i produksjon.
+
+> **Ikke verifisert:** Det er ikke testet mot en tenant om Microsoft Graph avviser en klasse som ikke står i `ClassificationList`, eller hvordan Graph og `Set-PnPSite -Classification` håndterer æ, ø og å. Med `false` lagres klassen bare som tekst i SharePoint, og der fungerer æ, ø og å som i andre tekstfelt. Skjemaet normaliserer klassene (Unicode NFC), slik at en «Å» skrevet på to ulike måter regnes som samme klasse.
+
+Når klassifisering er i bruk, sjekker `Test-Installation.ps1` oppsettet og advarer når:
+
+- `ApplyClassificationToSpace` er `true` og Entra ID mangler `ClassificationList`
+- `SiteClassifications` og `ClassificationList` har ulike klasser, siden `SyncGroupSettings` da erstatter klassene ved neste kjøring
+- Entra ID har `EnableMIPLabels = true`
+- kolonnen `Classification` mangler
+
+Runbooken `CustomerSpecific` får alltid klassen fra bestillingen i parameteren `classification`, uansett modus. Kundetilpasninger kan derfor bruke klassen selv om den ikke settes på området.
+
+### Klassen i godkjenningen
+
+Godkjenneren ser klassen på godkjenningskortet i Teams og i godkjennings-e-posten. Bestilleren ser den i e-posten om at bestillingen er sendt til godkjenning. Sett `HideSiteClassifications` til `true` for å skjule klassen i alle tre. Innstillingen påvirker ikke skjemaet.
+
+### Bruke klassen til å velge sensitivitetsetikett
+
+Når dere tar i bruk sensitivitetsetiketter ([Sensitivitetsmerker](./Sensitivity-labels.md)), kan klassen på bestillingene brukes til å merke områdene som allerede er opprettet. Hver bestilling har:
+
+- `Classification`: klassen bestilleren valgte
+- `SiteURL`: adressen til området
+- `GroupId`: Microsoft 365-gruppen, for områder med gruppe
+
+Skriptet nedenfor leser bestillingene og viser hvilken etikett hvert område ville fått. Etikett-ID-ene finner dere i kolonnen `Label Id` i `IP Labels`-listen etter at `SyncLabels` har kjørt. Fjern `#` foran `Set-PnPTenantSite` når listen ser riktig ut. Det er samme kall som `ConfigureSpace` bruker, og for områder med gruppe følger etiketten med til gruppen. Bestillinger fra før denne versjonen har ingen klasse og hoppes over.
+
+```powershell
+# Klasse -> etikett-ID (Label Id i IP Labels-listen)
+$labelByClass = @{
+    'Åpen'      = '<etikett-id>'
+    'Intern'    = '<etikett-id>'
+    'Fortrolig' = '<etikett-id>'
+}
+
+$bp = Connect-PnPOnline -Url "https://<tenant>.sharepoint.com/sites/bestillingsportalen" -ClientId <your-pnp-app-id> -Interactive -ReturnConnection
+$admin = Connect-PnPOnline -Url "https://<tenant>-admin.sharepoint.com" -ClientId <your-pnp-app-id> -Interactive -ReturnConnection
+
+$requests = Get-PnPListItem -List "Provisioning Requests" -PageSize 500 -Connection $bp |
+    Where-Object { $_.FieldValues['Status'] -eq 'Space Created' -and $_.FieldValues['Classification'] }
+
+foreach ($request in $requests) {
+    $class = $request.FieldValues['Classification']
+    $siteUrl = $request.FieldValues['SiteURL'].Url
+    $labelId = $labelByClass[$class]
+    if (-not $labelId -or -not $siteUrl) {
+        Write-Warning "Bestilling $($request.Id): ingen etikett for '$class' eller ingen områdeadresse"
+        continue
+    }
+    Write-Host "$siteUrl (gruppe $($request.FieldValues['GroupId'])): $class -> $labelId"
+    # Set-PnPTenantSite -Identity $siteUrl -SensitivityLabel $labelId -Connection $admin
+}
+```
+
+Skriptet krever PowerShell 7.4 og PnP.PowerShell, slik som `deploy.ps1`. Lagre det som UTF-8, så æ, ø og å i klassenavnene leses riktig. Kontoen må være SharePoint-administrator. For områder med gruppe kan dere kontrollere etiketten etterpå ved å lese `assignedLabels` på gruppen (`GroupId`), slik `ConfigureSpace` gjør.
 
 ## Merknad: Webdelen Samarbeidsparter
 

@@ -34,6 +34,11 @@
     packages. For an environment installed with deploy.ps1 -SharePointOnly where the
     Azure part is not in place yet. No subscription access is needed.
 
+.PARAMETER SkipTeamsApp
+    Do not check the Teams app: it is reported as SKIPPED ("-SkipTeamsApp: the Teams app
+    is not used") instead of a WARNING asking for it. Use it for an installation deployed
+    with deploy.ps1 -SkipTeamsApp, where the organisation does not use the Teams app.
+
 .PARAMETER TriggerLogicApps
     Also RUN the logic apps that run on a schedule (Recurrence trigger: GetHubSites,
     GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings, SyncLabels - found from
@@ -107,12 +112,17 @@
 .EXAMPLE
     ./Test-Installation.ps1 -SharePointOnly
     After deploy.ps1 -SharePointOnly: check the SharePoint part, skip Azure.
+
+.EXAMPLE
+    ./Test-Installation.ps1 -SkipTeamsApp
+    After deploy.ps1 -SkipTeamsApp: report the Teams app as SKIPPED.
 #>
 param
 (
     [Parameter(Mandatory = $false)]
     [string]$ParametersPath = ".\parameters.json", # Parameter file the environment was deployed from
     [switch]$SharePointOnly, # Check the SharePoint part only - see the help
+    [switch]$SkipTeamsApp, # Report the Teams app as SKIPPED - for deploy.ps1 -SkipTeamsApp, see the help
     [switch]$TriggerLogicApps, # Also run the scheduled logic apps and wait for the results - see the help
     [ValidateRange(1, 120)]
     [int]$LogicAppTimeoutMinutes = 10, # With -TriggerLogicApps: total wait for the runs
@@ -171,6 +181,11 @@ $defaultTeamSettingsName = "DefaultTeamSettings"
 # The settings objects ProcessProvisionRequest passes on to Graph; keep in sync with its
 # Build_DefaultTeamSettings_body action
 $teamSettingsKeys = @("memberSettings", "guestSettings", "messagingSettings", "funSettings")
+$siteClassificationsSettingName = "SiteClassifications"
+$applyClassificationSettingName = "ApplyClassificationToSpace"
+# The Group.Unified directory setting template in Entra ID, which holds ClassificationList
+# and EnableMIPLabels
+$groupUnifiedTemplateId = "62375ab9-6b52-47ed-826b-58e47e0e304b"
 # What 1.3.0 removes from an existing installation - the same file deploy.ps1's
 # post-deploy script PostDeploy/1.3.0.ps1 removes it from. Anything still there means the
 # script has not run, or failed.
@@ -446,6 +461,14 @@ function ReadSetting([string]$Title) {
     return $value
 }
 
+# An LCID or time zone ID read the way the web part (regionalSettings.ts) and
+# ProcessProvisionRequest read it: 1-9 digits without a leading zero, otherwise the fallback.
+function RegionalId([string]$Value, [int]$Fallback) {
+    $text = "$Value".Trim()
+    if ($text -match '^[1-9][0-9]{0,8}$') { return [int]$text }
+    return $Fallback
+}
+
 # The version stamp is written by deploy.ps1's StampInstalledVersion - and only when no
 # component FAILED, so a missing stamp also says the last run did not finish cleanly.
 function CheckInstalledVersion {
@@ -514,6 +537,158 @@ function CheckDefaultTeamSettings {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
+}
+
+# Who ProcessApprovalRequest sends the approval to, read the way the logic app reads it:
+# - EnableAutoApproval on (anything but empty and 'false'): nobody, the request is approved
+# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel
+# - otherwise an approval email to ApproverEmail
+# An email without a recipient fails at once, and the request gets status Not Submitted
+# (Approval-flow.md) - so catch it here, before the first order.
+function CheckApprover {
+    $name = "SharePoint: approver"
+    if (-not (RequireSiteConnection $name)) { return }
+    $where = "in '$requestSettingsListName' (Configuration-guide.md, Steg 1)"
+
+    $autoApproval = ReadSetting 'EnableAutoApproval'
+    if ($autoApproval -and $autoApproval -cne 'false') {
+        RecordCheck -Name $name -Status OK -Detail "EnableAutoApproval is on - requests are approved without an approver"
+        return
+    }
+
+    # The logic app reads PostToTeams with bool(): 'true' in any casing is on
+    $postToTeams = (ReadSetting 'PostToTeams') -eq 'true'
+    $teamsMissing = @(@('TeamsTeamID', 'TeamsChannelID') | Where-Object { -not (ReadSetting $_) })
+    if ($postToTeams -and $teamsMissing.Count -eq 0) {
+        RecordCheck -Name $name -Status OK -Detail "Teams card in the channel in TeamsChannelID - the service account must be a member of the team"
+        return
+    }
+    $teamsText = if ($postToTeams) { "PostToTeams is on, but $($teamsMissing -join ' and ') $(if ($teamsMissing.Count -gt 1) { 'are' } else { 'is' }) empty, so approvals go by email" } else { "PostToTeams is off" }
+    $teamsFix = "Set $($teamsMissing -join ' and ') $where, or set PostToTeams to false to use the approval email on purpose."
+
+    $approverEmail = ReadSetting 'ApproverEmail'
+    if ($approverEmail) {
+        if ($postToTeams) {
+            RecordCheck -Name $name -Status WARNING -Detail "$teamsText to $approverEmail" -Fix $teamsFix
+            return
+        }
+        RecordCheck -Name $name -Status OK -Detail "Approval email to $approverEmail"
+        return
+    }
+    $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
+    RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - every order gets status Not Submitted" -Fix $fix
+}
+
+# A comma-separated list of classes, as SiteClassifications and ClassificationList hold
+# them, split the way the order form splits it: trimmed, NFC-normalized (a precomposed
+# A-ring and 'A' plus a combining ring are the same class) and without duplicates.
+function SplitClassifications([string]$Value) {
+    $classes = @()
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $classes }
+    foreach ($part in ($Value -split '[,\r\n]+')) {
+        $class = $part.Normalize([System.Text.NormalizationForm]::FormC).Trim()
+        if ($class -and $classes -cnotcontains $class) { $classes += $class }
+    }
+    return $classes
+}
+
+# Classification (SiteClassifications, ApplyClassificationToSpace). The order form offers
+# the classes in SiteClassifications and stores the choice in the Classification column
+# of 'Provisioning Requests'. With ApplyClassificationToSpace = true, ProcessProvisionRequest
+# also sends the class to Graph as the group's classification and ConfigureSpace sets it
+# on the site - which needs the classes in ClassificationList in Entra ID (Group.Unified).
+# Read-only: the Entra ID part is one GET of /groupSettings with the Azure CLI.
+function CheckSiteClassification {
+    $name = "SharePoint: classification"
+    if (-not (RequireSiteConnection $name)) { return }
+
+    $classes = @(SplitClassifications (ReadSetting $siteClassificationsSettingName))
+    # The same reading as the logic app: only 'true', in any casing, turns it on
+    $apply = "$(ReadSetting $applyClassificationSettingName)" -eq 'true'
+    if ($classes.Count -eq 0 -and -not $apply) {
+        RecordCheck -Name $name -Status OK -Detail "Not in use - $siteClassificationsSettingName is empty, so the order form has no classification field"
+        return
+    }
+
+    $problems = @()
+    $fixes = @()
+
+    if ($classes.Count -eq 0) {
+        $problems += "$applyClassificationSettingName is true, but $siteClassificationsSettingName is empty - the order form has no classification field, so nothing is set"
+        $fixes += "Fill in $siteClassificationsSettingName, or set $applyClassificationSettingName to false."
+    }
+    else {
+        $hasColumn = @(Get-PnPField -List "Provisioning Requests" -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $_.InternalName -eq 'Classification' }).Count -gt 0
+        if (-not $hasColumn) {
+            $problems += "'Provisioning Requests' has no Classification column - the order form hides the field until it has"
+            $fixes += "Run deploy.ps1 -Upgrade and answer y to apply the PnP template, which adds the column."
+        }
+    }
+
+    # Entra ID: ClassificationList and EnableMIPLabels in the Group.Unified setting. No
+    # Group.Unified setting at all means neither is set.
+    $entraError = $null
+    $classificationList = @()
+    $mipLabels = $false
+    if (-not $script:cliSignedIn) {
+        $entraError = "the Azure CLI is not signed in"
+    }
+    else {
+        $result = GraphGet "groupSettings"
+        if (-not $result.Ok) {
+            $entraError = "could not read /groupSettings ($($result.Error))"
+        }
+        else {
+            $unified = @($result.Data.value) | Where-Object { "$($_.templateId)" -eq $groupUnifiedTemplateId -or "$($_.displayName)" -eq 'Group.Unified' } | Select-Object -First 1
+            if ($null -ne $unified) {
+                $values = @{}
+                foreach ($setting in @($unified.values)) { $values["$($setting.name)"] = "$($setting.value)" }
+                $classificationList = @(SplitClassifications $values['ClassificationList'])
+                $mipLabels = "$($values['EnableMIPLabels'])".Trim() -eq 'true'
+            }
+        }
+    }
+
+    if ($null -eq $entraError) {
+        if ($apply -and $classificationList.Count -eq 0) {
+            $problems += "$applyClassificationSettingName is true, but Entra ID has no ClassificationList (Group.Unified) - Graph may reject the classification when the group is created"
+            $fixes += "Set $applyClassificationSettingName to false to only store the class on the request (the default), or define ClassificationList in Entra ID (Configuration-guide.md)."
+        }
+        if ($classificationList.Count -gt 0) {
+            $notInEntra = @($classes | Where-Object { $classificationList -cnotcontains $_ })
+            $notInSetting = @($classificationList | Where-Object { $classes -cnotcontains $_ })
+            if ($notInEntra.Count -gt 0 -or $notInSetting.Count -gt 0) {
+                $problems += "$siteClassificationsSettingName ($($classes -join ', ')) differs from ClassificationList in Entra ID ($($classificationList -join ', ')) - SyncGroupSettings replaces it with ClassificationList at its next weekly run"
+                $fixes += "Use the same classes in both, with the same spelling and casing - or empty ClassificationList in Entra ID to keep the classes typed in $siteClassificationsSettingName."
+            }
+        }
+        if ($mipLabels) {
+            if ($apply) {
+                $problems += "Entra ID has EnableMIPLabels = true: sensitivity labels replace classification on Microsoft 365 groups, so the classification $applyClassificationSettingName = true sends to Graph may be rejected or have no effect"
+                $fixes += "Set $applyClassificationSettingName to false and use sensitivity labels (EnableSensitivityLabels, Sensitivity-labels.md) - the class on the request can pick the label."
+            }
+            else {
+                $problems += "Entra ID has EnableMIPLabels = true - the class is only stored on the request, which works, but sensitivity labels are available for groups"
+                $fixes += "Nothing to fix if this is intended. To label the spaces, use sensitivity labels (EnableSensitivityLabels) - Configuration-guide.md shows how the class can pick the label."
+            }
+        }
+    }
+
+    $mode = if ($apply) { "$applyClassificationSettingName = true - set on the group and the site" } else { "$applyClassificationSettingName = false - only stored on the request" }
+    $classText = if ($classes.Count -gt 0) { "Classes: $($classes -join ', ')" } else { "No classes" }
+    if ($problems.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$($problems -join '; ')" -Fix "$($fixes -join ' ')"
+        return
+    }
+    if ($null -ne $entraError) {
+        if ($apply) {
+            RecordCheck -Name $name -Status UNKNOWN -Detail "$classText; $mode - Entra ID not checked: $entraError" -Fix "Check that ClassificationList in Entra ID (Group.Unified) holds the same classes, or set $applyClassificationSettingName to false."
+            return
+        }
+        RecordCheck -Name $name -Status OK -Detail "$classText; $mode (Entra ID not checked: $entraError)"
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "$classText; $mode"
 }
 
 # Settings, columns and lists 1.3.0 removes. Nothing reads them, so they do no harm -
@@ -793,11 +968,18 @@ function CheckSpfxPackages {
 # Reading the Teams app catalog needs AppCatalog.Read.All (or Directory.Read.All) - the
 # PnP app only has it where AppCatalog.ReadWrite.All was granted for publishing, and the
 # Azure CLI's token rarely does. Tried with both; a refusal is a WARNING saying it could
-# not be checked, never a MISSING: many tenants upload the app by hand, or skip it.
+# not be checked, never a MISSING: many tenants upload the app by hand. An installation
+# deployed with -SkipTeamsApp has no app on purpose: -SkipTeamsApp here makes it SKIPPED.
 function CheckTeamsApp {
+    # Shown on the two WARNINGs a tenant without the app would otherwise get on every run
+    $notUsedHint = " Not used by the organisation (deploy.ps1 -SkipTeamsApp)? Run this script with -SkipTeamsApp."
     foreach ($solution in (GetSpfxSolutions)) {
         $manifestPath = Join-Path $solution.FullName "teams/manifest.json"
         if (-not (Test-Path $manifestPath)) { continue }
+        if ($SkipTeamsApp) {
+            RecordCheck -Name "Teams app: $($solution.Name)" -Status SKIPPED -Detail "-SkipTeamsApp: the Teams app is not used"
+            continue
+        }
         RunCheck "Teams app: $($solution.Name)" {
             $name = "Teams app: $($solution.Name)"
             $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
@@ -825,12 +1007,12 @@ function CheckTeamsApp {
             if ($null -eq $apps) {
                 # The usual case: neither token carries a scope that may read the catalog
                 $why = if (@($reasons | Where-Object { $_ -notmatch '(?i)403|Forbidden' }).Count -eq 0) { "neither the PnP app nor the Azure CLI has AppCatalog.Read.All - normal, nothing to fix" } else { $reasons -join '; ' }
-                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck"
+                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck$notUsedHint"
                 return
             }
             $app = $apps | Select-Object -First 1
             if ($null -eq $app) {
-                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md. Ignore this if the organisation does not use the Teams app."
+                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md.$notUsedHint"
                 return
             }
             $versions = @($app.appDefinitions.version)
@@ -1389,6 +1571,9 @@ function TestProvisioning {
     $autoApproval = $autoApprovalValue -and $autoApprovalValue -cne 'false'
     $managedPath = ReadSetting 'SPOManagedPath'
     if (-not $managedPath) { $managedPath = $parameters.managedPath.Value }
+    # Language and time zone as in the web part: DefaultLCID and DefaultTimeZone, or 1044 and 4
+    $lcid = RegionalId (ReadSetting 'DefaultLCID') 1044
+    $timeZoneId = RegionalId (ReadSetting 'DefaultTimeZone') 4
 
     $stamp = Get-Date -Format 'yyyyMMddHHmmss'
     $alias = "bptest$stamp"
@@ -1422,8 +1607,8 @@ function TestProvisioning {
         SiteURL                 = "$siteUrl, $siteUrl"
         SiteAlias               = $alias
         MailboxAlias            = $alias
-        TimeZoneId              = 4
-        LCID                    = 1044
+        TimeZoneId              = $timeZoneId
+        LCID                    = $lcid
         JoinHub                 = $false
         HubSiteTitle            = ''
         HubSite                 = ''
@@ -1434,7 +1619,7 @@ function TestProvisioning {
     }
 
     Write-Host ""
-    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
+    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner, LCID $lcid, time zone $timeZoneId - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
     $created = Add-PnPListItem -List $requestsListName -Values $values -Connection $script:siteConnection -ErrorAction Stop
     $requestId = [int]$created.Id
     Write-Host "  Request $requestId added as '$status' - waiting up to $TestProvisionTimeoutMinutes min. Ctrl+C stops the script, not the order." -ForegroundColor Gray
@@ -1456,6 +1641,9 @@ function TestProvisioning {
                 $lastStatus = $current.Status
             }
             if ($current.Status -in $finalRequestStates) { break }
+            # The order is added as Submitted or Approved, so Not Submitted means
+            # ProcessApprovalRequest could not send the approval (Approval-flow.md)
+            if ($current.Status -eq 'Not Submitted') { break }
         }
         $finished = $true
     }
@@ -1487,6 +1675,10 @@ function TestProvisioning {
         'Space Creation Failed' {
             $reason = FirstLine "$($current.Item.FieldValues['StatusReason'])"
             RecordCheck -Name $name -Status MISSING -Detail "'Space Creation Failed' after $minutes min$(if ($reason) { " - $reason" })" -Fix (RunFailureHint "StatusReason on request $requestId, the ProcessProvisionRequest run history and the ConfigureSpace job")
+        }
+        'Not Submitted' {
+            $reason = FirstLine "$($current.Item.FieldValues['Comments'])"
+            RecordCheck -Name $name -Status MISSING -Detail "'Not Submitted' after $minutes min - $(if ($reason) { $reason } else { 'the approval could not be sent' })" -Fix "See the 'SharePoint: approver' check above, and Send_approval_email or Post_approval_adaptive_card in the ProcessApprovalRequest run history (Approval-flow.md)."
         }
         'Rejected' {
             RecordCheck -Name $name -Status WARNING -Detail "Rejected by the approver - the approval works, the provisioning was not tested" -Fix "Approve the next test order, or turn on EnableAutoApproval for the test."
@@ -1751,6 +1943,8 @@ try {
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
+        RunCheck "SharePoint: approver" { CheckApprover }
+        RunCheck "SharePoint: classification" { CheckSiteClassification }
         RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
