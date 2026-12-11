@@ -34,6 +34,11 @@
     packages. For an environment installed with deploy.ps1 -SharePointOnly where the
     Azure part is not in place yet. No subscription access is needed.
 
+.PARAMETER SkipTeamsApp
+    Do not check the Teams app: it is reported as SKIPPED ("-SkipTeamsApp: the Teams app
+    is not used") instead of a WARNING asking for it. Use it for an installation deployed
+    with deploy.ps1 -SkipTeamsApp, where the organisation does not use the Teams app.
+
 .PARAMETER TriggerLogicApps
     Also RUN the logic apps that run on a schedule (Recurrence trigger: GetHubSites,
     GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings, SyncLabels - found from
@@ -107,12 +112,17 @@
 .EXAMPLE
     ./Test-Installation.ps1 -SharePointOnly
     After deploy.ps1 -SharePointOnly: check the SharePoint part, skip Azure.
+
+.EXAMPLE
+    ./Test-Installation.ps1 -SkipTeamsApp
+    After deploy.ps1 -SkipTeamsApp: report the Teams app as SKIPPED.
 #>
 param
 (
     [Parameter(Mandatory = $false)]
     [string]$ParametersPath = ".\parameters.json", # Parameter file the environment was deployed from
     [switch]$SharePointOnly, # Check the SharePoint part only - see the help
+    [switch]$SkipTeamsApp, # Report the Teams app as SKIPPED - for deploy.ps1 -SkipTeamsApp, see the help
     [switch]$TriggerLogicApps, # Also run the scheduled logic apps and wait for the results - see the help
     [ValidateRange(1, 120)]
     [int]$LogicAppTimeoutMinutes = 10, # With -TriggerLogicApps: total wait for the runs
@@ -757,11 +767,18 @@ function CheckSpfxPackages {
 # Reading the Teams app catalog needs AppCatalog.Read.All (or Directory.Read.All) - the
 # PnP app only has it where AppCatalog.ReadWrite.All was granted for publishing, and the
 # Azure CLI's token rarely does. Tried with both; a refusal is a WARNING saying it could
-# not be checked, never a MISSING: many tenants upload the app by hand, or skip it.
+# not be checked, never a MISSING: many tenants upload the app by hand. An installation
+# deployed with -SkipTeamsApp has no app on purpose: -SkipTeamsApp here makes it SKIPPED.
 function CheckTeamsApp {
+    # Shown on the two WARNINGs a tenant without the app would otherwise get on every run
+    $notUsedHint = " Not used by the organisation (deploy.ps1 -SkipTeamsApp)? Run this script with -SkipTeamsApp."
     foreach ($solution in (GetSpfxSolutions)) {
         $manifestPath = Join-Path $solution.FullName "teams/manifest.json"
         if (-not (Test-Path $manifestPath)) { continue }
+        if ($SkipTeamsApp) {
+            RecordCheck -Name "Teams app: $($solution.Name)" -Status SKIPPED -Detail "-SkipTeamsApp: the Teams app is not used"
+            continue
+        }
         RunCheck "Teams app: $($solution.Name)" {
             $name = "Teams app: $($solution.Name)"
             $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
@@ -789,12 +806,12 @@ function CheckTeamsApp {
             if ($null -eq $apps) {
                 # The usual case: neither token carries a scope that may read the catalog
                 $why = if (@($reasons | Where-Object { $_ -notmatch '(?i)403|Forbidden' }).Count -eq 0) { "neither the PnP app nor the Azure CLI has AppCatalog.Read.All - normal, nothing to fix" } else { $reasons -join '; ' }
-                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck"
+                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck$notUsedHint"
                 return
             }
             $app = $apps | Select-Object -First 1
             if ($null -eq $app) {
-                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md. Ignore this if the organisation does not use the Teams app."
+                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md.$notUsedHint"
                 return
             }
             $versions = @($app.appDefinitions.version)

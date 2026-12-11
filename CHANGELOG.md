@@ -35,6 +35,7 @@ Planlagt som **1.3.0**.
 ### Forbedringer
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
+- **`Test-Installation.ps1 -SkipTeamsApp`**: Installasjoner kjørt med `deploy.ps1 -SkipTeamsApp` fikk `WARNING` for Teams-appen ved hver kjøring, enten om at appen manglet eller om at appkatalogen ikke kunne leses. Med den nye bryteren `-SkipTeamsApp` står Teams-appen som `SKIPPED` i stedet. Se [Teams-appen](./Deployment-guide.md#teams-appen).
 
 ### Feilrettinger
 
