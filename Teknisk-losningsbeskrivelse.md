@@ -62,7 +62,7 @@ Installasjonen utføres i sin helhet fra en administrators arbeidsstasjon med `d
 | Komponent | Beskrivelse |
 |--|--|
 | SharePoint-område | Et gruppetilknyttet Team Site (navn fra `requestsSiteName` i `parameters.json`) som utgjør backend for løsningen. Tjenestekontoen settes som eier og site collection-administrator. |
-| Lister og biblioteker | PnP-provisjoneringsmal (`Bestillingsportalen.xml`) oppretter listene `Provisioning Requests`, `Guest Requests`, `Provisioning Request Settings`, `Provisioning Types`, `Site Templates`, `Teams Templates`, `Hub Sites`, `Business Units`, `IP Labels`, `Retention Labels`, `Time Zones`, `Locales` samt dokumentbiblioteket `PnP Templates`. Se [Datalagre](./Data-stores.md) for full beskrivelse. |
+| Lister og biblioteker | PnP-provisjoneringsmal (`Bestillingsportalen.xml`) oppretter listene `Provisioning Requests`, `Guest Requests`, `Provisioning Request Settings`, `Provisioning Types`, `Site Templates`, `Teams Templates`, `Hub Sites`, `IP Labels`, `Retention Labels`, `Time Zones`, `Locales` samt dokumentbiblioteket `PnP Templates`. Se [Datalagre](./Data-stores.md) for full beskrivelse. |
 | Standardinnhold | Listeelementer (innstillinger, områdetyper, Teams-maler, tidssoner, språk) seedes av `<pnp:DataRows>`-blokker i PnP-malen (`Source/Templates/Objects/Lists/*.xml`) med `UpdateBehavior="Skip"`: eksisterende elementer røres aldri, manglende standardelementer legges til ved re-apply. Bilder og ikoner lastes opp til `SiteAssets`. |
 | SPFx-pakke i app-katalogen | `deploy.ps1` publiserer SPFx-løsningene under `Source/SharePointFramework/` tenant-wide i tenantens App Catalog (`Add-PnPApp -Overwrite -Publish`). Installasjonspakken har dem ferdig bygd; en klone av repoet bygger dem (npm) ved første kjøring. Per i dag gjelder dette `bp-provision-web-parts.sppkg`, som inneholder bestillings-webdelen (`ProjectProvision`, også Teams-appen) og `InviteGuests`-webdelen. Kan hoppes over med `-SkipSPFxDeploy`. |
 
@@ -200,7 +200,7 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 | Sluttbrukere (bestillere) | Lesetilgang (`Visitors`) til Bestillingsportalen-området, samt `Edit` på `Provisioning Requests`-listen (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
 | Brukere av `InviteGuests`-webdelen | Skrivetilgang til `Guest Requests`-listen på Bestillingsportalen-området. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). |
 | Godkjennere | Mottar godkjennings-e-post eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
-| Administratorer av løsningen | Medlemskap i administratorgruppen (`AdminGroupId` i innstillingslisten); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Innstillingsskjermen i appen vises kun for medlemmer av denne gruppen. |
+| Administratorer av løsningen | Full kontroll på Bestillingsportalen-området (eierne av området); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Knappen «Innstillinger» i bestillingsskjemaet og Teams-konfigurasjonen i Teams-appen vises bare for dem. Innstillingen `AdminGroupId` ble fjernet i 1.3.0. |
 
 ## 5. Hemmeligheter – livssyklus
 

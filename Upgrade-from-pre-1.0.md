@@ -86,9 +86,9 @@ Gjenta for `GetSiteTemplates`, diff mot `Source/Runbooks/`, og flytt eventuelle 
 
 **5. Logic App-tilpasninger.** Er noen av Logic App-ene redigert i portalen, blir endringene overskrevet. Hent ut definisjonene (Logic App → Code view, eller `az rest`) som referanse før du kjører.
 
-**6. Listedata og innstillinger.** Eksporter `Provisioning Request Settings`, `Provisioning Types` (med bilder/ikoner), `Site Templates`, `Hub Sites`, `Teams Templates` og `Business Units`. Merk deg to ting spesielt:
+**6. Listedata og innstillinger.** Eksporter `Provisioning Request Settings`, `Provisioning Types` (med bilder/ikoner), `Site Templates`, `Hub Sites`, `Teams Templates` og eventuelt `Business Units` (fjernet i 1.3.0, se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes)). Merk deg to ting spesielt:
 
-- Standardelementer som bevisst er **slettet** kommer tilbake ved oppgradering (sett heller `Allowed`/`Enabled` til `false`).
+- Standardelementer som bevisst er **slettet** kommer tilbake ved oppgradering (sett heller `Allowed` til `false`).
 - Standardelementer som er **omdøpt** blir duplikater, fordi `Title` er nøkkelen (`TimeZoneId` for Time Zones).
 
 **7. Godkjenningsflyten.** Fra 1.2.0 erstattes Power Automate-flyten `Provisioning Request Approval` av Logic Appen `ProcessApprovalRequest`, som den fulle deployen oppretter. **Egne tilpasninger av flyten blir ikke med.** Ta en eksportkopi av flyten, kartlegg tilpasningene, og skru av flyten rett før deployen. Følg [Oppgradere til 1.2.0](Upgrade.md#oppgradere-til-120-godkjenningsflyten-erstattes) for resten av migreringen.

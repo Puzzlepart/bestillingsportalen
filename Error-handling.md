@@ -186,7 +186,7 @@ Når en forespørsel får status "Space Creation Failed":
 
 #### Status «Not Submitted» med «Godkjenningen kunne ikke sendes» i Comments
 - Godkjennings-e-posten eller Teams-kortet kunne ikke sendes, se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes)
-- Oftest: `ApproverEmail` er tom, og bestillingen har ingen forretningsenhet med godkjennere. `Test-Installation.ps1` melder `MISSING` for punktet `SharePoint: approver`
+- Oftest: `ApproverEmail` er tom. `Test-Installation.ps1` melder `MISSING` for punktet `SharePoint: approver`
 
 #### "Failed to check if space exists"
 - Problem med tilkobling til SharePoint

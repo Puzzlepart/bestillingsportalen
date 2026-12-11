@@ -11,7 +11,6 @@
                 <FieldRef Name="LinkTitle" />
                 <FieldRef Name="ID" />
                 <FieldRef Name="TemplateId" />
-                <FieldRef Name="TeamId" />
                 <FieldRef Name="Description" />
                 <FieldRef Name="AdminCenterTemplate" />
                 <FieldRef Name="PrefixText" />
@@ -27,7 +26,6 @@
         </View>
     </pnp:Views>
     <pnp:Fields>
-        <Field DisplayName="Team Id" Format="Dropdown" MaxLength="255" Name="TeamId" Title="Team Id" Type="Text" ID="{2b628b4a-c311-4a22-8d76-a3a4eb7f2dc9}" SourceID="{{listid:Teams Templates}}" StaticName="TeamId" />
         <Field Type="Note" DisplayName="Description" NumLines="6" RichText="FALSE" ID="{8f13335c-72f6-46a8-8174-de063b73070e}" SourceID="{{listid:Teams Templates}}" StaticName="Description" Name="Description" />
         <Field DisplayName="Admin Center Template" Format="Dropdown" Name="AdminCenterTemplate" Title="Admin Center Template" Type="Boolean" ID="{621729c9-93d1-4b1f-a48d-865ccf148a5f}" SourceID="{{listid:Teams Templates}}" StaticName="AdminCenterTemplate">
             <Default>0</Default>

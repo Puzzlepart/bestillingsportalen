@@ -15,7 +15,6 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | BusinessJustification | Note | Forretningsmessig begrunnelse for hvorfor området trengs. |
 | AdditionalInfo | Note | Ekstra informasjon som brukeren oppgir i bestillingen. |
 | Requirements | Note | Kravene brukeren har valgt i anbefalingssteget. |
-| RequirementIds | Text | Intern lagring av valgte krav-ID-er. |
 | SpaceType | Choice | Type samarbeidsområde: `Team Site`, `Office 365 Group`, `Microsoft Teams Team`, `Communication Site`, `Hub Site`, `Viva Engage Community`. |
 | SpaceTypeInternal | Text | Intern referanse til områdetypen (skjult i skjema). |
 | SpaceDisplayName | Text | Visningsnavn for samarbeidsområdet. |
@@ -49,8 +48,6 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | JoinHub | Yes/No | Indikerer om området skal tilknyttes en hub. |
 | HubSite | Text | ID til valgt hub-område. |
 | HubSiteTitle | Text | Tittel på valgt hub-område. |
-| HubSiteJustification | Note | Begrunnelse for hub-tilknytning. |
-| BusinessUnit | Lookup | Forretningsenhet knyttet til bestillingen (oppslag mot Business Units-listen). |
 | Teamify | Yes/No | Indikerer om området skal Teams-aktiveres. |
 | InternalChannel | Yes/No | Indikerer om området skal ha en intern kanal i Teams. |
 | ReadOnlyGroup | Yes/No | Indikerer om området skal ha en spesifikk gruppe med lesetilgang. |
@@ -98,7 +95,7 @@ Denne listen lagrer gjesteforespørsler opprettet via `InviteGuests`-webdelen. H
 
 ### Provisioning Request Settings
 
-Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par.
+Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par. Versjon 1.3.0 fjernet rader og kolonner som ingen del av løsningen brukte, se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
@@ -112,14 +109,13 @@ Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen so
 | SuffixText | Text | Tekst-suffiks for navnekonvensjonen. |
 | PrefixUseAttribute | Yes/No | Om attributt skal brukes som prefiks. |
 | SuffixUseAttribute | Yes/No | Om attributt skal brukes som suffiks. |
-| BlockedWordsValue | Note | Blokkerte ord konfigurert i Entra ID, lagret som kommaseparert streng (skjult i skjema). |
-| LogoImage | Thumbnail | Logo som vises i Bestillingsportalen (overstyrer standard logo). |
+| BlockedWordsValue | Note | Blokkerte ord konfigurert i Entra ID, lagret som kommaseparert streng (skjult i skjema). Fylles av `SyncGroupSettings` på raden `CustomBlockedWords`, men leses ikke av webdelen i dag. |
 
 ### Provisioning Types
 
 Denne listen lagrer hvilke typer samarbeidsområder som kan bestilles og provisjoneres – Team Site, Office 365 Group osv. Legg ikke til nye rader i denne listen siden de ikke støttes.
 
-Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, Learn Video URL, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub og Teams Channel ID.
+Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub og Teams Channel ID.
 
 Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 
@@ -130,11 +126,9 @@ Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 | SortOrder | Number | Sorteringsrekkefølge for hvordan områdetypen vises i brukergrensesnittet. |
 | Description | Note | Beskrivelse av områdetypen vist til sluttbrukere. |
 | Allowed | Yes/No | Om områdetypen kan bestilles. Settes til `Nei` for å skjule typen. |
-| TemplateId | Text | Intern mal-ID (skal ikke endres). Gjelder enkelte typer. |
-| WebTemplateId | Text | Intern web-template-ID (skal ikke endres). Gjelder SharePoint Sites og O365 Groups. |
+| TemplateId | Text | ID-en til en rad i `Site Templates` med en PnP-mal som skal brukes for typen. Se [PnP-maler](./PnP-templates.md). |
 | Image | Hyperlink or Picture | Bilde som vises for områdetypen på «Velg mal»-skjermen. |
 | Icon | Hyperlink or Picture | Ikon som vises for områdetypen. |
-| Learn Video URL | Hyperlink | URL til en video som forklarer denne typen område (f.eks. YouTube). |
 | Prefix Text | Single line of text | Tekst-prefiks som legges til foran navnet på området. |
 | Prefix Use Attribute | Yes/No | Om attributt fra brukerens profil skal brukes som prefiks. |
 | Prefix Attribute | Choice | Attributt å bruke for prefiks: `Department`, `Company`, `Office`, `StateOrProvince`, `CountryOrRegion`, `JobTitle`. |
@@ -167,8 +161,6 @@ Denne listen lagrer SharePoint Site Templates (tidligere Site Designs) som finne
 | PreviewImage | Hyperlink or Picture | URL til forhåndsvisningsbilde for malen. |
 | WebTemplate | Single line of text | Intern web-template-ID (1 for Team Site uten gruppe, 64 for gruppetilknyttet Team Site, 68 for Communication/Hub site). |
 | Store | Single line of text | Store-verdi for malen (gjelder kun «out of the box»-maler). |
-| Enabled | Yes/No | Om malen skal vises i webdel/Teams app. |
-| VisibleTo | Person | Brukere/grupper som skal se denne Site Templaten. Blank = synlig for alle. |
 | ApplyPnPTemplate | Yes/No | Om en PnP-mal skal anvendes sammen med denne Site Templaten. Se [PnP Templates](/PnP-templates.md). |
 | PnPTemplateURL | Hyperlink | URL til en PnP-mal lagret i «PnP Templates»-biblioteket. |
 | ThemeName | Single line of text | Navn på et SharePoint-tema som skal anvendes, f.eks. `Blue`. |
@@ -181,8 +173,7 @@ Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Ce
 |---|---|---|
 | Title | Single line of text | Navn på malen. |
 | Description | Note | Beskrivelse av malen. |
-| Template Id | Single line of text | ID til malen fra Teams Admin Center. |
-| Team Id | Single line of text | ID til teamet som skal klones som mal (Office 365 Unified Group-ID). |
+| Template Id | Single line of text | ID til malen fra Teams Admin Center, eller Group ID til teamet som skal klones. Se [Teams-maler](./Teams-templates.md). |
 | Admin Center Template | Yes/No | Om malen er en Microsoft Team Template (Admin Center). `Ja` for Admin Center-maler, `Nei` for kloning. |
 | PrefixAttribute | Choice | Attributt for prefiks. |
 | SuffixAttribute | Choice | Attributt for suffiks. |
@@ -195,27 +186,12 @@ Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Ce
 
 Denne listen lagrer Hub Sites som finnes i tenanten. En Logic App (`GetHubSites`) synkroniserer disse fra tenanten til listen.
 
-**Endre ikke verdier direkte i denne listen (med unntak av `Enabled` og `isPP365`).**
+**Endre ikke verdier direkte i denne listen.** Kolonnen `HubSiteId` gir ID-en du setter i `Default Hub` på en type i `Provisioning Types`.
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
 | Title | Single line of text | Tittel på Hub Site. |
 | HubSiteId | Single line of text | ID til Hub Site. |
-| Owner | Single line of text | Eier av Hub Site (foreløpig ikke i bruk). |
-| SecondOwner | Single line of text | Sekundær eier av Hub Site (foreløpig ikke i bruk). |
-| isPP365 | Yes/No | Indikerer om Hub-området er et Prosjektportalen 365-område. |
-| Enabled | Yes/No | Om Hub Site skal vises som valg i webdel/Teams app. |
-
-### Business Units
-
-Denne listen lagrer forretningsenheter som kan velges under bestilling. Se [Business Units](/Business-units.md) for mer informasjon.
-
-| Kolonnenavn | Type | Beskrivelse |
-|---|---|---|
-| Title | Single line of text | Navn på forretningsenheten. |
-| Prefix | Single line of text | Prefiks som legges til foran områdets navn. |
-| Suffix | Single line of text | Suffiks som legges til etter områdets navn. |
-| Approvers | Person or Group | Godkjennere for bestillinger knyttet til denne enheten. |
 
 ### IP Labels
 

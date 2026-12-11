@@ -14,7 +14,6 @@
         <FieldRef Name="SuffixUseAttribute" />
         <FieldRef Name="ExternalSharingSetting" />
         <FieldRef Name="BlockedWordsValue" />
-        <FieldRef Name="LogoImage" />
 
       </ViewFields>
       <RowLimit Paged="TRUE">30</RowLimit>
@@ -29,7 +28,6 @@
     <Field DisplayName="Prefix Use Attribute" Format="Dropdown" Name="PrefixUseAttribute" Title="Prefix Use Attribute" Type="Boolean" ID="{0d25412b-923f-493f-923c-7417d2360950}" StaticName="PrefixUseAttribute">
       <Default>0</Default>
     </Field>
-    <Field DisplayName="Logo Image" Format="Thumbnail" Name="LogoImage" Title="Logo Image" Type="Thumbnail" ID="{fe0b1490-b6bf-476a-b2d9-b11c01dd5f08}" StaticName="LogoImage" />
     <Field Type="Choice" DisplayName="Prefix Attribute" Format="Dropdown" FillInChoice="FALSE" ID="{4dc6cea7-8613-4bef-b274-6cbac9511576}" StaticName="PrefixAttribute" Name="PrefixAttribute">
       <CHOICES>
         <CHOICE>Department</CHOICE>
@@ -69,10 +67,6 @@
       <pnp:DataValue FieldName="Description">Kontrollerer om et godkjenningskort skal sendes til Teams ved innsending av en forespørsel.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AdminGroupId</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">ID-en til en Microsoft 365-gruppe, Team eller sikkerhetsgruppe som inneholder administratorer for Bestillingsportalen.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">ApproverEmail</pnp:DataValue>
       <pnp:DataValue FieldName="Description">E-post/UPN til en godkjenner eller Microsoft 365-gruppe for å godkjenne forespørsler. Brukes hvis PostToTeams-innstillingen er satt til false.</pnp:DataValue>
     </pnp:DataRow>
@@ -85,11 +79,6 @@
       <pnp:DataValue FieldName="Description">Team-ID for teamet hvor godkjenningskortet skal postes.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AllowHubJoin</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">true</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Vis eller skjul Hub Join-seksjonen fra forespørselsskjemaet i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EmailAccentColor</pnp:DataValue>
       <pnp:DataValue FieldName="Value">#008575</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aksentfarge (HEX-format) for merkede e-poster brukt i forespørselsarbeidsflyter.</pnp:DataValue>
@@ -98,11 +87,6 @@
       <pnp:DataValue FieldName="Title">SPOManagedPath</pnp:DataValue>
       <pnp:DataValue FieldName="Value">{parameter:SPOManagedPath}</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Administrert bane brukt i gjeldende tenant ('sites' eller 'teams').</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">TenantURL</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">{hosturl}</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Rot-URL for tenanten.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">LogoPath</pnp:DataValue>
@@ -166,11 +150,6 @@
       <pnp:DataValue FieldName="Description">Standard sensitivitetsetikett som vises på bibliotek. Dette må settes til en gyldig etikett-ID fra IP-etikettlisten.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireSensitivityLabel</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Krev at brukeren velger en sensitivitetsetikett i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableAllowAccessRequests</pnp:DataValue>
       <pnp:DataValue FieldName="Value">false</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aktiverer muligheten til å tillate tilgangsforespørsler for SharePoint-området som støtter et opprettet område. Som standard er dette alternativet deaktivert for områder satt til 'Privat'.</pnp:DataValue>
@@ -180,32 +159,9 @@
       <pnp:DataValue FieldName="Description">Standardinnstilling for ekstern deling for alle opprettede SharePoint-områder.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">HideExternalSharing</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Skjul den eksterne delingsskjermen fra brukeren i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableExternalSharingByDefault</pnp:DataValue>
       <pnp:DataValue FieldName="Value">false</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aktiver ekstern deling som standard (Sett radioboksvalget til Ja).</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireSiteTemplate</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Krev at brukeren velger en SharePoint-områdemal i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireTeamsTemplate</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Krev at brukeren velger en Teams-mal i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">DefaultSiteTemplateItemId</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Listeelement-ID for områdemalen som vil bli valgt som standard i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">DefaultTeamsTemplateItemId</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Listeelement-ID for Teams-malen som vil bli valgt som standard.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">DefaultStorageQuota</pnp:DataValue>
@@ -220,7 +176,7 @@
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableHubSitePermissionsSync</pnp:DataValue>
       <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Aktiverer muligheten til å synkronisere tillatelser for hub-områder forespurt gjennom Power App.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Slår på synkronisering av tillatelser for hub-områder som bestilles med typen Hub Site.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">DisableDocumentSync</pnp:DataValue>
@@ -237,17 +193,12 @@
       <pnp:DataValue FieldName="Description">Standard oppbevaringsetikett som vises. Dette må settes til et gyldig etikett-navn fra oppbevaringsetikettlisten.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">RequireRetentionLabel</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Krev at brukeren velger en oppbevaringsetikett i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">FeaturesToActivate</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Kommaseparert liste over funksjoner (ID-er) for å aktivere på SharePoint-området, f.eks. Dokumentsett. Nettstedsamlingfunksjoner bør ha prefikset Site: og nettfunksjoner bør ha prefikset Web: f.eks. Site:3bae86a2-776d-499d-9db8-fa4cdc7884f8,Web:4aec7207-0d02-4f4f-aa07-b370199cd0c7.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">CustomBlockedWords</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Liste over blokkerte ord for M365-grupper. Synkronisert automatisk fra Azure AD. Verdi lagret i BlockedWordsValue-kolonnen og er skjult fra skjemaer. Gjelder Power App.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Har ingen virkning i dag. SyncGroupSettings henter blokkerte ord fra Entra ID til kolonnen BlockedWordsValue, men webdelen sjekker ikke områdenavnet mot dem.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">TeamsWelcomeMessage</pnp:DataValue>
@@ -270,24 +221,9 @@ Sjekk ut Microsofts hjelpesenter for nyttige tips angående bruk av Microsoft Te
       <pnp:DataValue FieldName="Description">Aktiver påminnelses-e-poster for utestående forespørselsgodkjenninger. Dette påvirker ikke godkjenningskort i Teams-kanalen.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">DisableApprovalNotifications</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Utgått. Hadde kun effekt med den tidligere Power Automate-godkjenningsflyten, og har ingen funksjon i godkjennings-Logic Appen. Beholdes for bakoverkompatibilitet.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">ApprovalReminderInterval</pnp:DataValue>
       <pnp:DataValue FieldName="Value">5</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Intervall for påminnelses-e-post om godkjenning i dager.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">HideSiteTemplate</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Skjul områdemal-skjermen fra brukeren i Power App.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">HideDataClassification</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Skjul skjermen for dataklassifisering fra brukeren i Power App.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableAutoApproval</pnp:DataValue>
@@ -295,41 +231,14 @@ Sjekk ut Microsofts hjelpesenter for nyttige tips angående bruk av Microsoft Te
       <pnp:DataValue FieldName="Description">Slår av godkjenningen: alle bestillinger godkjennes automatisk og går rett til provisjonering. Bestillingswebdelen oppretter bestillingen som godkjent, og godkjennings-Logic Appen godkjenner automatisk bestillinger som kommer inn som innsendt på andre måter.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">EnableBusinessUnits</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Aktiver funksjonaliteten for forretningsenheter.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">EnableBusinessUnitsApproval</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Aktiver godkjenningsfunksjonaliteten for forretningsenheter. PostToTeams må være satt til false for at dette skal fungere.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnablePublicSpaceApprovalOnly</pnp:DataValue>
       <pnp:DataValue FieldName="Value">false</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Aktiver godkjenninger kun for offentlige rom, private rom vil bli automatisk godkjent.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AppSecAccentColor</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Sekundær aksentfarge (HEX-format) brukt i hele appen (f.eks. for knapper).</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">AppPriAccentColor</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Primær aksentfarge (HEX-format) brukt i hele appen (f.eks. for venstre stolpe som viser trinnene).</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">CustomerLogo</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Logo som skal vises i Power App. Bruk egenskapen "ShowCustomerLogo" for å vise eller skjule logoen.</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
-      <pnp:DataValue FieldName="Title">ShowCustomerLogo</pnp:DataValue>
-      <pnp:DataValue FieldName="Value">true</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Skal logo vises i Power App</pnp:DataValue>
-    </pnp:DataRow>
-    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">MinimumOwners</pnp:DataValue>
       <pnp:DataValue FieldName="Value">1</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Minimum antall eiere som må legges inn i bestillingen. Legg inn kun tallverdi som er høyere enn 0. Påvirker feltet i Power App.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Minimum antall eiere som må legges inn i bestillingen. Legg inn kun tallverdi som er høyere enn 0. Påvirker eierfeltet i webdelen.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">EnableExpirationDate</pnp:DataValue>

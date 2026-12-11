@@ -351,7 +351,7 @@ Kjør `Test-Installation.ps1` med samme bryter. Da står Teams-appen som `SKIPPE
 
 ## Videre: Konfigurasjonsveiledningen
 
-Den skriptede delen av installasjonen er nå ferdig. Resten — godkjenningsoppsett, deling med brukerne, støtte-Logic Apps, aktivering av maler/huber, administratorgruppe og en verifiserende testbestilling — gjøres uten Azure-tilganger og er beskrevet i **[Konfigurasjonsveiledningen](./Configuration-guide.md)**.
+Den skriptede delen av installasjonen er nå ferdig. Resten — godkjenningsoppsett, deling med brukerne, støtte-Logic Apps, aktivering av maler/huber, administratortilgang og en verifiserende testbestilling — gjøres uten Azure-tilganger og er beskrevet i **[Konfigurasjonsveiledningen](./Configuration-guide.md)**.
 
 `./Test-Installation.ps1` viser når som helst hva som er på plass og hva som mangler, med samme parameterfil som `deploy.ps1`. Skriptet endrer ingenting, og konfigurasjonsveiledningen kjører det før testbestillingen i Steg 7. Med `-TriggerLogicApps` kjører det også de tidsstyrte Logic Apps og venter på resultatet (konfigurasjonsveiledningens Steg 3). Med `-TestProvision` bestiller det et testområde, følger det til `Space Created` og sletter det etterpå (Steg 7).
 

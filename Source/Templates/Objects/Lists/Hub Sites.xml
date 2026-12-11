@@ -10,10 +10,6 @@
       <ViewFields>
         <FieldRef Name="LinkTitle" />
         <FieldRef Name="HubSiteId" />
-        <FieldRef Name="Owner" />
-        <FieldRef Name="SecondOwner" />
-        <FieldRef Name="isPP365" />
-        <FieldRef Name="Enabled" />
       </ViewFields>
       <RowLimit Paged="TRUE">30</RowLimit>
       <JSLink>clienttemplates.js</JSLink>
@@ -21,14 +17,6 @@
   </pnp:Views>
   <pnp:Fields>
     <Field DisplayName="HubSiteId" Format="Dropdown" MaxLength="255" Name="HubSiteId" Title="HubSiteId" Type="Text" ID="{7ed5817d-9434-4910-a4b7-406c61e11d3b}" StaticName="HubSiteId" />
-    <Field DisplayName="Owner" Format="Dropdown" MaxLength="255" Name="Owner" Title="Owner" Type="Text" ID="{2210e750-936c-4eb6-b43b-9bdbc75aabe2}" StaticName="Owner" />
-    <Field DisplayName="SecondOwner" Format="Dropdown" MaxLength="255" Name="SecondOwner" Title="SecondOwner" Type="Text" ID="{fcd883a1-ccd6-4322-9e39-c3643a0828c8}" StaticName="SecondOwner" />
-    <Field DisplayName="isPP365" Format="Dropdown" Name="isPP365" Title="isPP365" Type="Boolean" ID="{0fa2ceaf-e868-4844-863c-35e60d1279e2}" StaticName="isPP365">
-      <Default>0</Default>
-    </Field>
-    <Field DisplayName="Enabled" Format="Dropdown" Name="Enabled" Title="Enabled" Type="Boolean" ID="{4156fe87-10ca-43fb-a016-f6a1ad3fc2e8}" StaticName="Enabled">
-      <Default>0</Default>
-    </Field>
   </pnp:Fields>
 </pnp:ListInstance>
   

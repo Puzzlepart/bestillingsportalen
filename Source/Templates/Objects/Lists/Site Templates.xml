@@ -9,11 +9,9 @@
                 <FieldRef Name="PreviewImage" />
                 <FieldRef Name="WebTemplate" />
                 <FieldRef Name="Store" />
-                <FieldRef Name="Enabled" />
                 <FieldRef Name="ApplyPnPTemplate" />
                 <FieldRef Name="PnPTemplateURL" />
                 <FieldRef Name="ThemeName" />
-                <FieldRef Name="VisibleTo" />
             </ViewFields>
             <RowLimit Paged="TRUE">30</RowLimit>
             <JSLink>clienttemplates.js</JSLink>
@@ -25,15 +23,11 @@
         <Field Type="URL" DisplayName="PreviewImage" Format="Image" ID="{d300fed5-7776-4c56-8d32-8dd73d8158c2}" SourceID="{{listid:Site Templates}}" StaticName="PreviewImage" Name="PreviewImage" />
         <Field Type="Text" DisplayName="WebTemplate" MaxLength="255" ID="{77c99b5f-2fad-4c69-b4ba-c334e84d2e46}" SourceID="{{listid:Site Templates}}" StaticName="WebTemplate" Name="WebTemplate" />
         <Field Type="Text" DisplayName="Store" MaxLength="255" ID="{52f63b17-afb9-4dc2-9261-7d784168392b}" SourceID="{{listid:Site Templates}}" StaticName="Store" Name="Store" ShowInEditForm="FALSE" ShowInNewForm="FALSE" ShowInDisplayForm="FALSE" />
-        <Field Type="Boolean" DisplayName="Enabled" ID="{e3fa72b4-ab5b-4f4c-a229-ca65234b1a9b}" SourceID="{{listid:Site Templates}}" StaticName="Enabled" Name="Enabled">
-            <Default>0</Default>
-        </Field>
         <Field Type="Boolean" DisplayName="ApplyPnPTemplate" ID="{15336e54-6278-4bd2-a2fd-be4ae311e287}" SourceID="{{listid:Site Templates}}" StaticName="ApplyPnPTemplate" Name="ApplyPnPTemplate">
             <Default>0</Default>
         </Field>
         <Field Type="URL" DisplayName="PnPTemplateURL" Format="Hyperlink" ID="{72fec803-5694-4d8d-9d59-0fafc21471e2}" SourceID="{{listid:Site Templates}}" StaticName="PnPTemplateURL" Name="PnPTemplateURL" />
         <Field Type="Text" DisplayName="ThemeName" MaxLength="255" ID="{64c3e6cb-3194-4faf-a42c-34f312c0d6e7}" SourceID="{{listid:Site Templates}}" StaticName="ThemeName" Name="ThemeName" />
-        <Field Type="User" DisplayName="VisibleTo" List="UserInfo" ShowField="ImnName" UserSelectionMode="PeopleAndGroups" UserSelectionScope="0" ID="{2f639515-0228-486c-b628-c3b7c24c92b8}" SourceID="{{listid:Site Templates}}" StaticName="VisibleTo" Name="VisibleTo" />
     </pnp:Fields>
 </pnp:ListInstance>
     

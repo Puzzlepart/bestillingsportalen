@@ -35,7 +35,6 @@ Du kan slette listeelementer for maler du ikke trenger. Logic App-en vil imidler
 * **Title** – Tittel på malen
 * **Description** – Beskrivelse av malen
 * **Template id** – ID til malen
-* **Team Id** – ID til et Team (Group ID) du ønsker å bruke som mal (for kloning)
 * **Admin Center Template** – Identifiserer om malen er opprettet i Admin Center
 * **Prefix Attribute** – Brukes ikke, se [Attributter fra brukerens profil](./Naming-conventions.md#attributter-fra-brukerens-profil)
 * **Suffix Attribute** – Brukes ikke
@@ -120,11 +119,10 @@ For å bruke denne funksjonaliteten, følg stegene nedenfor.
 
 * Title – Tittel på malen (dette er det brukerne ser når de velger fra listen over maler)
 * Description – Beskrivelse av malen
-* Template Id – La stå tom
-* Team Id – Lim inn Group Id du kopierte tidligere
+* Template Id – Lim inn Group Id du kopierte tidligere
 * Admin Center Template – No
 
-Nøkkelen er å populere `Team Id`-kolonnen i stedet for `Template Id`. Dette er hvordan provisjoneringen avgjør om vi kloner et team eller oppretter fra en Admin Center-mal.
+Webdelen sender `Template Id` med bestillingen. Når malen ikke er Standard, kloner provisjoneringen teamet med denne ID-en.
 
 ![Creating template for cloning team screenshot](./Images/CloneTeamsTemplate.png)
 

@@ -25,7 +25,6 @@ Rediger listeelementene og endre verdien etter behov:
 
 - **`EnableApprovalReminderEmails`** – Aktiver eller deaktiver påminnelses-e-poster til godkjennerne (`true`/`false`).
 - **`ApprovalReminderInterval`** – Intervall (i dager) mellom hver påminnelses-e-post til godkjennerne. Påminnelsene sendes til noen svarer.
-- **`DisableApprovalNotifications`** – *Utgått.* Innstillingen styrte de innebygde varslene fra Power Automate Approvals og har ingen effekt i Logic Appen. Den beholdes i listen for bakoverkompatibilitet.
 
 ## Varsel når området er opprettet
 
@@ -45,7 +44,7 @@ Se [Klassifisering i bestillingsskjemaet](./Configuration-guide.md#merknad-klass
 
 På et overordnet nivå fungerer `ProcessApprovalRequest` slik:
 
-1. Henter innstillinger fra `Provisioning Request Settings`-listen, og godkjennere fra `Business Units`-listen hvis forretningsenheter er aktivert.
+1. Henter innstillinger fra `Provisioning Request Settings`-listen. Ved godkjenning per e-post er godkjennerne adressene i `ApproverEmail`.
 2. Godkjenner bestillingen automatisk og stopper hvis `EnableAutoApproval` er på.
 3. Sender en bekreftelses-e-post til bestilleren og oppdaterer statusen på bestillingen til `Pending Approval`, eller godkjenner automatisk når `EnablePublicSpaceApprovalOnly` gjelder.
 4. Sender enten en godkjennings-e-post med Approve/Reject-knapper til godkjenner(ne) ELLER poster et Teams adaptive card i den konfigurerte kanalen. Kan godkjenningen ikke sendes, får bestillingen status `Not Submitted` med årsaken i `Comments`. Se [Når godkjenningen ikke kan sendes](#når-godkjenningen-ikke-kan-sendes).
@@ -70,14 +69,14 @@ Kan godkjennings-e-posten eller Teams-kortet ikke sendes, setter `ProcessApprova
 
 Vanlige årsaker:
 
-- `ApproverEmail` er tom, og bestillingen har ingen forretningsenhet med godkjennere. Outlook-connectoren avviser da e-posten med «Parameter 'To' cannot be null or empty».
+- `ApproverEmail` er tom. Outlook-connectoren avviser da e-posten med «Parameter 'To' cannot be null or empty».
 - `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom. Godkjenningen går da som e-post, og e-posten trenger en mottaker.
 - Teams-kortet kan ikke postes, for eksempel fordi kanalen er privat eller tjenestekontoen ikke er medlem av teamet.
 - API-tilkoblingen til Outlook eller Teams er ikke autorisert. Se `Authorize-ApiConnections.ps1`.
 
 `Handle_approval_send_error` (e-post) og `Handle_card_send_error` (Teams) gjør dette:
 
-1. Setter status `Not Submitted` og skriver årsaken i `Comments`, for eksempel: «Godkjenningen kunne ikke sendes: ingen mottaker. ApproverEmail er tom, og bestillingen har ingen forretningsenhet med godkjennere. Sjekk ApproverEmail, PostToTeams, TeamsTeamID og TeamsChannelID i Provisioning Request Settings og godkjennerne i Business Units. Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.»
+1. Setter status `Not Submitted` og skriver årsaken i `Comments`, for eksempel: «Godkjenningen kunne ikke sendes: ingen mottaker. ApproverEmail er tom. Sjekk ApproverEmail, PostToTeams, TeamsTeamID og TeamsChannelID i Provisioning Request Settings. Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.»
 2. Sender bestilleren en e-post om at forespørselen ikke ble sendt til godkjenning, med årsaken nederst.
 3. Avslutter kjøringen med status `Failed` og feilkoden `ApprovalNotSent`. Den feilede handlingen, `Send_approval_email` eller `Post_approval_adaptive_card`, viser feilen fra connectoren.
 
@@ -86,7 +85,7 @@ Statusen blir `Not Submitted` fordi utløseren starter `ProcessApprovalRequest` 
 Slik sender du bestillingen til godkjenning på nytt:
 
 1. Les årsaken i `Comments` på bestillingen.
-2. Rett innstillingen i `Provisioning Request Settings`, eller legg til godkjennere i `Business Units`-listen.
+2. Rett innstillingen i `Provisioning Request Settings`.
 3. Kjør `Test-Installation.ps1`, og kontroller at punktet `SharePoint: approver` er `OK`.
 4. Sett `Status` på bestillingen til `Submitted`.
 

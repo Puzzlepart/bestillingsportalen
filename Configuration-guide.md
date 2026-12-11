@@ -4,6 +4,8 @@ Denne veiledningen tar over der [Installasjonsveiledningen](./Deployment-guide.m
 
 Innstillingene for Bestillingsportalen finnes i `Provisioning Request Settings`-listen på Bestillingsportalen-området, som nøkkel/verdi-par (Title/Value). Standardverdiene seedes av PnP-malen ved installasjon (`<pnp:DataRows>` i `Source/Templates/Objects/Lists/Provisioning Request Settings.xml`) — eksisterende elementer røres aldri ved re-apply, og manglende standardelementer legges til.
 
+Versjon 1.3.0 fjernet innstillinger som ingen del av løsningen brukte. Se [Fjernet i 1.3.0](#merknad-fjernet-i-130) hvis du leter etter en av dem.
+
 ## Steg 1: Konfigurere godkjenningsprosess
 
 Godkjenning av bestillinger i løsningen kan skje på to måter:
@@ -59,8 +61,8 @@ Godkjenninger bruker nå adaptive cards i Teams. Gå tilbake til denne seksjonen
 
 Kjør `Test-Installation.ps1` før den første bestillingen (se [Steg 7](#steg-7-verifiser-med-en-testbestilling)). Punktet `SharePoint: approver` viser hvem godkjenningen går til:
 
-- `MISSING`: Godkjenningen har ingen mottaker. `EnableAutoApproval` er av, Teams-kortet er ikke satt opp, `ApproverEmail` er tom, og ingen forretningsenhet har godkjennere. Hver bestilling får da status `Not Submitted`.
-- `WARNING`: `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom, så godkjenningen går som e-post. `WARNING` vises også når `ApproverEmail` er tom og bare noen forretningsenheter har godkjennere.
+- `MISSING`: Godkjenningen har ingen mottaker. `EnableAutoApproval` er av, Teams-kortet er ikke satt opp, og `ApproverEmail` er tom. Hver bestilling får da status `Not Submitted`.
+- `WARNING`: `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom, så godkjenningen går som e-post.
 
 Se [Når godkjenningen ikke kan sendes](./Approval-flow.md#når-godkjenningen-ikke-kan-sendes).
 
@@ -111,34 +113,40 @@ Slik kjører du dem manuelt i portalen:
 5. Når Logic App-en har kjørt, skal statusen i kjørehistorikken være `Succeeded`.
 6. Gjenta stegene for hver Logic App.
 
-## Steg 4 (valgfritt): Aktivere Site Templates og Hub Sites
+## Steg 4 (valgfritt): Koble typene til et hub-område
 
-Før Hub Sites og Site Templates er synlige for sluttbrukere i Bestillingsportalen webdel eller Teams app, må de aktiveres.
+Brukerne velger ikke mal eller hub-område i bestillingsskjemaet. Typen i `Provisioning Types` bestemmer begge. Listene `Site Templates` og `Hub Sites` fylles av Logic Appene i Steg 3, og du trenger ikke endre dem.
 
-Det finnes en Yes/No-kolonne kalt `Enabled` i `Hub Sites`- og `Site Templates`-listene. Hvis du vil gjøre en mal synlig for sluttbrukere, rediger listeelementet og sett kolonneverdien til `true`.
+Slik kobler du områdene av en type til et hub-område:
 
-Årsaken til denne kolonnen er å gi administratorer fleksibilitet til å vise/skjule Site Templates og Hub Sites.
+1. Finn ID-en til hub-området i kolonnen `HubSiteId` i listen `Hub Sites`.
+2. Åpne listen `Provisioning Types` og rediger typen.
+3. Sett `Join Hub` til `true`, og lim inn ID-en i `Default Hub`.
 
-![Enabled column in Site Templates list](/Images/SiteTemplatesListEnabled.png)
+Står `Default Hub` tom, bruker webdelen hub-området til området der webdelen ligger. Ligger webdelen på et område utenfor et hub-område, blir det nye området ikke koblet til noe. Se [Provisioning Types](./Provisioning-types.md).
 
-> **Bruker en provisioning-type `Join Hub`?** Sett også `Default Hub` på typen i `Provisioning Types`-listen — se merknaden om dette i [Provisioning Types](./Provisioning-types.md). Uten den kan bestillinger komme inn uten hub-ID, og området blir stående uten hub-tilknytning.
+## Steg 5: Bestemme hvem som er administrator
 
-## Steg 5: Sette opp administratorgruppe
+Administratorene av Bestillingsportalen er brukerne med Full kontroll på Bestillingsportalen-området, det vil si eierne av området. Du trenger ingen egen administratorgruppe.
 
-Bestillingsportalen webdel eller Teams app bruker en innstilling i `Provisioning Request Settings`-listen for å avgjøre om «innstillinger»-skjermen skal vises for en bruker i webdel/Teams app. Innstillingene for løsningen kan konfigureres via denne skjermen som et alternativ til å bruke innstillingslisten i SharePoint-området. *Denne skjermen er eksperimentell og anses som under arbeid.* Innstillingene skal kun være synlige for administratorer av Bestillingsportalen. Før du følger stegene, opprett en av følgende (eller bruk en eksisterende) som inneholder administratorene for Bestillingsportalen:
+Brukere med Full kontroll ser to knapper som andre ikke ser:
 
-- Microsoft 365-gruppe (kan være samme som Bestillingsportalen SPO-området bruker) ELLER
-- Microsoft Teams-team ELLER
-- Entra ID Security Group
+- «Innstillinger» i bestillingsskjemaet, som viser innstillingene fra `Provisioning Request Settings`
+- Teams-konfigurasjonen i Teams-appen, som redigerer `SiteAssets/TeamsAppConfig.json`
 
-Hent ID-en til ressursen du opprettet eller en eksisterende du gjenbruker, og følg stegene nedenfor:
+Slik gjør du en bruker til administrator:
 
 1. Gå til SharePoint-området opprettet som del av installasjonen.
-2. Finn `Provisioning Request Settings`-listen og åpne den.
-3. Rediger listeelementet `AdminGroupId` og sett `Value`-feltet til ID-en fra over.
-4. Lagre listeelementet.
+2. Legg brukeren til som eier av området under `Settings` → `Site permissions`.
 
-Administratorgruppen er nå satt opp og konfigurert.
+Menyvalget «Innstillinger» øverst i webdelen vises for alle som standard. Slik skjuler du det:
+
+1. Rediger siden med webdelen og åpne webdelens egenskaper.
+2. Slå på «Skjul "Innstillinger" meny» under «Skjul/vis».
+
+Da vises menyvalget bare for områdeadministratorer på området der siden ligger.
+
+Innstillingsskjermen viser bare innstillingene. Endringer gjør du i `Provisioning Request Settings`-listen. Å skjule menyen er ikke tilgangskontroll: alle som kan bestille, har lesetilgang til området og kan lese listen (se [Steg 2](#steg-2-dele-sharepoint-området)).
 
 ## Steg 6 (valgfritt): Slå av godkjenningen
 
@@ -158,7 +166,7 @@ Hvordan du endrer verdiene, og hvordan brukerne kan velge selv, står i [Regiona
 
 ## Steg 7: Verifiser med en testbestilling
 
-**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet og registreringen i `bp_ProvisionUrls`, at godkjenningen har en mottaker, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
+**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet, rester av det som er fjernet i 1.3.0, registreringen i `bp_ProvisionUrls`, at godkjenningen har en mottaker, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
 
 ```powershell
 ./Test-Installation.ps1 -ParametersPath .\parameters-<tenant>.json
@@ -166,7 +174,7 @@ Hvordan du endrer verdiene, og hvordan brukerne kan velge selv, står i [Regiona
 
 Hvert punkt får `OK`, `MISSING`, `WARNING`, `UNKNOWN` eller `SKIPPED`, og en `Fix`-linje som sier hva som må gjøres. Rett opp alle `MISSING` og kjør skriptet på nytt — exit-koden er 0 når ingenting mangler. `UNKNOWN` betyr at et oppslag ikke fikk svar, som regel fordi kontoen mangler lesetilgang (SharePoint-administrator og Reader på ressursgruppen er nok). Godkjennings-Logic Appen `ProcessApprovalRequest` sjekkes sammen med de andre Logic Appene. Selve testbestillingen kan ikke sjekkes av skriptet, og står som `SKIPPED` med hva som må sjekkes for hånd. Etter `deploy.ps1 -SharePointOnly` kjøres skriptet med `-SharePointOnly`. Er installasjonen kjørt med `deploy.ps1 -SkipTeamsApp`, kjøres skriptet med `-SkipTeamsApp`. Da står Teams-appen som `SKIPPED`.
 
-Med `-TriggerLogicApps` kjører skriptet i tillegg Logic Apps med tidsstyrt trigger og venter på resultatet, som beskrevet i [Steg 3](#steg-3-kjørekonfigurere-støttende-logic-apps). Det er den raskeste måten å se at app-rollene og API-tilkoblingene faktisk virker, før testbestillingen. Kjøringene fyller listene og synkroniserer innstillingene slik de ellers gjør ukentlig, og det er det eneste skriptet da endrer. En kjøring som feiler, blir `MISSING`. Er app-rollene tildelt det siste døgnet, kan en 401/403 være token-cachen, og da sier `Fix`-linjen når det er verdt å prøve igjen.
+Med `-TriggerLogicApps` kjører skriptet i tillegg Logic Apps med tidsstyrt trigger og venter på resultatet, som beskrevet i [Steg 3](#steg-3-kjørekonfigurere-støttende-logic-apps). Det er den raskeste måten å se at app-rollene og API-tilkoblingene faktisk virker, før testbestillingen. Kjøringene fyller listene slik de ellers gjør ukentlig, og det er det eneste skriptet da endrer. En kjøring som feiler, blir `MISSING`. Er app-rollene tildelt det siste døgnet, kan en 401/403 være token-cachen, og da sier `Fix`-linjen når det er verdt å prøve igjen.
 
 Med `-TestProvision` bestiller skriptet i tillegg et testområde og følger det til det er ferdig. Bestillingen legges i `Provisioning Requests`-listen med de samme feltene som webdelen fyller ut. Kontoen som er logget inn i SharePoint, blir eier og bestiller. Navnet er `BP-test <tidspunkt>`, og aliaset er `bptest<tidspunkt>`. Skriptet viser hver statusendring og registrerer resultatet i sjekklisten: `OK` ved `Space Created`, `MISSING` med `StatusReason` ved `Space Creation Failed`, og `MISSING` med `Comments` ved `Not Submitted`, det vil si når godkjenningen ikke kunne sendes. Til slutt sletter det testområdet: en Microsoft 365-gruppe slettes (kan gjenopprettes i 30 dager, og området følger med), og et vanlig område flyttes til papirkurven. Bestillingselementet beholdes som dokumentasjon.
 
@@ -197,6 +205,66 @@ Husk å rydde opp etterpå: slett testområdet/-teamet (slett Microsoft 365-grup
 ## Konfigurasjonen er nå fullført, og Bestillingsportalen webdel eller Teams app skal være tilgjengelig
 
 Skal løsningen overleveres til kunden, finnes det en [e-postmal for overlevering](./Overlevering-e-postmal.md). Den beskriver hva som er installert, hvordan brukerne bestiller, og har en sjekkliste over det kunden må gjøre før løsningen åpnes for alle.
+
+## Merknad: Fjernet i 1.3.0
+
+Versjon 1.3.0 fjernet innstillinger, kolonner og én liste som ingen del av løsningen brukte. De fleste styrte bestillingsskjemaet i Power App, som webdelen har erstattet. Nye installasjoner får dem ikke. Eksisterende installasjoner ryddes når de oppgraderes. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
+
+### Innstillinger: bruk dette i stedet
+
+| Innstilling | Bruk i stedet |
+|---|---|
+| `AdminGroupId` | Full kontroll på Bestillingsportalen-området. Se [Steg 5](#steg-5-bestemme-hvem-som-er-administrator). |
+| `AllowHubJoin` | `Join Hub` og `Default Hub` på typen i [Provisioning Types](./Provisioning-types.md). Se [Steg 4](#steg-4-valgfritt-koble-typene-til-et-hub-område). |
+| `HideExternalSharing` | `External Sharing` på typen i Provisioning Types. |
+| `HideSiteTemplate`, `RequireSiteTemplate`, `DefaultSiteTemplateItemId` | `TemplateId` på typen i Provisioning Types. Brukeren velger ikke områdemal i webdelen. |
+| `RequireTeamsTemplate`, `DefaultTeamsTemplateItemId` | Ingen. Webdelen forhåndsvelger alltid Teams-malen Standard. |
+| `RequireSensitivityLabel` | «Påkrevd felt» for feltet «Følsomhetsetikett» i webdelens egenskaper. Se under tabellen. |
+| `RequireRetentionLabel` | «Påkrevd felt» for feltet «Oppbevaringsetikett» i webdelens egenskaper. Se under tabellen. |
+| `HideDataClassification` | «Skjul felt» for enkeltfeltene på steget Klassifisering i webdelens egenskaper. |
+| `EnableBusinessUnits`, `EnableBusinessUnitsApproval` | Ingen. Forretningsenheter er fjernet, se under. |
+| `TenantURL` | Trengs ikke. Logic Appene får tenant-adressen fra installasjonen, og runbookene leser den ut av adressen til området. |
+| `AppPriAccentColor`, `AppSecAccentColor` | Temaet på SharePoint-området. Webdelen henter fargene derfra. |
+| `CustomerLogo`, `ShowCustomerLogo` | Ingen. Webdelen viser ingen kundelogo. Logoen i e-poster settes med `LogoPath`. |
+| `DisableApprovalNotifications` | Ingen. Se [Godkjenningsflyt](./Approval-flow.md). |
+
+Feltene i bestillingsskjemaet konfigurerer du under «Avansert» i webdelens egenskaper:
+
+- «Felt konfigurasjon» (knappen «Konfigurer felter») gjelder alle typer. Her finner du «Påkrevd felt» og «Skjul felt».
+- «Konfigurasjon av typer» (knappen «Konfigurer typer») gjelder én type. Her finner du «Påkrevde felt for denne typen» og «Skjulte felt for denne typen».
+
+I Teams-appen ligger de samme innstillingene i `SiteAssets/TeamsAppConfig.json`.
+
+Gjør bare feltet for en etikett påkrevd når funksjonen er slått på, det vil si når `EnableSensitivityLabels` eller `EnableRetentionLabels` er `true`. Ellers er feltet skjult, men fortsatt påkrevd, og bestillingen kan ikke sendes inn uten en standardetikett.
+
+### Forretningsenheter
+
+Listen `Business Units`, kolonnen `BusinessUnit` på bestillingene og de to innstillingene er fjernet. Webdelen hadde ikke noe felt for forretningsenhet, så godkjennerne i listen ble bare brukt for bestillinger laget utenfor webdelen. Godkjenningen går nå alltid til `ApproverEmail` eller Teams-kanalen. Se [Steg 1](#steg-1-konfigurere-godkjenningsprosess).
+
+### Kolonner
+
+Ingen kode leste eller skrev disse kolonnene:
+
+| Liste | Kolonner |
+|---|---|
+| `Provisioning Request Settings` | `LogoImage` |
+| `Provisioning Requests` | `HubSiteJustification`, `RequirementIds` |
+| `Provisioning Types` | `Learn Video URL`, `WebTemplateId` |
+| `Site Templates` | `Enabled`, `VisibleTo` |
+| `Hub Sites` | `Enabled`, `isPP365`, `Owner`, `SecondOwner` |
+| `Teams Templates` | `Team Id` |
+
+`Enabled` i `Site Templates` og `Hub Sites` skulle styre hvilke maler og hub-områder brukerne så. Brukerne velger dem ikke, se [Steg 4](#steg-4-valgfritt-koble-typene-til-et-hub-område). `Enabled` i `IP Labels` virker fortsatt.
+
+### Ikke fjernet: blokkerte ord
+
+`CustomBlockedWords` og kolonnen `BlockedWordsValue` er beholdt. `SyncGroupSettings` henter de blokkerte ordene fra Entra ID hit, sammen med klassene i `SiteClassifications`. Webdelen sjekker ikke områdenavnet mot dem i dag, men trenger dem hvis den skal gjøre det.
+
+Disse ble heller ikke lest før 1.3.0, men er tatt i bruk i samme versjon:
+
+- `SiteClassifications` og Logic Appen `SyncGroupSettings`: klassifisering i bestillingsskjemaet. Se [Klassifisering i bestillingsskjemaet](#merknad-klassifisering-i-bestillingsskjemaet).
+- `Prefix Text` og `Suffix Text` i `Teams Templates`: navnekonvensjon per Teams-mal. Attributtkolonnene leses fortsatt ikke. Se [Navnekonvensjoner](./Naming-conventions.md).
+- `DefaultLCID` og `DefaultTimeZone`: språk og tidssone på nye områder. Se [Regionale innstillinger](./Regional-settings.md).
 
 ## Merknad: Bestillings-webdelen følger denne løsningen
 

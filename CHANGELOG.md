@@ -6,6 +6,10 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 Planlagt som **1.3.0**.
 
+### Viktig før oppgradering
+
+- **Forretningsenheter er fjernet**: Oppgraderingen sletter listen `Business Units`. Har dere lagt inn godkjennere der, noter dem og legg dem inn i `ApproverEmail` etter oppgraderingen. Listen havner i papirkurven, og innholdet lagres i en CSV-fil. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
+
 ### Ny funksjonalitet
 
 - **Ny webdel: Samarbeidsparter**: Webdelen `ExternalParties` gir eierne av et område oversikt over de eksterne partene og tilgangen de har, for eksempel konsulenter, leverandører og interne grupper. Den virker på alle områder og forutsetter ingen bestemte grupper, biblioteker eller sider. Eierne kan også opprette nye parter og gi, endre eller fjerne tilgang uten å gå til SharePoint-innstillingene.
@@ -47,6 +51,24 @@ Planlagt som **1.3.0**.
 
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
 - **`Test-Installation.ps1 -SkipTeamsApp`**: Installasjoner kjørt med `deploy.ps1 -SkipTeamsApp` fikk `WARNING` for Teams-appen ved hver kjøring, enten om at appen manglet eller om at appkatalogen ikke kunne leses. Med den nye bryteren `-SkipTeamsApp` står Teams-appen som `SKIPPED` i stedet. Se [Teams-appen](./Deployment-guide.md#teams-appen).
+- **Nytt uttrykk på Teams-kortene**: Kortene som Bestillingsportalen poster i Teams, har fått et roligere og mer moderne uttrykk i tråd med Fluent 2 og Microsofts retningslinjer for Adaptive Cards i Teams. Det gjelder godkjenningskortet, svarkortene til bestilleren og kortene «Området finnes allerede» og «Området er opprettet». Flyten i Logic Appene er ikke endret, og svaret fra godkjenningskortet leses som før.
+  - **Topptekst og hierarki:** Den turkise toppteksten med emoji er byttet ut med et lite ikon, «Bestillingsportalen» i dempet tekst og en tydelig tittel. Områdenavnet står først, med type og synlighet som merkelapper. Beskrivelse og begrunnelse står som egen tekst som brytes.
+  - **Utfall:** Et ikon og en tittel viser om forespørselen er godkjent eller avvist, om området finnes allerede eller er opprettet.
+  - **Farger:** Kortene bruker bare fargene Teams definerer selv, så de virker i lyst, mørkt og høykontrast-tema. Bildene som lå innebygd i toppteksten, er fjernet. `EmailAccentColor` brukes fortsatt bare i e-postene.
+  - **Dato:** «Sendt inn» vises i norsk format og norsk tid, for eksempel `10.12.2026 11:52`, i stedet for amerikansk format i UTC.
+  - **Avvisning:** Godkjenneren må skrive en begrunnelse for å avvise en forespørsel. Ved godkjenning er kommentaren fortsatt valgfri.
+  - **Ekstern deling:** Godkjenningskortet viser om bestilleren ber om ekstern deling («Ber om ekstern deling»), og begrunnelsen for det. «Området er opprettet» viser delingsnivået området får fra innstillingen `DefaultExternalSharingSetting`, for eksempel «Nye og eksisterende gjester», eller «Ikke bedt om».
+  - **Skjemaversjon:** Kortene bruker versjon 1.5 med elementene `Icon` og `Badge`. Klienter som ikke kan vise dem, viser vanlig tekst i stedet.
+  - **Eksempler:** `Source/AdaptiveCards/` har et utfylt eksempel per kort som kan lastes inn i Adaptive Cards Designer. Skriptet `Source/Scripts/export-teams-card-samples.mjs` lager dem fra ARM-malene.
+  - **Mer informasjon:** Se [Godkjenningsflyt](./Approval-flow.md#teams-kortene).
+- **Det som ikke ble brukt, er fjernet**: Innstillinger, kolonner og én liste som ingen del av løsningen leste, er tatt ut av PnP-malen og Logic Appene. De fleste styrte bestillingsskjemaet i Power App, som webdelen har erstattet. Se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130) for hva du bruker i stedet.
+  - **19 innstillinger i `Provisioning Request Settings`:** `AdminGroupId`, `AllowHubJoin`, `TenantURL`, `HideExternalSharing`, `HideSiteTemplate`, `RequireSiteTemplate`, `DefaultSiteTemplateItemId`, `RequireTeamsTemplate`, `DefaultTeamsTemplateItemId`, `RequireSensitivityLabel`, `RequireRetentionLabel`, `HideDataClassification`, `DisableApprovalNotifications`, `EnableBusinessUnits`, `EnableBusinessUnitsApproval`, `AppPriAccentColor`, `AppSecAccentColor`, `CustomerLogo` og `ShowCustomerLogo`.
+  - **Kolonner:** `LogoImage` i `Provisioning Request Settings`, `HubSiteJustification` og `RequirementIds` i `Provisioning Requests`, `Learn Video URL` og `WebTemplateId` i `Provisioning Types`, `Enabled` og `VisibleTo` i `Site Templates`, `Enabled`, `isPP365`, `Owner` og `SecondOwner` i `Hub Sites`, og `Team Id` i `Teams Templates`.
+  - **Forretningsenheter:** Listen `Business Units`, kolonnen `BusinessUnit` på bestillingene og godkjenningen per forretningsenhet i `ProcessApprovalRequest` er fjernet. Webdelen hadde ikke noe felt for forretningsenhet. Godkjenning per e-post går nå alltid til `ApproverEmail`.
+  - **Beholdt:** `CustomBlockedWords` og `BlockedWordsValue` leses ikke, men `SyncGroupSettings` skriver fortsatt til dem. `SiteClassifications`, `SyncGroupSettings`, `Prefix Text` og `Suffix Text` i `Teams Templates` og `DefaultTimeZone` er beholdt fordi de er tatt i bruk i denne versjonen, se punktene om klassifisering, navnekonvensjon og språk og tidssone.
+  - **Nye installasjoner** får ikke det som er fjernet.
+- **`deploy.ps1` rydder ved oppgradering**: `deploy.ps1` kjører nå skriptene i `Source/Scripts/PostDeploy/` som er nyere enn den installerte versjonen. Det skjer til slutt i kjøringen, før versjonen stemples. Det første skriptet, `1.3.0.ps1`, fjerner det som er nevnt over fra eksisterende installasjoner. Det lagrer alt det fjerner i `Source/Scripts/logs/postdeploy-1.3.0-<tidspunkt>/` først. Feiler en del, stemples ikke versjonen, og skriptet kjører igjen neste gang. Skriptet kan også kjøres alene, med `-WhatIf`. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
+- **`Test-Installation.ps1` sier fra om rester**: Den nye sjekken «SharePoint: removed in 1.3.0» gir `WARNING` når noe av det som er fjernet i 1.3.0, fortsatt finnes. Advarselen endrer ikke exit-koden.
 
 ### Feilrettinger
 
@@ -65,19 +87,6 @@ Planlagt som **1.3.0**.
   - **Mellomrom i prefiks og suffiks:** Dokumentasjonen sa at mellomrom fjernes automatisk. Prefikset og suffikset havner i aliaset slik de står, og et mellomrom gjør at opprettelsen av gruppen feiler. Dokumentasjonen er rettet.
   - **Etter oppgradering:** Med `UseNamingConventions = true` får bestillinger nå typens eller malens prefiks og suffiks når typen eller malen har Prefix Text eller Suffix Text. Til nå fikk de den globale konvensjonen. Fjern teksten på typen eller malen hvis den globale raden skal gjelde for alle, som før.
   - **Mer informasjon:** Se [Navnekonvensjoner](./Naming-conventions.md#hvordan-navnekonvensjonen-velges).
-- **Nytt uttrykk på Teams-kortene**: Kortene som Bestillingsportalen poster i Teams, har fått et roligere og mer moderne uttrykk i tråd med Fluent 2 og Microsofts retningslinjer for Adaptive Cards i Teams. Det gjelder godkjenningskortet, svarkortene til bestilleren og kortene «Området finnes allerede» og «Området er opprettet». Flyten i Logic Appene er ikke endret, og svaret fra godkjenningskortet leses som før.
-  - **Topptekst og hierarki:** Den turkise toppteksten med emoji er byttet ut med et lite ikon, «Bestillingsportalen» i dempet tekst og en tydelig tittel. Områdenavnet står først, med type og synlighet som merkelapper. Beskrivelse og begrunnelse står som egen tekst som brytes.
-  - **Utfall:** Et ikon og en tittel viser om forespørselen er godkjent eller avvist, om området finnes allerede eller er opprettet.
-  - **Farger:** Kortene bruker bare fargene Teams definerer selv, så de virker i lyst, mørkt og høykontrast-tema. Bildene som lå innebygd i toppteksten, er fjernet. `EmailAccentColor` brukes fortsatt bare i e-postene.
-  - **Dato:** «Sendt inn» vises i norsk format og norsk tid, for eksempel `10.12.2026 11:52`, i stedet for amerikansk format i UTC.
-  - **Avvisning:** Godkjenneren må skrive en begrunnelse for å avvise en forespørsel. Ved godkjenning er kommentaren fortsatt valgfri.
-  - **Ekstern deling:** Godkjenningskortet viser om bestilleren ber om ekstern deling («Ber om ekstern deling»), og begrunnelsen for det. «Området er opprettet» viser delingsnivået området får fra innstillingen `DefaultExternalSharingSetting`, for eksempel «Nye og eksisterende gjester», eller «Ikke bedt om».
-  - **Skjemaversjon:** Kortene bruker versjon 1.5 med elementene `Icon` og `Badge`. Klienter som ikke kan vise dem, viser vanlig tekst i stedet.
-  - **Eksempler:** `Source/AdaptiveCards/` har et utfylt eksempel per kort som kan lastes inn i Adaptive Cards Designer. Skriptet `Source/Scripts/export-teams-card-samples.mjs` lager dem fra ARM-malene.
-  - **Mer informasjon:** Se [Godkjenningsflyt](./Approval-flow.md#teams-kortene).
-
-### Feilrettinger
-
 - **Teams-kortene ble ikke postet når bestillingen hadde anførselstegn**: Navn, beskrivelse og begrunnelse ble satt rett inn i kortets JSON. Et anførselstegn eller en bakstrek i et av feltene gjorde kortet til ugyldig JSON, og steget som poster kortet, feilet. Feltene escapes nå før de settes inn, også linjeskift og tabulatorer. Kommentaren fra godkjenneren i svarkortene escapes fortsatt ikke, se [Godkjenningsflyt](./Approval-flow.md#tekst-fra-bestillingen).
 - **Bestillinger feilet når `ConfigureSpace` startet før SharePoint hadde registrert det nye området**: Et nyopprettet område svarer på sin egen adresse før SharePoint-administrasjonssenteret kjenner det. Stegene som går mot administrasjonssenteret, feilet da: `DisableNoScript` og `EnableNoScript` med «Cannot get site», og `JoinOrRegisterHubSite` med en melding om at huben ikke finnes. Bestillingen endte som «Space Creation Failed», selv om området var opprettet, og området ble ikke koblet til huben. `ConfigureSpace` har fått det nye steget `WaitForTenantSite`, som kjøres først og venter i inntil fem minutter på at administrasjonssenteret kjenner området.
   - **Bestillinger som allerede har feilet slik:** Området finnes og kan brukes. Koble det til huben under Områdeinformasjon, eller slett det og bestill på nytt.
@@ -95,6 +104,12 @@ Planlagt som **1.3.0**.
   - **Distribusjon:** Endringen krever ny SPFx-pakke og ny versjon av `ProcessProvisionRequest`. Begge distribueres av `deploy.ps1 -Upgrade`.
   - **Før oppgradering:** Kontroller `DefaultLCID` og `DefaultTimeZone` før du distribuerer den nye pakken. Verdier som noen har endret tidligere, gjelder fra nå av, og språket på et område kan ikke endres etterpå.
   - **Mer informasjon:** Se [Regionale innstillinger](./Regional-settings.md).
+
+### Dokumentasjon
+
+- **Steg 4 i konfigurasjonsveiledningen er skrevet om**: Steget ba administratoren sette `Enabled` på malene i `Site Templates` og hub-områdene i `Hub Sites`, slik at brukerne kunne velge dem. Brukerne velger verken mal eller hub-område. Malen kommer fra `TemplateId` på typen, og hub-området fra `Default Hub` på typen, ellers fra hub-området til området der webdelen ligger. Steget heter nå «Koble typene til et hub-område». Meldingen fra `ConfigureSpace` når et område ikke kobles til hub-området, peker nå på `Default Hub` i stedet for `Enabled`.
+- **Kloning av team var feil beskrevet**: [Teams Templates](./Teams-templates.md) sa at Group ID skulle i kolonnen `Team Id`. Den skal i `Template Id`, som webdelen sender med bestillingen.
+- **Andre rettinger:** Steg 5 sier nå at administratorene er brukerne med Full kontroll på området. Beskrivelsene av `DefaultLCID`, `MinimumOwners` og `EnableHubSitePermissionsSync` i PnP-malen er rettet. [Site Templates](./Site-templates.md), [PnP Templates](./PnP-templates.md), [Provisioning Types](./Provisioning-types.md), [Godkjenningsflyt](./Approval-flow.md), [Datalagre](./Data-stores.md) og de tekniske referansene er rettet. Dokumentet om forretningsenheter er slettet.
 
 ## 1.2.0 - 07.12.2026
 

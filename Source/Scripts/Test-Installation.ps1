@@ -175,7 +175,6 @@ $expectedLists = @(
     "IP Labels",
     "Guest Requests"
 )
-$businessUnitsListName = "Business Units" # Not in $expectedLists: older installations may not have it
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
 $defaultTeamSettingsName = "DefaultTeamSettings"
@@ -187,6 +186,11 @@ $applyClassificationSettingName = "ApplyClassificationToSpace"
 # The Group.Unified directory setting template in Entra ID, which holds ClassificationList
 # and EnableMIPLabels
 $groupUnifiedTemplateId = "62375ab9-6b52-47ed-826b-58e47e0e304b"
+# What 1.3.0 removes from an existing installation - the same file deploy.ps1's
+# post-deploy script PostDeploy/1.3.0.ps1 removes it from. Anything still there means the
+# script has not run, or failed.
+$removedIn130 = Import-PowerShellDataFile (Join-Path (Join-Path $PSScriptRoot "PostDeploy") "1.3.0.psd1")
+$removedIn130Fix = "Run deploy.ps1 -Upgrade, or PostDeploy/1.3.0.ps1 on its own - it saves what it removes first. See 'Oppgradere til 1.3.0' in Upgrade.md."
 $registryKey = "bp_ProvisionUrls"
 
 $automationAccountName = "bestillingsportalen-auto"
@@ -535,23 +539,10 @@ function CheckDefaultTeamSettings {
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
 }
 
-# The business units, and whether their Approvers column names anyone. Empty when the list
-# does not exist.
-function GetBusinessUnits {
-    if ($null -eq (Get-PnPList -Identity $businessUnitsListName -Connection $script:siteConnection -ErrorAction SilentlyContinue)) { return @() }
-    return @(Get-PnPListItem -List $businessUnitsListName -Fields 'Title', 'Approvers' -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop | ForEach-Object {
-            [pscustomobject]@{
-                Title        = "$($_.FieldValues['Title'])"
-                HasApprovers = @($_.FieldValues['Approvers'] | Where-Object { $null -ne $_ }).Count -gt 0
-            }
-        })
-}
-
 # Who ProcessApprovalRequest sends the approval to, read the way the logic app reads it:
 # - EnableAutoApproval on (anything but empty and 'false'): nobody, the request is approved
 # - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel
-# - otherwise an approval email, to the Approvers of the request's business unit or, when
-#   it has none, to ApproverEmail
+# - otherwise an approval email to ApproverEmail
 # An email without a recipient fails at once, and the request gets status Not Submitted
 # (Approval-flow.md) - so catch it here, before the first order.
 function CheckApprover {
@@ -576,25 +567,16 @@ function CheckApprover {
     $teamsFix = "Set $($teamsMissing -join ' and ') $where, or set PostToTeams to false to use the approval email on purpose."
 
     $approverEmail = ReadSetting 'ApproverEmail'
-    $units = @(GetBusinessUnits)
-    $withApprovers = @($units | Where-Object { $_.HasApprovers })
-    $withoutApprovers = @($units | Where-Object { -not $_.HasApprovers } | ForEach-Object { $_.Title })
-
     if ($approverEmail) {
         if ($postToTeams) {
             RecordCheck -Name $name -Status WARNING -Detail "$teamsText to $approverEmail" -Fix $teamsFix
             return
         }
-        RecordCheck -Name $name -Status OK -Detail "Approval email to $approverEmail$(if ($withApprovers.Count) { ", or to the Approvers of the request's business unit ($($withApprovers.Count) of $($units.Count) have Approvers)" })"
+        RecordCheck -Name $name -Status OK -Detail "Approval email to $approverEmail"
         return
     }
     $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
-    if ($withApprovers.Count -eq 0) {
-        RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText, ApproverEmail is empty and no business unit has Approvers - every order gets status Not Submitted" -Fix $fix
-        return
-    }
-    $notCovered = "orders without a business unit$(if ($withoutApprovers.Count) { " or for $($withoutApprovers -join ', ')" })"
-    RecordCheck -Name $name -Status WARNING -Detail "$teamsText, and ApproverEmail is empty - only orders for a business unit with Approvers can be sent ($($withApprovers.Count) of $($units.Count)); $notCovered get status Not Submitted" -Fix "Set ApproverEmail $where as the approver for the rest$(if ($withoutApprovers.Count) { ", or add Approvers to $($withoutApprovers -join ', ') in '$businessUnitsListName'" })."
+    RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - every order gets status Not Submitted" -Fix $fix
 }
 
 # A comma-separated list of classes, as SiteClassifications and ClassificationList hold
@@ -707,6 +689,37 @@ function CheckSiteClassification {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "$classText; $mode"
+}
+
+# Settings, columns and lists 1.3.0 removes. Nothing reads them, so they do no harm -
+# but they make the lists look as if they still worked.
+function CheckRemovedIn130 {
+    $name = "SharePoint: removed in 1.3.0"
+    if (-not (RequireSiteConnection $name)) { return }
+    $left = @()
+
+    $titles = @(Get-PnPListItem -List $requestSettingsListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop |
+        Where-Object { $null -ne $_ } | ForEach-Object { "$($_.FieldValues['Title'])".Trim() })
+    $settings = @($removedIn130.Settings | Where-Object { $titles -contains $_ })
+    if ($settings.Count -gt 0) { $left += "$($settings.Count) setting(s): $($settings -join ', ')" }
+
+    $columns = @()
+    foreach ($entry in $removedIn130.Fields) {
+        $list = Get-PnPList -Identity $entry.List -Connection $script:siteConnection -ErrorAction SilentlyContinue
+        if ($null -eq $list) { continue }
+        $field = Get-PnPField -List $list -Identity $entry.Field -Connection $script:siteConnection -ErrorAction SilentlyContinue
+        if ($null -ne $field -and $field.InternalName -eq $entry.Field) { $columns += "$($entry.List)/$($entry.Field)" }
+    }
+    if ($columns.Count -gt 0) { $left += "column(s): $($columns -join ', ')" }
+
+    $lists = @($removedIn130.Lists | Where-Object { $null -ne (Get-PnPList -Identity $_ -Connection $script:siteConnection -ErrorAction SilentlyContinue) })
+    if ($lists.Count -gt 0) { $left += "list(s): $($lists -join ', ')" }
+
+    if ($left.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "Still on the site, but nothing uses them: $($left -join '; ')" -Fix $removedIn130Fix
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Nothing left of what 1.3.0 removes"
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -1932,6 +1945,7 @@ try {
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
         RunCheck "SharePoint: approver" { CheckApprover }
         RunCheck "SharePoint: classification" { CheckSiteClassification }
+        RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

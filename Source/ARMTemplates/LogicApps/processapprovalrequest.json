@@ -30,10 +30,6 @@
             "defaultValue": "",
             "type": "string"
         },
-        "businessUnitsListId": {
-            "defaultValue": "",
-            "type": "string"
-        },
         "uamiName": {
             "defaultValue": "",
             "type": "string"
@@ -335,26 +331,9 @@
                                 ]
                             }
                         },
-                        "Initialize_DisableApprovalNotifications_variable": {
-                            "runAfter": {
-                                "Initialize_EnableReminderEmails_variable": [
-                                    "Succeeded"
-                                ]
-                            },
-                            "type": "InitializeVariable",
-                            "inputs": {
-                                "variables": [
-                                    {
-                                        "name": "DisableApprovalNotifications",
-                                        "type": "boolean"
-                                    }
-                                ]
-                            },
-                            "description": "Kept for settings compatibility. The setting controlled Power Automate Approvals push notifications and has no effect in the Logic App."
-                        },
                         "Initialize_ApprovalReminderInterval_variable": {
                             "runAfter": {
-                                "Initialize_DisableApprovalNotifications_variable": [
+                                "Initialize_EnableReminderEmails_variable": [
                                     "Succeeded"
                                 ]
                             },
@@ -402,25 +381,9 @@
                                 ]
                             }
                         },
-                        "Initialize_BusinessUnitApprovers_variable": {
-                            "runAfter": {
-                                "Initialize_RejectedAdaptiveCard_variable": [
-                                    "Succeeded"
-                                ]
-                            },
-                            "type": "InitializeVariable",
-                            "inputs": {
-                                "variables": [
-                                    {
-                                        "name": "BusinessUnitApprovers",
-                                        "type": "string"
-                                    }
-                                ]
-                            }
-                        },
                         "Initialize_EnablePublicSpaceApprovalOnly_variable": {
                             "runAfter": {
-                                "Initialize_BusinessUnitApprovers_variable": [
+                                "Initialize_RejectedAdaptiveCard_variable": [
                                     "Succeeded"
                                 ]
                             },
@@ -581,19 +544,6 @@
                                                         }
                                                     }
                                                 },
-                                                "DisableApprovalNotifications": {
-                                                    "case": "DisableApprovalNotifications",
-                                                    "actions": {
-                                                        "Set_DisableApprovalNotifications_variable": {
-                                                            "runAfter": {},
-                                                            "type": "SetVariable",
-                                                            "inputs": {
-                                                                "name": "DisableApprovalNotifications",
-                                                                "value": "@bool(items('Loop_through_settings_items')?['Value'])"
-                                                            }
-                                                        }
-                                                    }
-                                                },
                                                 "PostToTeams": {
                                                     "case": "PostToTeams",
                                                     "actions": {
@@ -656,62 +606,6 @@
                                                             "inputs": {
                                                                 "name": "ApproverEmail",
                                                                 "value": "@items('Loop_through_settings_items')?['Value']"
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                "EnableBusinessUnitsApproval": {
-                                                    "case": "EnableBusinessUnitsApproval",
-                                                    "actions": {
-                                                        "Get_business_unit": {
-                                                            "runAfter": {},
-                                                            "type": "ApiConnection",
-                                                            "inputs": {
-                                                                "host": {
-                                                                    "connection": {
-                                                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
-                                                                    }
-                                                                },
-                                                                "method": "GET",
-                                                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('businessUnitsListId'),variables('singlequote'),'))}/items','/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'BusinessUnit',variables('singlequote'),']?[',variables('singlequote'),'Id',variables('singlequote'),'])}')]"
-                                                            }
-                                                        },
-                                                        "Check_business_unit_approvers_are_not_empty": {
-                                                            "runAfter": {
-                                                                "Get_business_unit": [
-                                                                    "Succeeded"
-                                                                ]
-                                                            },
-                                                            "type": "If",
-                                                            "expression": {
-                                                                "not": {
-                                                                    "equals": [
-                                                                        "@body('Get_business_unit')?['Approvers']",
-                                                                        "@null"
-                                                                    ]
-                                                                }
-                                                            },
-                                                            "actions": {
-                                                                "Select_Approver_emails": {
-                                                                    "runAfter": {},
-                                                                    "type": "Select",
-                                                                    "inputs": {
-                                                                        "from": "@body('Get_business_unit')?['Approvers']",
-                                                                        "select": "@item()?['Email']"
-                                                                    }
-                                                                },
-                                                                "Set_BusinessUnitApprovers_variable": {
-                                                                    "runAfter": {
-                                                                        "Select_Approver_emails": [
-                                                                            "Succeeded"
-                                                                        ]
-                                                                    },
-                                                                    "type": "SetVariable",
-                                                                    "inputs": {
-                                                                        "name": "BusinessUnitApprovers",
-                                                                        "value": "@{join(body('Select_Approver_emails'),';')}"
-                                                                    }
-                                                                }
                                                             }
                                                         }
                                                     }
@@ -1437,8 +1331,8 @@
                                             "Compose_approver_list": {
                                                 "runAfter": {},
                                                 "type": "Compose",
-                                                "inputs": "@{if(not(empty(variables('BusinessUnitApprovers'))),variables('BusinessUnitApprovers'),variables('ApproverEmail'))}",
-                                                "description": "Business unit approvers take precedence over the ApproverEmail setting, exactly as in the previous Power Automate flow."
+                                                "inputs": "@{variables('ApproverEmail')}",
+                                                "description": "The ApproverEmail setting: one or more addresses separated by semicolons."
                                             },
                                             "Send_approval_email": {
                                                 "runAfter": {
@@ -1599,12 +1493,12 @@
                                                     ]
                                                 },
                                                 "type": "Scope",
-                                                "description": "The approval email could not be sent, for instance because it has no recipient (ApproverEmail is empty and the business unit has no approvers). Nobody has answered, so the request is not Rejected: it gets status Not Submitted with the reason in Comments, the requester is told, and the run ends as Failed.",
+                                                "description": "The approval email could not be sent, for instance because it has no recipient (ApproverEmail is empty). Nobody has answered, so the request is not Rejected: it gets status Not Submitted with the reason in Comments, the requester is told, and the run ends as Failed.",
                                                 "actions": {
                                                     "Compose_send_error_message_-_from_approval": {
                                                         "runAfter": {},
                                                         "type": "Compose",
-                                                        "inputs": "@{concat('Godkjenningen kunne ikke sendes: ', if(empty(trim(outputs('Compose_approver_list'))), 'ingen mottaker. ApproverEmail er tom, og bestillingen har ingen forretningsenhet med godkjennere', coalesce(actions('Send_approval_email')?['error']?['message'], actions('Send_approval_email')?['code'], 'ukjent feil')), '. ', if(equals(variables('PostToTeams'), true), 'PostToTeams er på, men TeamsTeamID eller TeamsChannelID mangler, så godkjenningen gikk som e-post. ', ''), 'Sjekk ApproverEmail, PostToTeams, TeamsTeamID og TeamsChannelID i Provisioning Request Settings og godkjennerne i Business Units. ', 'Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.')}"
+                                                        "inputs": "@{concat('Godkjenningen kunne ikke sendes: ', if(empty(trim(outputs('Compose_approver_list'))), 'ingen mottaker. ApproverEmail er tom', coalesce(actions('Send_approval_email')?['error']?['message'], actions('Send_approval_email')?['code'], 'ukjent feil')), '. ', if(equals(variables('PostToTeams'), true), 'PostToTeams er på, men TeamsTeamID eller TeamsChannelID mangler, så godkjenningen gikk som e-post. ', ''), 'Sjekk ApproverEmail, PostToTeams, TeamsTeamID og TeamsChannelID i Provisioning Request Settings. ', 'Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.')}"
                                                     },
                                                     "Update_status_to_Not_Submitted_-_from_approval": {
                                                         "runAfter": {
