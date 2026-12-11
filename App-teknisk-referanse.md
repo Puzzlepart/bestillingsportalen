@@ -630,9 +630,9 @@ Komponent-ID er `f99f57c7-00f4-4324-9f0b-5c4d81fbdc65`, og bundelen heter `exter
 **Ny part:**
 
 1. Navn og adresse kontrolleres: gruppen og biblioteket kan ikke finnes fra før uten markøren, og ingen andre biblioteker kan ha samme tittel.
-2. Gruppen opprettes med `siteGroups.add`. Eiergruppen settes som eier (`SetUserAsOwner`), bare medlemmer ser medlemslisten, og den som oppretter gruppen, tas ut av den.
+2. Gruppen opprettes med `siteGroups.add`. Bare medlemmer ser medlemslisten, og den som oppretter gruppen, tas ut av den. Eiergruppen settes som eier med et CSOM-kall til `_vti_bin/client.svc/ProcessQuery` (`Group.Owner` og `Update`), og eieren leses tilbake etterpå. REST-kallet `SetUserAsOwner` brukes ikke: det svarer OK, men endrer ikke eieren når den nye eieren er en gruppe. Finnes gruppen fra før, får den eiergruppen som eier hvis den har en annen.
 3. Hvis parten skal ha eget bibliotek:
-   1. Biblioteket opprettes med `lists.add(<url>, …, 101)`. Deretter settes tittel og beskrivelse, og standardmappene lages.
+   1. Biblioteket opprettes med `lists.add(<url>, …, 101)`. Deretter settes tittel og beskrivelse, og standardmappene lages. Finnes biblioteket fra før med adressen som tittel, stoppet en tidligere kjøring mellom de to kallene, og tittelen settes. En annen tittel beholdes.
    2. Arven brytes med kopi.
    3. Parten får sin rolle.
    4. Den faste rollen, hvis den finnes, får Lese hvis gruppen mangler tilgang.

@@ -792,8 +792,28 @@
                                                         }
                                                     },
                                                     "actions": {
-                                                        "Update_status_to_Space_Creation_Failed_language_retry": {
+                                                        "Compose_language_retry_exception": {
                                                             "runAfter": {},
+                                                            "type": "Compose",
+                                                            "description": "The exception of the failed job. Azure Automation repeats the message the runbook throws in parentheses, 'M (M)', so StatusReason got the error twice.",
+                                                            "inputs": "@coalesce(body('Create_group_with_language_retry')?['properties']?['exception'], 'the CreateGroupWithLanguage job did not complete')"
+                                                        },
+                                                        "Compose_language_retry_exception_once": {
+                                                            "runAfter": {
+                                                                "Compose_language_retry_exception": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "type": "Compose",
+                                                            "description": "M in 'M (M)': the first (length - 3) / 2 characters. StatusReason uses it only when the exception is exactly M (M), and the exception as it is otherwise.",
+                                                            "inputs": "@substring(outputs('Compose_language_retry_exception'), 0, max(0, div(sub(length(outputs('Compose_language_retry_exception')), 3), 2)))"
+                                                        },
+                                                        "Update_status_to_Space_Creation_Failed_language_retry": {
+                                                            "runAfter": {
+                                                                "Compose_language_retry_exception_once": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
                                                             "type": "ApiConnection",
                                                             "inputs": {
                                                                 "host": {
@@ -806,7 +826,7 @@
                                                                     "Status": {
                                                                         "Value": "Space Creation Failed"
                                                                     },
-                                                                    "StatusReason": "Failed to create the group with the requested language: @{coalesce(body('Create_group_with_language_retry')?['properties']?['exception'], 'the CreateGroupWithLanguage job did not complete')}",
+                                                                    "StatusReason": "Failed to create the group with the requested language: @{if(equals(outputs('Compose_language_retry_exception'), concat(outputs('Compose_language_retry_exception_once'), ' (', outputs('Compose_language_retry_exception_once'), ')')), outputs('Compose_language_retry_exception_once'), outputs('Compose_language_retry_exception'))}",
                                                                     "Teamify": "@triggerBody()?['Teamify']",
                                                                     "Title": "@triggerBody()?['Title']"
                                                                 },
@@ -941,6 +961,53 @@
                                                         "inputs": {
                                                             "name": "GroupJson",
                                                             "value": "@body('Provision_Group')"
+                                                        }
+                                                    },
+                                                    "Compose_Provision_Group_error": {
+                                                        "runAfter": {
+                                                            "Provision_Group": [
+                                                                "Failed",
+                                                                "TimedOut"
+                                                            ]
+                                                        },
+                                                        "type": "Compose",
+                                                        "description": "Graph's own error for StatusReason. Without this step, a failed POST /groups reached the error handler of Check_space_type, which only gets 'Check_template: An action failed'. Graph answers 400 'Property classification has an invalid value' when the class is not in ClassificationList in Entra ID, also when the list is empty.",
+                                                        "inputs": "Graph answered @{coalesce(actions('Provision_Group')?['code'], actions('Provision_Group')?['status'])}: @{coalesce(actions('Provision_Group')?['outputs']?['body']?['error']?['message'], actions('Provision_Group')?['error']?['message'], 'no error detail available')}@{if(contains(toLower(string(coalesce(actions('Provision_Group')?['outputs']?['body'], ''))), 'classification'), ' Klassen står ikke i ClassificationList i Entra ID (Group.Unified). Se ApplyClassificationToSpace i Configuration-guide.md.', '')}"
+                                                    },
+                                                    "Update_status_to_Space_Creation_Failed_Provision_Group": {
+                                                        "runAfter": {
+                                                            "Compose_Provision_Group_error": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "PATCH",
+                                                            "body": {
+                                                                "Status": {
+                                                                    "Value": "Space Creation Failed"
+                                                                },
+                                                                "StatusReason": "Failed to create the Microsoft 365 group: @{outputs('Compose_Provision_Group_error')}",
+                                                                "Teamify": "@triggerBody()?['Teamify']",
+                                                                "Title": "@triggerBody()?['Title']"
+                                                            },
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                                        }
+                                                    },
+                                                    "Terminate_Provision_Group_failed": {
+                                                        "runAfter": {
+                                                            "Update_status_to_Space_Creation_Failed_Provision_Group": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "Terminate",
+                                                        "inputs": {
+                                                            "runStatus": "Failed"
                                                         }
                                                     }
                                                 }
@@ -1100,6 +1167,53 @@
                                                         "count": 2,
                                                         "unit": "Minute"
                                                     }
+                                                }
+                                            },
+                                            "Compose_Clone_team_error": {
+                                                "runAfter": {
+                                                    "Clone_team": [
+                                                        "Failed",
+                                                        "TimedOut"
+                                                    ]
+                                                },
+                                                "type": "Compose",
+                                                "description": "Graph's own error for StatusReason, as for Provision_Group: without this step the error handler of Check_space_type only got 'Check_template: An action failed'. The clone also sends the classification.",
+                                                "inputs": "Graph answered @{coalesce(actions('Clone_team')?['code'], actions('Clone_team')?['status'])}: @{coalesce(actions('Clone_team')?['outputs']?['body']?['error']?['message'], actions('Clone_team')?['error']?['message'], 'no error detail available')}@{if(contains(toLower(string(coalesce(actions('Clone_team')?['outputs']?['body'], ''))), 'classification'), ' Klassen står ikke i ClassificationList i Entra ID (Group.Unified). Se ApplyClassificationToSpace i Configuration-guide.md.', '')}"
+                                            },
+                                            "Update_status_to_Space_Creation_Failed_Clone_team": {
+                                                "runAfter": {
+                                                    "Compose_Clone_team_error": [
+                                                        "Succeeded"
+                                                    ]
+                                                },
+                                                "type": "ApiConnection",
+                                                "inputs": {
+                                                    "host": {
+                                                        "connection": {
+                                                            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                        }
+                                                    },
+                                                    "method": "PATCH",
+                                                    "body": {
+                                                        "Status": {
+                                                            "Value": "Space Creation Failed"
+                                                        },
+                                                        "StatusReason": "Failed to clone the team: @{outputs('Compose_Clone_team_error')}",
+                                                        "Teamify": "@triggerBody()?['Teamify']",
+                                                        "Title": "@triggerBody()?['Title']"
+                                                    },
+                                                    "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                                }
+                                            },
+                                            "Terminate_Clone_team_failed": {
+                                                "runAfter": {
+                                                    "Update_status_to_Space_Creation_Failed_Clone_team": [
+                                                        "Succeeded"
+                                                    ]
+                                                },
+                                                "type": "Terminate",
+                                                "inputs": {
+                                                    "runStatus": "Failed"
                                                 }
                                             }
                                         }
@@ -3653,12 +3767,13 @@
                                 ]
                             },
                             "type": "InitializeVariable",
+                            "description": "Web template for POST /_api/SPSiteManager/create. Reads SpaceTypeInternal (the type's InternalTitle), not SpaceType: the web part writes the type's display name, such as 'Gruppeområde', in SpaceType.",
                             "inputs": {
                                 "variables": [
                                     {
                                         "name": "WebTemplate",
                                         "type": "String",
-                                        "value": "@{if(equals(triggerBody()?['SpaceType']?['Value'],'Team Site'),'STS#3','SITEPAGEPUBLISHING#0')}"
+                                        "value": "@{if(equals(triggerBody()?['SpaceTypeInternal'],'Team Site'),'STS#3','SITEPAGEPUBLISHING#0')}"
                                     }
                                 ]
                             }

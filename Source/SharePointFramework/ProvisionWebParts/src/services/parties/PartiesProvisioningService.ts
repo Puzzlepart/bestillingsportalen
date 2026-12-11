@@ -1,6 +1,6 @@
 import type { SPFI } from '@pnp/sp'
-import { spPost } from '@pnp/sp'
-import { body } from '@pnp/queryable'
+import { spPost, SPQueryable } from '@pnp/sp'
+import { body, InjectHeaders } from '@pnp/queryable'
 import '@pnp/sp/webs'
 import '@pnp/sp/lists'
 import '@pnp/sp/items'
@@ -13,6 +13,7 @@ import '@pnp/sp/navigation'
 import { RoleKind } from '../../models/IExternalParties'
 import type { IPartiesSiteInfo } from './PartiesService'
 import type { INavigationLinkRef, IPartiesWriter, ISecurableRef } from './partyOperations'
+import { buildSetGroupOwnerXml } from './groupOwnerCsom'
 import { isLinklessHeading, normalizeNavUrl } from './partyNaming'
 
 const LINKLESS_HEADING_URL = 'http://linkless.header/'
@@ -57,8 +58,7 @@ export class PartiesProvisioningService implements IPartiesWriter {
       AllowMembersEditMembership: false,
       AllowRequestToJoinLeave: false
     })
-    const created = this.sp.web.siteGroups.getById(group.Id)
-    if (this.site.ownerGroupId) await created.setUserAsOwner(this.site.ownerGroupId)
+    await this.ensureGroupOwner(group.Id)
     // SharePoint can add the creator as a member. The party group is for the party only.
     const members = (await this.sp.web.siteGroups.getById(group.Id).users.select('Id')()) as {
       Id: number
@@ -67,6 +67,24 @@ export class PartiesProvisioningService implements IPartiesWriter {
       await this.sp.web.siteGroups.getById(group.Id).users.removeById(this.site.currentUserId)
     }
     return group.Id
+  }
+
+  public async ensureGroupOwner(groupId: number): Promise<boolean> {
+    const ownerId = this.site.ownerGroupId
+    if (!ownerId || (await this._groupOwnerId(groupId)) === ownerId) return false
+    const result = await spPost<{ ErrorInfo?: { ErrorMessage?: string } | null }[]>(
+      SPQueryable([this.sp.web, `${this.site.absoluteUrl}/_vti_bin/client.svc/ProcessQuery`]).using(
+        // Added after the default JSON headers, so this one wins.
+        InjectHeaders({ 'Content-Type': 'text/xml' })
+      ),
+      { body: buildSetGroupOwnerXml(groupId, ownerId) }
+    )
+    const error = Array.isArray(result) ? result[0]?.ErrorInfo : undefined
+    if (error) throw new Error(error.ErrorMessage || 'Kunne ikke sette eieren av gruppen.')
+    if ((await this._groupOwnerId(groupId)) !== ownerId) {
+      throw new Error(`Eieren av gruppen ${groupId} ble ikke endret til eiergruppen.`)
+    }
+    return true
   }
 
   public async findLibrary(
@@ -104,6 +122,10 @@ export class PartiesProvisioningService implements IPartiesWriter {
     })
     await this.sp.web.lists.getById(list.Id).update({ Title: title, Description: description })
     return list.Id
+  }
+
+  public async setLibraryTitle(listId: string, title: string): Promise<void> {
+    await this.sp.web.lists.getById(listId).update({ Title: title })
   }
 
   public async ensureFolders(listId: string, names: string[]): Promise<number> {
@@ -226,6 +248,14 @@ export class PartiesProvisioningService implements IPartiesWriter {
         ? quicklaunch.getById(link.id)
         : quicklaunch.getById(link.parentId).children.getById(link.id)
     await node.update({ Title: title })
+  }
+
+  private async _groupOwnerId(groupId: number): Promise<number | undefined> {
+    const group = (await this.sp.web.siteGroups
+      .getById(groupId)
+      .select('Owner/Id')
+      .expand('Owner')()) as { Owner?: { Id: number } }
+    return group.Owner?.Id
   }
 
   private _securable(ref: ISecurableRef) {

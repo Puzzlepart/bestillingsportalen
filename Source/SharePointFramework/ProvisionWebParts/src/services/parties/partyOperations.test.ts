@@ -28,6 +28,8 @@ class FakeWriter implements IPartiesWriter {
   public failOn?: string
   public links = new Set<string>()
   public navLinks = new Map<string, { id: number; title: string }>()
+  /** Group id → owner. 'owners' is the site's owner group. */
+  public owners = new Map<number, string>()
 
   private _key = (ref: ISecurableRef): string =>
     `${ref.listId}${ref.itemId ? `#${ref.itemId}` : ''}`
@@ -42,7 +44,14 @@ class FakeWriter implements IPartiesWriter {
   public async createGroup(title: string, description: string) {
     this._call(`createGroup ${title}`)
     this.groups.set(title, { id: PARTY, description })
+    this.owners.set(PARTY, 'owners')
     return PARTY
+  }
+  public async ensureGroupOwner(groupId: number) {
+    if (this.owners.get(groupId) === 'owners') return false
+    this._call(`owner ${groupId}`)
+    this.owners.set(groupId, 'owners')
+    return true
   }
   public async findLibrary(url: string) {
     return this.libraries.get(url)
@@ -56,6 +65,12 @@ class FakeWriter implements IPartiesWriter {
     this._call(`createLibrary ${urlName}`)
     this.libraries.set(`/sites/k/${urlName}`, { id: urlName, title, description })
     return urlName
+  }
+  public async setLibraryTitle(listId: string, title: string) {
+    this._call(`title ${listId}: ${title}`)
+    this.libraries.forEach((l) => {
+      if (l.id === listId) l.title = title
+    })
   }
   public async ensureFolders(listId: string, names: string[]) {
     const have = this.folders.get(listId) || []
@@ -174,6 +189,69 @@ describe('buildNewPartyOperations', () => {
     })
     const titleTaken = await runOperations(buildNewPartyOperations(other, definition, {}))
     expect(titleTaken.ok).toBe(false)
+  })
+})
+
+describe('buildNewPartyOperations after a run that stopped', () => {
+  const options = { navigationHeading: 'Dokumentsamhandling' }
+
+  it('finishes a library left with the URL name as title, and the steps after it', async () => {
+    const writer = new FakeWriter()
+    writer.groups.set('Kai – Leverandør A', { id: PARTY, description: definition.groupDescription })
+    writer.owners.set(PARTY, 'owners')
+    // The page was closed between creating the library and renaming it.
+    writer.libraries.set(definition.library.serverRelativeUrl, {
+      id: 'LevAB',
+      title: 'LevAB',
+      description: definition.library.description
+    })
+    const result = await runOperations(buildNewPartyOperations(writer, definition, options))
+    expect(result.ok).toBe(true)
+    expect(writer.calls).toEqual([
+      'title LevAB: Leverandør A (Leverandør)',
+      'ensureFolders 3',
+      'break LevAB',
+      'add LevAB:20:Contributor',
+      'nav Dokumentsamhandling/Leverandør A (Leverandør)'
+    ])
+    expect(result.states.map((s) => s.status)).toEqual([
+      'done',
+      'skipped',
+      'done',
+      'done',
+      'done',
+      'done'
+    ])
+  })
+
+  it('keeps a title an owner has given the library', async () => {
+    const writer = new FakeWriter()
+    writer.groups.set('Kai – Leverandør A', { id: PARTY, description: definition.groupDescription })
+    writer.owners.set(PARTY, 'owners')
+    writer.libraries.set(definition.library.serverRelativeUrl, {
+      id: 'LevAB',
+      title: 'Leveranser fra A',
+      description: definition.library.description
+    })
+    writer.folders.set('LevAB', definition.library.folders)
+    await runOperations(buildNewPartyOperations(writer, definition, options))
+    expect(writer.calls.filter((c) => c.startsWith('title'))).toEqual([])
+  })
+
+  it('makes the owner group the owner of a party group that has another owner', async () => {
+    const writer = new FakeWriter()
+    writer.groups.set('Kai – Leverandør A', { id: PARTY, description: definition.groupDescription })
+    writer.owners.set(PARTY, 'creator')
+    const noLibrary = defineNewParty(
+      { name: 'Leverandør A', type: DEFAULT_PART_TYPES[1], ownLibrary: false, code: '' },
+      'Kai',
+      '/sites/k',
+      '{sitename} – '
+    )
+    const result = await runOperations(buildNewPartyOperations(writer, noLibrary, {}))
+    expect(result.ok).toBe(true)
+    expect(writer.calls).toEqual([`owner ${PARTY}`])
+    expect(result.states.map((s) => s.status)).toEqual(['done', 'done'])
   })
 })
 

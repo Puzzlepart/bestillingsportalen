@@ -120,32 +120,52 @@ export const NewPartWizard: React.FC = () => {
     [name, type, ownLibrary, effectiveCode, effectiveIcon, site, config.groupPrefix]
   )
 
+  // A party with the same group and type is one a run did not finish, or one that
+  // is complete. «Opprett part» then continues: every step checks what is in place.
+  const existingParty = data.parties.find(
+    (p) => p.title.toLowerCase() === definition.groupTitle.toLowerCase()
+  )
+  const resume =
+    !!existingParty &&
+    !existingParty.isExternalProjectManager &&
+    existingParty.type.toLowerCase() === (type?.label || '').toLowerCase()
   const nameKey = validatePartyName(name)
-  const nameError =
-    nameKey ??
-    (data.parties.some((p) => p.title.toLowerCase() === definition.groupTitle.toLowerCase())
-      ? 'InUse'
-      : undefined)
+  const nameError = nameKey ?? (existingParty && !resume ? 'InUse' : undefined)
+  const libraryUrl = definition.library?.serverRelativeUrl.toLowerCase()
   const codeKey = ownLibrary ? validateLibraryCode(effectiveCode) : undefined
+  // When continuing, the library can be the one the stopped run created. The
+  // first step stops the run if it is not a party's library.
   const codeError =
     codeKey ??
-    (ownLibrary &&
-    snapshot.targets.some(
-      (t) => t.key.toLowerCase() === definition.library?.serverRelativeUrl.toLowerCase()
-    )
+    (ownLibrary && !resume && snapshot.targets.some((t) => t.key.toLowerCase() === libraryUrl)
       ? 'InUse'
       : undefined)
   const valid = !nameError && !codeError
 
+  // The party's own library is the fixed first row in step 2. Kept out of the
+  // tree, so a library a stopped run created is not offered a second time.
+  const treeSnapshot = React.useMemo(
+    () =>
+      libraryUrl
+        ? {
+            ...snapshot,
+            targets: snapshot.targets.filter(
+              (t) => t.key.toLowerCase() !== libraryUrl && t.parentKey?.toLowerCase() !== libraryUrl
+            )
+          }
+        : snapshot,
+    [snapshot, libraryUrl]
+  )
+
   const plan = React.useMemo(
     () =>
       planAccessChanges({
-        snapshot,
+        snapshot: treeSnapshot,
         partyId: NEW_PARTY_ID,
         externalProjectManagerId: epl?.id,
         desired
       }),
-    [snapshot, epl, desired]
+    [treeSnapshot, epl, desired]
   )
 
   const next = (): void => {
@@ -208,6 +228,11 @@ export const NewPartWizard: React.FC = () => {
           validationMessage={showErrors && nameError ? NAME_ERRORS[nameError] : undefined}>
           <Input value={name} maxLength={60} onChange={(_, d) => setName(d.value)} />
         </Field>
+        {resume && !nameKey && (
+          <MessageBar intent='info'>
+            <MessageBarBody>{strings.Parties.ResumeHint}</MessageBarBody>
+          </MessageBar>
+        )}
         <Field label={strings.Parties.TypeLabel}>
           <RadioGroup
             layout='horizontal'
@@ -287,7 +312,7 @@ export const NewPartWizard: React.FC = () => {
         </div>
         <AccessTree
           allowSiteAccess={config.allowSiteAccess}
-          snapshot={snapshot}
+          snapshot={treeSnapshot}
           current={{}}
           value={desired}
           onChange={setDesired}

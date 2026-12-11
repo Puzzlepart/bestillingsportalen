@@ -252,7 +252,7 @@ Biblioteker som er merket «kan ikke deles», kan ikke gis til parter. Hvilke bi
 
 Webdelen stopper ved steget som feilet, og viser feilmeldingen fra SharePoint. Velg **Prøv igjen**. Steg som allerede er gjort, hoppes over.
 
-Lukker du panelet før alle stegene er ferdige, kan du opprette parten på nytt med samme navn og kode. Webdelen fortsetter der den stoppet.
+Lukker du panelet før alle stegene er ferdige, kan du opprette parten på nytt med samme navn, type og kode. Veiviseren sier da fra at parten finnes fra før, og **Opprett part** fortsetter der den stoppet.
 
 ## Viktige avgrensninger
 

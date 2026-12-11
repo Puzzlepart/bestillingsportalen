@@ -18,6 +18,10 @@
 #      site and the site removed via tenant CSOM. The admin API refuses to delete group sites
 #      directly, and GroupSiteManager/Delete returns 403 for app-only.
 #   4. No hit starts a new round, up to $maxRounds.
+# A candidate Graph fails to create (429, 5xx, network) is skipped, and the next one is tried. A 400
+# Bad Request stops the runbook at once instead: Graph refuses the group body itself, which is the
+# same for every candidate apart from the alias, so trying again cannot help. In test (11.12.2026)
+# that was a classification missing from ClassificationList in Entra ID.
 # When the rounds are done, the deleted candidate sites are also purged from the tenant recycle
 # bin. They never had any content, and a site in the recycle bin keeps its URL for 93 days, which
 # would block the requested alias for later requests.
@@ -27,7 +31,8 @@
 #
 # Output: the last output line is '##RESULT##' followed by JSON with groupId, alias, siteUrl,
 # attempts, hits and the Graph group object. The logic app reads it via the job output. No hit
-# after $maxRounds throws, so the job ends as Failed with the reason as the exception.
+# after $maxRounds throws, so the job ends as Failed with the reason as the exception. When no
+# candidate could be created at all, the reason is the last error from Graph.
 #
 # Permissions (system-assigned managed identity of the Automation account, granted by deploy.ps1):
 # Graph Group.ReadWrite.All, SharePoint Sites.FullControl.All.
@@ -133,6 +138,40 @@ function Invoke-Graph([string] $Method, [string] $Url, $Content) {
 function Test-NotFound($ErrorRecord) {
     return (Get-ErrorText $ErrorRecord) -match 'NotFound|\b404\b|does not exist|ResourceNotFound'
 }
+function Test-BadRequest($ErrorRecord) {
+    # PnP.PowerShell 3.x reports a Graph error as "Call to Microsoft Graph URL <url> failed with
+    # status code BadRequest: <message from Graph>"
+    return (Get-ErrorText $ErrorRecord) -match '\bBad ?Request\b|status code 400\b'
+}
+# Graph can answer 404 for a group for a while after POST /groups has returned it: Entra ID has not
+# copied the new group to every replica yet, and a request that reaches one of the others gets
+# "Resource '<id>' does not exist". In test (request 206, 11.12.2026) the site was ready, and the
+# PATCH with the members got 404 twelve seconds after the group was created, while a request created
+# at the same time went through. A fixed pause before every call would cost every request time and
+# still guarantee nothing, so a call is repeated on 404 instead, with growing pauses. The short first
+# pauses cover the usual lag of a few seconds, the longer ones a lag of up to about a minute and a
+# half: 6 attempts and 80 s of pauses at most, little next to the time the runbook already waits for
+# the sites. A 404 that remains after that is most likely something else, such as a member that does
+# not exist, and fails as before.
+$notFoundPauses = @(5, 10, 15, 20, 30)
+function Invoke-WithNotFoundRetry([string] $What, [scriptblock] $Call) {
+    # Runs $Call and repeats it while Graph answers 404, with a Log line for every new attempt. The
+    # log lines go to the job output, so $Call must not output anything: it assigns a result to a
+    # script variable instead.
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            & $Call
+            if ($attempt -gt 1) { Log "$What succeeded on attempt $attempt" }
+            return
+        }
+        catch {
+            if ($attempt -gt $notFoundPauses.Count -or -not (Test-NotFound $_)) { throw }
+            $pause = $notFoundPauses[$attempt - 1]
+            Log "$What got 404 from Graph on attempt $attempt of $($notFoundPauses.Count + 1), trying again in $pause s: $(Get-ErrorText $_)"
+            Start-Sleep -Seconds $pause
+        }
+    }
+}
 function Get-CsomContext {
     if (-not $script:csom -or -not (Test-ConnectionContext $script:csom)) { $script:csom = New-AdminConnection }
     return Get-PnPContext -Connection $script:csom
@@ -168,15 +207,20 @@ function Test-AliasInUse([string] $A) {
 }
 function Remove-GroupsPermanently([string[]] $Ids, [int] $TimeoutSeconds = 180) {
     # Delete and purge from the Entra recycle bin. Returns the ids not confirmed gone.
+    # Every id here is a group this runbook created, and right after creation Graph can answer 404 for
+    # a group that exists (see $notFoundPauses). Taking that as gone left the group live, and SharePoint
+    # then refused to delete its site ("the group is in {0} state"). So 'Gone' only counts for a group
+    # the runbook has seen deleted ($script:deletedGroupIds); any other group is asked for again every
+    # 5 s until Graph sees it and it can be deleted.
     $remaining = [System.Collections.Generic.List[string]]::new()
     $Ids | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { $remaining.Add($_) }
     $end = (Get-Date).AddSeconds($TimeoutSeconds)
     while ($remaining.Count -and (Get-Date) -lt $end) {
         foreach ($id in @($remaining)) {
             switch (Get-GroupState $id) {
-                'Live'    { try { Invoke-Graph Delete ('v1.0/groups/' + $id) | Out-Null } catch { } }
-                'Deleted' { try { Invoke-Graph Delete ('v1.0/directory/deletedItems/' + $id) | Out-Null } catch { } }
-                'Gone'    { $remaining.Remove($id) | Out-Null }
+                'Live'    { try { Invoke-Graph Delete ('v1.0/groups/' + $id) | Out-Null; $null = $script:deletedGroupIds.Add($id) } catch { } }
+                'Deleted' { $null = $script:deletedGroupIds.Add($id); try { Invoke-Graph Delete ('v1.0/directory/deletedItems/' + $id) | Out-Null } catch { } }
+                'Gone'    { if ($script:deletedGroupIds.Contains($id)) { $remaining.Remove($id) | Out-Null } }
             }
         }
         if ($remaining.Count) { Start-Sleep -Seconds 5 }
@@ -266,8 +310,12 @@ $winner = $null
 $attempts = 0
 $hits = 0
 $cleanupErrors = @()
+# The last error from POST /groups, and the reason the runbook stopped on a 400 Bad Request
+$lastCreateError = $null
+$badRequestReason = $null
 $allCreated = [System.Collections.Generic.List[object]]::new()
 $script:sitesToPurge = [System.Collections.Generic.List[string]]::new()
+$script:deletedGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
 try {
     for ($round = 1; $round -le $rounds -and -not $winner; $round++) {
@@ -285,7 +333,21 @@ try {
                 $attempts++
                 $allCreated.Add($c)
             }
-            catch { $c.Outcome = 'CreateFailed'; Log "Creating '$($c.Alias)' failed: $(Get-ErrorText $_)" }
+            catch {
+                $c.Outcome = 'CreateFailed'
+                $lastCreateError = Get-ErrorText $_
+                Log "Creating '$($c.Alias)' failed: $lastCreateError"
+                # Graph refuses the body, which the other candidates and rounds would send too: stop
+                # here, and let the catch below delete what was created
+                if (Test-BadRequest $_) {
+                    $badRequestReason = "Graph refused to create the group (400 Bad Request), so no more candidates were tried: $lastCreateError"
+                    if ($lastCreateError -match '\bclassification\b') {
+                        $class = [string] $body['classification']
+                        $badRequestReason += " Klassen$(if ($class) { " '$class'" }) står ikke i ClassificationList i Entra ID (Group.Unified). Se ApplyClassificationToSpace i Configuration-guide.md."
+                    }
+                    throw $badRequestReason
+                }
+            }
         }
 
         $waitEnd = (Get-Date).AddMinutes(10)
@@ -322,6 +384,7 @@ catch {
     $left = @($allCreated | Where-Object { $_ -ne $winner })
     if ($left) { Remove-Candidates $left | Out-Null }
     Clear-CandidateRecycleBin | Out-Null
+    if ($badRequestReason) { throw $badRequestReason }
     throw "Group creation failed: $err"
 }
 
@@ -335,23 +398,28 @@ foreach ($e in $cleanupErrors) { Log "Not cleaned up: $e" }
 $minutes = [Math]::Round(((Get-Date) - $startTime).TotalMinutes, 1)
 
 if (-not $winner) {
+    # Every POST /groups failed (429, 5xx, network): the language was never checked, so give Graph's error
+    if ($attempts -eq 0) {
+        throw "Graph did not create any group in $rounds round(s) of $batch candidate(s) ($minutes min). Last error: $lastCreateError"
+    }
     throw "No candidate got language $requestedLcid after $attempts attempt(s) in $minutes min (root site language $rootLcid). Raise GroupLanguageRetryParallel or GroupLanguageRetryMaxRounds, or try again."
 }
 Log "Kept $($winner.SiteUrl) after $attempts attempt(s), $hits hit(s), $minutes min"
 
 # Members are added after the winner is chosen. Graph accepts at most 20 per PATCH. A failure from
 # here on also deletes the kept group: the job fails either way, and a group left behind blocks the
-# alias when the request is ordered again.
+# alias when the request is ordered again. Both calls are repeated while Graph does not see the new
+# group yet (see $notFoundPauses).
 try {
     for ($i = 0; $i -lt $members.Count; $i += 20) {
         $chunk = $members[$i..([Math]::Min($i + 19, $members.Count - 1))]
         # [string[]] because Where-Object above wraps the strings in PSObject, and Invoke-PnPGraphMethod
         # serializes those (System.Text.Json) as objects: "Expected string(s) for ODataBind values"
-        Invoke-Graph Patch ('v1.0/groups/' + $winner.GroupId) @{ 'members@odata.bind' = [string[]] $chunk } | Out-Null
+        Invoke-WithNotFoundRetry 'Adding members' { Invoke-Graph Patch ('v1.0/groups/' + $winner.GroupId) @{ 'members@odata.bind' = [string[]] $chunk } | Out-Null }
     }
     if ($members) { Log "Added $($members.Count) member(s)" }
 
-    $group = Invoke-Graph Get ('v1.0/groups/' + $winner.GroupId)
+    Invoke-WithNotFoundRetry 'Reading the group' { $script:group = Invoke-Graph Get ('v1.0/groups/' + $winner.GroupId) }
 }
 catch {
     $err = Get-ErrorText $_
@@ -367,6 +435,6 @@ $result = [ordered]@{
     attempts = $attempts
     hits     = $hits
     minutes  = $minutes
-    group    = $group
+    group    = $script:group
 }
 Write-Output ('##RESULT##' + ($result | ConvertTo-Json -Depth 10 -Compress))
