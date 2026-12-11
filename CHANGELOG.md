@@ -130,6 +130,9 @@ Planlagt som **1.3.0**.
   - **Dokumentasjonen** i [Teams-maler](./Teams-templates.md) beskriver nå hva synkroniseringen legger til, endrer og sletter. `Title` og `Description` på radene for Admin Center-maler overskrives fra Graph ved hver kjøring, som før.
   - **Etter oppgradering:** Maler som har mistet raden sin, får den igjen ved neste kjøring, men uten `Prefix Text` og `Suffix Text`. Sett dem på nytt. Rader for kloning som er slettet, kan gjenopprettes fra papirkurven på Bestillingsportalen-området innen 93 dager, eller legges inn på nytt.
   - **Distribusjon:** Endringen krever ny versjon av `GetTeamsTemplates`. Den distribueres av `deploy.ps1 -Upgrade`.
+- **`Test-Installation.ps1` leste æ, ø og å fra Entra ID feil**: Azure CLI skriver tekst i Windows-tegnsettet (cp1252), mens PowerShell leser den med konsollens tegnsett (ofte 850). «Åpen» i `ClassificationList` ble derfor lest som «┼pen». Sjekken av klassifisering ga dermed `MISSING` for alle klasser med æ, ø eller å, også når klassene var like i Bestillingsportalen og Entra ID. Testen av 1.3.0 fant feilen.
+  - **Rettingen:** `Test-Installation.ps1` leser utdataene fra `az` som rå bytes og tolker dem selv: som UTF-8 når teksten er gyldig UTF-8, ellers i Windows-tegnsettet. Det virker også når Azure CLI går over til UTF-8. Konsollens tegnsett settes tilbake etter hvert kall.
+  - **Ikke rettet:** `deploy.ps1`, `GenerateParameters.ps1` og `Authorize-ApiConnections.ps1` leser `az` på samme måte. Der blir bare navn i meldingene feil, for eksempel navnet på gjestegruppen. Ingen sjekk eller verdi i parameterfilen avhenger av det.
 
 ### Dokumentasjon
 
