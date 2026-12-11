@@ -18,6 +18,10 @@
 #      site and the site removed via tenant CSOM. The admin API refuses to delete group sites
 #      directly, and GroupSiteManager/Delete returns 403 for app-only.
 #   4. No hit starts a new round, up to $maxRounds.
+# A candidate Graph fails to create (429, 5xx, network) is skipped, and the next one is tried. A 400
+# Bad Request stops the runbook at once instead: Graph refuses the group body itself, which is the
+# same for every candidate apart from the alias, so trying again cannot help. In test (11.12.2026)
+# that was a classification missing from ClassificationList in Entra ID.
 # When the rounds are done, the deleted candidate sites are also purged from the tenant recycle
 # bin. They never had any content, and a site in the recycle bin keeps its URL for 93 days, which
 # would block the requested alias for later requests.
@@ -27,7 +31,8 @@
 #
 # Output: the last output line is '##RESULT##' followed by JSON with groupId, alias, siteUrl,
 # attempts, hits and the Graph group object. The logic app reads it via the job output. No hit
-# after $maxRounds throws, so the job ends as Failed with the reason as the exception.
+# after $maxRounds throws, so the job ends as Failed with the reason as the exception. When no
+# candidate could be created at all, the reason is the last error from Graph.
 #
 # Permissions (system-assigned managed identity of the Automation account, granted by deploy.ps1):
 # Graph Group.ReadWrite.All, SharePoint Sites.FullControl.All.
@@ -132,6 +137,11 @@ function Invoke-Graph([string] $Method, [string] $Url, $Content) {
 }
 function Test-NotFound($ErrorRecord) {
     return (Get-ErrorText $ErrorRecord) -match 'NotFound|\b404\b|does not exist|ResourceNotFound'
+}
+function Test-BadRequest($ErrorRecord) {
+    # PnP.PowerShell 3.x reports a Graph error as "Call to Microsoft Graph URL <url> failed with
+    # status code BadRequest: <message from Graph>"
+    return (Get-ErrorText $ErrorRecord) -match '\bBad ?Request\b|status code 400\b'
 }
 # Graph can answer 404 for a group for a while after POST /groups has returned it: Entra ID has not
 # copied the new group to every replica yet, and a request that reaches one of the others gets
@@ -300,6 +310,9 @@ $winner = $null
 $attempts = 0
 $hits = 0
 $cleanupErrors = @()
+# The last error from POST /groups, and the reason the runbook stopped on a 400 Bad Request
+$lastCreateError = $null
+$badRequestReason = $null
 $allCreated = [System.Collections.Generic.List[object]]::new()
 $script:sitesToPurge = [System.Collections.Generic.List[string]]::new()
 $script:deletedGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -320,7 +333,21 @@ try {
                 $attempts++
                 $allCreated.Add($c)
             }
-            catch { $c.Outcome = 'CreateFailed'; Log "Creating '$($c.Alias)' failed: $(Get-ErrorText $_)" }
+            catch {
+                $c.Outcome = 'CreateFailed'
+                $lastCreateError = Get-ErrorText $_
+                Log "Creating '$($c.Alias)' failed: $lastCreateError"
+                # Graph refuses the body, which the other candidates and rounds would send too: stop
+                # here, and let the catch below delete what was created
+                if (Test-BadRequest $_) {
+                    $badRequestReason = "Graph refused to create the group (400 Bad Request), so no more candidates were tried: $lastCreateError"
+                    if ($lastCreateError -match '\bclassification\b') {
+                        $class = [string] $body['classification']
+                        $badRequestReason += " Klassen$(if ($class) { " '$class'" }) står ikke i ClassificationList i Entra ID (Group.Unified). Se ApplyClassificationToSpace i Configuration-guide.md."
+                    }
+                    throw $badRequestReason
+                }
+            }
         }
 
         $waitEnd = (Get-Date).AddMinutes(10)
@@ -357,6 +384,7 @@ catch {
     $left = @($allCreated | Where-Object { $_ -ne $winner })
     if ($left) { Remove-Candidates $left | Out-Null }
     Clear-CandidateRecycleBin | Out-Null
+    if ($badRequestReason) { throw $badRequestReason }
     throw "Group creation failed: $err"
 }
 
@@ -370,6 +398,10 @@ foreach ($e in $cleanupErrors) { Log "Not cleaned up: $e" }
 $minutes = [Math]::Round(((Get-Date) - $startTime).TotalMinutes, 1)
 
 if (-not $winner) {
+    # Every POST /groups failed (429, 5xx, network): the language was never checked, so give Graph's error
+    if ($attempts -eq 0) {
+        throw "Graph did not create any group in $rounds round(s) of $batch candidate(s) ($minutes min). Last error: $lastCreateError"
+    }
     throw "No candidate got language $requestedLcid after $attempts attempt(s) in $minutes min (root site language $rootLcid). Raise GroupLanguageRetryParallel or GroupLanguageRetryMaxRounds, or try again."
 }
 Log "Kept $($winner.SiteUrl) after $attempts attempt(s), $hits hit(s), $minutes min"
