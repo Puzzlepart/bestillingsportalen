@@ -7,7 +7,12 @@ import { FieldContainer } from '../../../FieldContainer'
 import { ProjectProvisionContext } from '../../context'
 import { SiteType } from '../SiteType'
 import { IFieldConfig } from './types'
-import { calculateAliasValue } from '../../calculateAlias'
+import { ISpaceNames } from '../../resolveSpaceNames'
+import {
+  getRegionalTitle,
+  IRegionalOption,
+  resolveRegionalSettings
+} from '../../../../utils/regionalSettings'
 import drawerStyles from '../ProvisionDrawer.module.scss'
 
 interface LocalInputHandle {
@@ -23,7 +28,8 @@ export interface UseFieldConfigsParams {
   duplicateOwnerMembers: any[]
   insufficientOwners: boolean
   minimumOwners: number
-  namingConvention: any
+  /** Names for a title with the naming convention that applies (see `resolveSpaceNames`) */
+  getSpaceNames: (title: string) => ISpaceNames
   urlPrefix: string
   aliasSuffix: string
   isTeam: boolean
@@ -59,6 +65,12 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
   // order — the sequence counter makes sure only the latest check updates state.
   const availabilityCheckTimeout = useRef<ReturnType<typeof setTimeout>>()
   const availabilityCheckSequence = useRef(0)
+
+  // What the request will contain for the current title. The name field shows
+  // the prefix and suffix only when they end up in the display name.
+  const spaceNames = params.getSpaceNames(context.column.get('name') ?? '')
+  const namePrefix = spaceNames.inDisplayName ? spaceNames.prefix : ''
+  const nameSuffix = spaceNames.inDisplayName ? spaceNames.suffix : ''
 
   const configs: Record<string, IFieldConfig> = {}
 
@@ -149,10 +161,7 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
               return
             }
             availabilityCheckTimeout.current = setTimeout(async () => {
-              const alias = `${params.namingConvention?.prefixText ?? ''}${calculateAliasValue(
-                limitedValue,
-                params.namingConvention
-              )}${params.namingConvention?.suffixText ?? ''}`
+              const alias = params.getSpaceNames(limitedValue).alias
               const [existingSite, pendingRequest] = await Promise.all([
                 context.props.provisionService.siteExists(`${params.urlPrefix}${alias}`),
                 context.props.provisionService.provisionRequestExists(
@@ -167,23 +176,23 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
             }, 500)
           }}
           contentBefore={
-            params.namingConvention?.prefixText && (
+            namePrefix && (
               <Tooltip
                 withArrow
                 content={strings.Provision.SiteNamePrefixTooltipText}
                 relationship='label'>
-                <Tag size='small'>{params.namingConvention?.prefixText}</Tag>
+                <Tag size='small'>{namePrefix}</Tag>
               </Tooltip>
             )
           }
           contentAfter={
             <>
-              {params.namingConvention?.suffixText && (
+              {nameSuffix && (
                 <Tooltip
                   withArrow
                   content={strings.Provision.SiteNameSuffixTooltipText}
                   relationship='label'>
-                  <Tag size='small'>{params.namingConvention?.suffixText}</Tag>
+                  <Tag size='small'>{nameSuffix}</Tag>
                 </Tooltip>
               )}
               {nameInput.value.length >= 200 && (
@@ -194,7 +203,7 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
                       nameInput.value.length > 255
                         ? 'var(--colorPaletteRedForeground1)'
                         : 'var(--colorNeutralForeground3)',
-                    marginLeft: params.namingConvention?.suffixText ? '8px' : '0'
+                    marginLeft: nameSuffix ? '8px' : '0'
                   }}>
                   {nameInput.value.length}/255
                 </span>
@@ -248,15 +257,11 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
       <FieldContainer iconName={field.iconName} label={field.displayName} hidden={field.hidden}>
         <Tooltip
           withArrow
-          content={`${params.namingConvention?.prefixText ?? ''}${context.column.get('alias')}${
-            params.namingConvention?.suffixText ?? ''
-          }${params.aliasSuffix}`}
+          content={`${spaceNames.alias}${params.aliasSuffix}`}
           relationship='label'>
           <Input
             disabled
-            value={`${params.namingConvention?.prefixText ?? ''}${context.column.get('alias')}${
-              params.namingConvention?.suffixText ?? ''
-            }`}
+            value={spaceNames.alias}
             contentAfter={<Tag size='small'>{params.aliasSuffix}</Tag>}
           />
         </Tooltip>
@@ -267,17 +272,10 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
   configs.url = {
     onRender: (field) => (
       <FieldContainer iconName={field.iconName} label={field.displayName} hidden={field.hidden}>
-        <Tooltip
-          withArrow
-          content={`${params.urlPrefix}${
-            params.namingConvention?.prefixText ?? ''
-          }${context.column.get('alias')}${params.namingConvention?.suffixText ?? ''}`}
-          relationship='label'>
+        <Tooltip withArrow content={`${params.urlPrefix}${spaceNames.alias}`} relationship='label'>
           <Input
             disabled
-            value={`${params.namingConvention?.prefixText ?? ''}${context.column.get('alias')}${
-              params.namingConvention?.suffixText ?? ''
-            }`}
+            value={spaceNames.alias}
             contentBefore={<Tag size='small'>{params.urlPrefix}</Tag>}
           />
         </Tooltip>
@@ -438,19 +436,43 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
       (context.props.readOnlyGroupLogic && !context.column.get('readOnlyGroup'))
   }
 
+  // The fields show what the order is sent with: the same call builds the
+  // request in useProvisionDrawer. They are locked unless the web part lets the
+  // user choose (`allowRegionalChoice`), and stay locked when the list to
+  // choose from could not be read. Controlled `value`, not `defaultValue`: the
+  // settings and lists load asynchronously.
+  const allowRegionalChoice = !!context.props.allowRegionalChoice
+  const { lcid, timeZoneId } = resolveRegionalSettings(
+    context.state.settings,
+    { language: context.column.get('language'), timeZone: context.column.get('timeZone') },
+    allowRegionalChoice
+  )
+  const locales = context.state.locales ?? []
+  const timeZones = context.state.timeZones ?? []
+  const toOptions = (options: IRegionalOption[]) =>
+    allowRegionalChoice ? options.map((o) => ({ key: String(o.id), text: o.title })) : []
+
   configs.language = {
-    disabled: true,
+    disabled: !allowRegionalChoice || locales.length === 0,
+    description:
+      allowRegionalChoice && !params.getField('language')?.description
+        ? strings.Provision.LanguageFieldChoiceDescription
+        : undefined,
+    options: toOptions(locales),
     inputProps: {
-      defaultValue: context.column.get('language'),
-      defaultSelectedOptions: [context.column.get('language')]
+      value: getRegionalTitle(locales, lcid) ?? format(strings.Provision.LanguageIdText, lcid),
+      selectedOptions: [String(lcid)]
     }
   }
 
   configs.timeZone = {
-    disabled: true,
+    disabled: !allowRegionalChoice || timeZones.length === 0,
+    options: toOptions(timeZones),
     inputProps: {
-      defaultValue: context.column.get('timeZone'),
-      defaultSelectedOptions: [context.column.get('timeZone')]
+      value:
+        getRegionalTitle(timeZones, timeZoneId) ??
+        format(strings.Provision.TimeZoneIdText, timeZoneId),
+      selectedOptions: [String(timeZoneId)]
     }
   }
 

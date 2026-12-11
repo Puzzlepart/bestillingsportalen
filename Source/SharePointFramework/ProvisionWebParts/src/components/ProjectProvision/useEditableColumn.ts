@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IProjectProvisionProps, IProjectProvisionState } from './types'
 import strings from 'ProvisionWebPartsStrings'
 import { normalizeHubSiteId } from '../../utils/normalizeHubSiteId'
-import { calculateAliasValue } from './calculateAlias'
 
 /**
  * Hook that manages the editable column Map for the provision form.
- * Handles field values, transformations, alias calculation, and
- * type-based defaults.
+ * Handles field values, transformations and type-based defaults. The alias
+ * and the other names derived from the title are built by
+ * `resolveSpaceNames`, via `useProvisionDrawer`.
  */
 export function useEditableColumn(
   props: IProjectProvisionProps,
@@ -63,7 +63,6 @@ export function useEditableColumn(
         ['owner', []],
         ['member', []],
         ['requestedBy', []],
-        ['alias', ''],
         ['url', ''],
         ['teamify', false],
         ['teamTemplate', strings.Provision.DefaultTeamTemplate],
@@ -80,8 +79,11 @@ export function useEditableColumn(
         ['privacy', strings.Provision.PrivacyFieldOptionPrivate],
         ['externalSharing', false],
         ['guest', []],
-        ['language', strings.Provision.DefaultLanguage],
-        ['timeZone', strings.Provision.DefaultTimeZone],
+        // The user's own choice of LCID and time zone ID, when the web part
+        // allows it. Empty means the defaults from the settings - see
+        // resolveRegionalSettings.
+        ['language', null],
+        ['timeZone', null],
         ['hubSite', normalizeHubSiteId(props.pageContext.legacyPageContext.hubSiteId)],
         ['hubSiteTitle', hubSiteTitle],
         ['hubSiteUrl', ''],
@@ -207,25 +209,6 @@ export function useEditableColumn(
   )
 
   /**
-   * Calculate alias from name value accounting for prefix/suffix lengths
-   */
-  const calculateAlias = useCallback(
-    (name: string, currentType: string): string => {
-      const typeConfig = state.types?.find((t) => t.title === currentType)
-      // getProvisionRequestSettings converts 'true'/'false' strings to
-      // booleans, so a truthy check covers both (unlike upstream PP365,
-      // where the raw string requires === 'true')
-      const useGlobalNaming = !!getGlobalSetting('UseNamingConventions')
-      const namingConvention = useGlobalNaming
-        ? state.settings?.find((t) => t.title === 'NamingConvention')?.value
-        : typeConfig?.namingConvention
-
-      return calculateAliasValue(name, namingConvention)
-    },
-    [state.types, state.settings]
-  )
-
-  /**
    * Updates a single column entry. The raw value goes into the column
    * map (used by the form inputs); the transformed value is mirrored
    * into `state.properties` (used to build the provision request).
@@ -237,12 +220,6 @@ export function useEditableColumn(
 
         $setColumn((prev) => {
           const newColumn = new Map(prev)
-
-          if (key === 'name' && typeof value === 'string') {
-            const alias = calculateAlias(value, prev.get('type'))
-            newColumn.set('alias', alias)
-          }
-
           newColumn.set(key, value)
           return newColumn
         })
@@ -250,10 +227,7 @@ export function useEditableColumn(
         setState((currentState) => ({
           properties: {
             ...currentState.properties,
-            [key]: transformedValue,
-            ...(key === 'name' && typeof value === 'string'
-              ? { alias: calculateAlias(value, currentState.properties.type) }
-              : {})
+            [key]: transformedValue
           }
         }))
       } catch (error) {
@@ -265,7 +239,7 @@ export function useEditableColumn(
         })
       }
     },
-    [transformValue, setState, calculateAlias]
+    [transformValue, setState]
   )
 
   /**

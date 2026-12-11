@@ -24,6 +24,7 @@ import { getTenantProvisionInstances, IProvisionInstance } from './provisionInst
 import { format } from '../utils/format'
 import { normalizeHubSiteId } from '../utils/normalizeHubSiteId'
 import { deferRequestStatus } from '../utils/deferRequestStatus'
+import { IRegionalOption, toRegionalOptions } from '../utils/regionalSettings'
 
 /**
  * Title of the project data list on hub sites ("Prosjektdata"). Previously
@@ -547,7 +548,7 @@ export class ProvisionService {
     try {
       const templatesList = this._spfi(provisionUrl).web.lists.getByTitle('Teams Templates')
       const spItems = await templatesList.items
-        .select('Id', 'Title', 'TemplateId', 'Description')
+        .select('Id', 'Title', 'TemplateId', 'Description', 'PrefixText', 'SuffixText')
         .using(DefaultCaching)()
       return [
         {
@@ -559,7 +560,11 @@ export class ProvisionService {
           return {
             title: item.Title,
             templateId: item.TemplateId,
-            description: item.Description
+            description: item.Description,
+            namingConvention: {
+              prefixText: item.PrefixText || '',
+              suffixText: item.SuffixText || ''
+            }
           }
         })
       ].sort((a, b) => (a.title > b.title ? 1 : -1))
@@ -612,6 +617,45 @@ export class ProvisionService {
       throw new Error(
         format(strings.Provision.ProvisionError, 'Retention Labels', error.message || error)
       )
+    }
+  }
+
+  /**
+   * Reads the languages in the `Locales` list, sorted by name. Only the names
+   * shown in the form depend on this list, so a failure returns an empty list
+   * instead of stopping the web part: the order still gets its LCID.
+   */
+  public async getLocales(provisionUrl: string): Promise<IRegionalOption[]> {
+    try {
+      const items = await this._spfi(provisionUrl)
+        .web.lists.getByTitle('Locales')
+        .items.select('Title', 'LCID')
+        .top(5000)
+        .using(DefaultCaching)()
+      return toRegionalOptions(items, 'LCID').sort((a, b) => a.title.localeCompare(b.title))
+    } catch (error) {
+      console.warn('(ProvisionService) (getLocales) Failed to read the Locales list:', error)
+      return []
+    }
+  }
+
+  /**
+   * Reads the time zones in the `Time Zones` list, in list order (the seeded
+   * items are ordered by UTC offset, which sorting by name would break). A
+   * failure returns an empty list, as for `getLocales`.
+   */
+  public async getTimeZones(provisionUrl: string): Promise<IRegionalOption[]> {
+    try {
+      const items = await this._spfi(provisionUrl)
+        .web.lists.getByTitle('Time Zones')
+        .items.select('Title', 'TimeZoneId')
+        .orderBy('Id')
+        .top(5000)
+        .using(DefaultCaching)()
+      return toRegionalOptions(items, 'TimeZoneId')
+    } catch (error) {
+      console.warn('(ProvisionService) (getTimeZones) Failed to read the Time Zones list:', error)
+      return []
     }
   }
 
