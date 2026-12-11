@@ -728,9 +728,154 @@
                                         }
                                     }
                                 },
-                                "Terminate_-_approval_disabled": {
+                                "Approve_content_-_approval_disabled": {
+                                    "type": "Scope",
                                     "runAfter": {
                                         "Update_status_to_Approved_-_approval_disabled": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "description": "GHSA-hqv3-3828-74v5: approve the content of the request so ProcessProvisionRequest picks it up.",
+                                    "actions": {
+                                        "Get_request_-_before_content_approval_approval_disabled": {
+                                            "runAfter": {},
+                                            "type": "ApiConnection",
+                                            "inputs": {
+                                                "host": {
+                                                    "connection": {
+                                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                    }
+                                                },
+                                                "method": "get",
+                                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                            },
+                                            "description": "The request as it is now, just before its content is approved."
+                                        },
+                                        "Check_if_the_request_is_unchanged_-_approval_disabled": {
+                                            "runAfter": {
+                                                "Get_request_-_before_content_approval_approval_disabled": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "If",
+                                            "expression": {
+                                                "and": [
+                                                    {
+                                                        "equals": [
+                                                            "@body('Get_request_-_before_content_approval_approval_disabled')?['Modified']",
+                                                            "@body('Update_status_to_Approved_-_approval_disabled')?['Modified']"
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            "description": "Only approve what this run wrote last. If somebody changed the request after that, the approval does not cover the change: send it for approval again.",
+                                            "actions": {
+                                                "Set_content_approval_status_-_approval_disabled": {
+                                                    "runAfter": {},
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "post",
+                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/httprequest')]",
+                                                        "body": {
+                                                            "method": "POST",
+                                                            "uri": "[concat('_api/web/lists(guid',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),')/items(@{triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),']})/ValidateUpdateListItem')]",
+                                                            "headers": {
+                                                                "Accept": "application/json;odata=nometadata",
+                                                                "Content-Type": "application/json;odata=nometadata"
+                                                            },
+                                                            "body": "{\"formValues\":[{\"FieldName\":\"_ModerationStatus\",\"FieldValue\":\"0\"}],\"bNewDocumentUpdate\":false}"
+                                                        }
+                                                    },
+                                                    "description": "Content approval: _ModerationStatus 0 = Approved. Must be the last write to the request - the connector's own updates set the approval status back to Pending, and ProcessProvisionRequest only provisions requests whose content is approved. bNewDocumentUpdate false gives a new version and a new Modified, so the provisioning trigger sees the change."
+                                                },
+                                                "Filter_content_approval_errors_-_approval_disabled": {
+                                                    "runAfter": {
+                                                        "Set_content_approval_status_-_approval_disabled": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "Query",
+                                                    "inputs": {
+                                                        "from": "@coalesce(body('Set_content_approval_status_-_approval_disabled')?['value'], json('[]'))",
+                                                        "where": "@equals(item()?['HasException'], true)"
+                                                    }
+                                                },
+                                                "Check_content_approval_errors_-_approval_disabled": {
+                                                    "runAfter": {
+                                                        "Filter_content_approval_errors_-_approval_disabled": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "If",
+                                                    "expression": {
+                                                        "greater": [
+                                                            "@length(body('Filter_content_approval_errors_-_approval_disabled'))",
+                                                            0
+                                                        ]
+                                                    },
+                                                    "actions": {
+                                                        "Terminate_-_content_approval_failed_-_approval_disabled": {
+                                                            "runAfter": {},
+                                                            "type": "Terminate",
+                                                            "inputs": {
+                                                                "runStatus": "Failed",
+                                                                "runError": {
+                                                                    "message": "@{concat('The approval status could not be set to Approved, so the request will not be provisioned: ', coalesce(first(body('Filter_content_approval_errors_-_approval_disabled'))?['ErrorMessage'], 'no error detail'))}"
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    "else": {
+                                                        "actions": {}
+                                                    }
+                                                }
+                                            },
+                                            "else": {
+                                                "actions": {
+                                                    "Update_status_back_to_submitted_-_changed_before_approval_approval_disabled": {
+                                                        "runAfter": {},
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "PATCH",
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                            "body": {
+                                                                "Title": "@body('Get_request_-_before_content_approval_approval_disabled')?['Title']",
+                                                                "Status": {
+                                                                    "Value": "Submitted"
+                                                                },
+                                                                "Comments": "Bestillingen ble endret mens den ble godkjent. Godkjenningen gjaldt ikke endringene, så bestillingen er sendt til godkjenning på nytt."
+                                                            }
+                                                        }
+                                                    },
+                                                    "Terminate_-_changed_before_approval_approval_disabled": {
+                                                        "runAfter": {
+                                                            "Update_status_back_to_submitted_-_changed_before_approval_approval_disabled": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "Terminate",
+                                                        "inputs": {
+                                                            "runStatus": "Cancelled"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "Terminate_-_approval_disabled": {
+                                    "runAfter": {
+                                        "Approve_content_-_approval_disabled": [
                                             "Succeeded"
                                         ]
                                     },
@@ -843,9 +988,160 @@
                                                     }
                                                 }
                                             },
-                                            "Set_RequiresApproval_variable_-_private_space": {
+                                            "Approve_content_-_auto_approved": {
+                                                "type": "Scope",
                                                 "runAfter": {
                                                     "Update_status_to_Approved_-_auto_approved": [
+                                                        "Succeeded"
+                                                    ]
+                                                },
+                                                "description": "GHSA-hqv3-3828-74v5: approve the content of the request so ProcessProvisionRequest picks it up.",
+                                                "actions": {
+                                                    "Get_request_-_before_content_approval_auto_approved": {
+                                                        "runAfter": {},
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "get",
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                                        },
+                                                        "description": "The request as it is now, just before its content is approved."
+                                                    },
+                                                    "Check_if_the_request_is_unchanged_-_auto_approved": {
+                                                        "runAfter": {
+                                                            "Get_request_-_before_content_approval_auto_approved": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "If",
+                                                        "expression": {
+                                                            "and": [
+                                                                {
+                                                                    "equals": [
+                                                                        "@body('Get_request_-_before_content_approval_auto_approved')?['Modified']",
+                                                                        "@body('Update_status_to_Approved_-_auto_approved')?['Modified']"
+                                                                    ]
+                                                                },
+                                                                {
+                                                                    "equals": [
+                                                                        "@body('Update_status_to_Approved_-_auto_approved')?['Visibility']?['Value']",
+                                                                        "Private"
+                                                                    ]
+                                                                }
+                                                            ]
+                                                        },
+                                                        "description": "Only approve what this run wrote last. If somebody changed the request after that, the approval does not cover the change: send it for approval again.",
+                                                        "actions": {
+                                                            "Set_content_approval_status_-_auto_approved": {
+                                                                "runAfter": {},
+                                                                "type": "ApiConnection",
+                                                                "inputs": {
+                                                                    "host": {
+                                                                        "connection": {
+                                                                            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                        }
+                                                                    },
+                                                                    "method": "post",
+                                                                    "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/httprequest')]",
+                                                                    "body": {
+                                                                        "method": "POST",
+                                                                        "uri": "[concat('_api/web/lists(guid',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),')/items(@{triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),']})/ValidateUpdateListItem')]",
+                                                                        "headers": {
+                                                                            "Accept": "application/json;odata=nometadata",
+                                                                            "Content-Type": "application/json;odata=nometadata"
+                                                                        },
+                                                                        "body": "{\"formValues\":[{\"FieldName\":\"_ModerationStatus\",\"FieldValue\":\"0\"}],\"bNewDocumentUpdate\":false}"
+                                                                    }
+                                                                },
+                                                                "description": "Content approval: _ModerationStatus 0 = Approved. Must be the last write to the request - the connector's own updates set the approval status back to Pending, and ProcessProvisionRequest only provisions requests whose content is approved. bNewDocumentUpdate false gives a new version and a new Modified, so the provisioning trigger sees the change."
+                                                            },
+                                                            "Filter_content_approval_errors_-_auto_approved": {
+                                                                "runAfter": {
+                                                                    "Set_content_approval_status_-_auto_approved": [
+                                                                        "Succeeded"
+                                                                    ]
+                                                                },
+                                                                "type": "Query",
+                                                                "inputs": {
+                                                                    "from": "@coalesce(body('Set_content_approval_status_-_auto_approved')?['value'], json('[]'))",
+                                                                    "where": "@equals(item()?['HasException'], true)"
+                                                                }
+                                                            },
+                                                            "Check_content_approval_errors_-_auto_approved": {
+                                                                "runAfter": {
+                                                                    "Filter_content_approval_errors_-_auto_approved": [
+                                                                        "Succeeded"
+                                                                    ]
+                                                                },
+                                                                "type": "If",
+                                                                "expression": {
+                                                                    "greater": [
+                                                                        "@length(body('Filter_content_approval_errors_-_auto_approved'))",
+                                                                        0
+                                                                    ]
+                                                                },
+                                                                "actions": {
+                                                                    "Terminate_-_content_approval_failed_-_auto_approved": {
+                                                                        "runAfter": {},
+                                                                        "type": "Terminate",
+                                                                        "inputs": {
+                                                                            "runStatus": "Failed",
+                                                                            "runError": {
+                                                                                "message": "@{concat('The approval status could not be set to Approved, so the request will not be provisioned: ', coalesce(first(body('Filter_content_approval_errors_-_auto_approved'))?['ErrorMessage'], 'no error detail'))}"
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "else": {
+                                                                    "actions": {}
+                                                                }
+                                                            }
+                                                        },
+                                                        "else": {
+                                                            "actions": {
+                                                                "Update_status_back_to_submitted_-_changed_before_approval_auto_approved": {
+                                                                    "runAfter": {},
+                                                                    "type": "ApiConnection",
+                                                                    "inputs": {
+                                                                        "host": {
+                                                                            "connection": {
+                                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                            }
+                                                                        },
+                                                                        "method": "PATCH",
+                                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                                        "body": {
+                                                                            "Title": "@body('Get_request_-_before_content_approval_auto_approved')?['Title']",
+                                                                            "Status": {
+                                                                                "Value": "Submitted"
+                                                                            },
+                                                                            "Comments": "Bestillingen ble endret mens den ble godkjent. Godkjenningen gjaldt ikke endringene, så bestillingen er sendt til godkjenning på nytt."
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "Terminate_-_changed_before_approval_auto_approved": {
+                                                                    "runAfter": {
+                                                                        "Update_status_back_to_submitted_-_changed_before_approval_auto_approved": [
+                                                                            "Succeeded"
+                                                                        ]
+                                                                    },
+                                                                    "type": "Terminate",
+                                                                    "inputs": {
+                                                                        "runStatus": "Cancelled"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "Set_RequiresApproval_variable_-_private_space": {
+                                                "runAfter": {
+                                                    "Approve_content_-_auto_approved": [
                                                         "Succeeded"
                                                     ]
                                                 },
@@ -1144,9 +1440,90 @@
                                                 }
                                             }
                                         },
-                                        "Check_Approval_Response_-_adaptive_card": {
+                                        "Get_request_-_after_response_teams": {
                                             "runAfter": {
                                                 "Parse_adaptive_card_JSON": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "ApiConnection",
+                                            "inputs": {
+                                                "host": {
+                                                    "connection": {
+                                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                    }
+                                                },
+                                                "method": "get",
+                                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                            },
+                                            "description": "The request as it is now, to see whether it was changed after it was sent for approval."
+                                        },
+                                        "Check_if_the_request_changed_while_pending_-_teams": {
+                                            "runAfter": {
+                                                "Get_request_-_after_response_teams": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "If",
+                                            "expression": {
+                                                "and": [
+                                                    {
+                                                        "equals": [
+                                                            "@body('Parse_adaptive_card_JSON')?['submitActionId']",
+                                                            "Approve"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "not": {
+                                                            "equals": [
+                                                                "@body('Get_request_-_after_response_teams')?['Modified']",
+                                                                "@body('Update_status_to_Pending_Approval')?['Modified']"
+                                                            ]
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "description": "GHSA-hqv3-3828-74v5: the approver approved what the request looked like when it was sent. If it has been changed since, the approval does not cover the change: send it for approval again instead of approving it. A rejection is applied as usual.",
+                                            "actions": {
+                                                "Update_status_back_to_submitted_-_changed_teams": {
+                                                    "runAfter": {},
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "PATCH",
+                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                        "body": {
+                                                            "Title": "@body('Get_request_-_after_response_teams')?['Title']",
+                                                            "Status": {
+                                                                "Value": "Submitted"
+                                                            },
+                                                            "Comments": "Bestillingen ble endret mens den ventet på godkjenning. Godkjenningen gjaldt ikke endringene, så bestillingen er sendt til godkjenning på nytt."
+                                                        }
+                                                    }
+                                                },
+                                                "Terminate_-_changed_teams": {
+                                                    "runAfter": {
+                                                        "Update_status_back_to_submitted_-_changed_teams": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "Terminate",
+                                                    "inputs": {
+                                                        "runStatus": "Cancelled"
+                                                    }
+                                                }
+                                            },
+                                            "else": {
+                                                "actions": {}
+                                            }
+                                        },
+                                        "Check_Approval_Response_-_adaptive_card": {
+                                            "runAfter": {
+                                                "Check_if_the_request_changed_while_pending_-_teams": [
                                                     "Succeeded"
                                                 ]
                                             },
@@ -1264,6 +1641,160 @@
                                             },
                                             "description": "Runs only when an approver has answered. Failed is allowed on Set_Approver because it is best effort; Skipped is not: that means the card could not be posted or timed out, and Handle_card_send_error or Handle_card_timeout owns the status then."
                                         },
+                                        "Approve_content_-_from_teams": {
+                                            "type": "If",
+                                            "runAfter": {
+                                                "Update_status_-_from_teams": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "expression": {
+                                                "equals": [
+                                                    "@variables('ApprovalResponse')",
+                                                    "Approve"
+                                                ]
+                                            },
+                                            "description": "GHSA-hqv3-3828-74v5: approve the content of the request so ProcessProvisionRequest picks it up. Rejected requests keep the approval status Pending.",
+                                            "actions": {
+                                                "Get_request_-_before_content_approval_from_teams": {
+                                                    "runAfter": {},
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "get",
+                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                                    },
+                                                    "description": "The request as it is now, just before its content is approved."
+                                                },
+                                                "Check_if_the_request_is_unchanged_-_from_teams": {
+                                                    "runAfter": {
+                                                        "Get_request_-_before_content_approval_from_teams": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "If",
+                                                    "expression": {
+                                                        "and": [
+                                                            {
+                                                                "equals": [
+                                                                    "@body('Get_request_-_before_content_approval_from_teams')?['Modified']",
+                                                                    "@body('Update_status_-_from_teams')?['Modified']"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    "description": "Only approve what this run wrote last. If somebody changed the request after that, the approval does not cover the change: send it for approval again.",
+                                                    "actions": {
+                                                        "Set_content_approval_status_-_from_teams": {
+                                                            "runAfter": {},
+                                                            "type": "ApiConnection",
+                                                            "inputs": {
+                                                                "host": {
+                                                                    "connection": {
+                                                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                    }
+                                                                },
+                                                                "method": "post",
+                                                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/httprequest')]",
+                                                                "body": {
+                                                                    "method": "POST",
+                                                                    "uri": "[concat('_api/web/lists(guid',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),')/items(@{triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),']})/ValidateUpdateListItem')]",
+                                                                    "headers": {
+                                                                        "Accept": "application/json;odata=nometadata",
+                                                                        "Content-Type": "application/json;odata=nometadata"
+                                                                    },
+                                                                    "body": "{\"formValues\":[{\"FieldName\":\"_ModerationStatus\",\"FieldValue\":\"0\"}],\"bNewDocumentUpdate\":false}"
+                                                                }
+                                                            },
+                                                            "description": "Content approval: _ModerationStatus 0 = Approved. Must be the last write to the request - the connector's own updates set the approval status back to Pending, and ProcessProvisionRequest only provisions requests whose content is approved. bNewDocumentUpdate false gives a new version and a new Modified, so the provisioning trigger sees the change."
+                                                        },
+                                                        "Filter_content_approval_errors_-_from_teams": {
+                                                            "runAfter": {
+                                                                "Set_content_approval_status_-_from_teams": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "type": "Query",
+                                                            "inputs": {
+                                                                "from": "@coalesce(body('Set_content_approval_status_-_from_teams')?['value'], json('[]'))",
+                                                                "where": "@equals(item()?['HasException'], true)"
+                                                            }
+                                                        },
+                                                        "Check_content_approval_errors_-_from_teams": {
+                                                            "runAfter": {
+                                                                "Filter_content_approval_errors_-_from_teams": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "type": "If",
+                                                            "expression": {
+                                                                "greater": [
+                                                                    "@length(body('Filter_content_approval_errors_-_from_teams'))",
+                                                                    0
+                                                                ]
+                                                            },
+                                                            "actions": {
+                                                                "Terminate_-_content_approval_failed_-_from_teams": {
+                                                                    "runAfter": {},
+                                                                    "type": "Terminate",
+                                                                    "inputs": {
+                                                                        "runStatus": "Failed",
+                                                                        "runError": {
+                                                                            "message": "@{concat('The approval status could not be set to Approved, so the request will not be provisioned: ', coalesce(first(body('Filter_content_approval_errors_-_from_teams'))?['ErrorMessage'], 'no error detail'))}"
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            "else": {
+                                                                "actions": {}
+                                                            }
+                                                        }
+                                                    },
+                                                    "else": {
+                                                        "actions": {
+                                                            "Update_status_back_to_submitted_-_changed_before_approval_from_teams": {
+                                                                "runAfter": {},
+                                                                "type": "ApiConnection",
+                                                                "inputs": {
+                                                                    "host": {
+                                                                        "connection": {
+                                                                            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                        }
+                                                                    },
+                                                                    "method": "PATCH",
+                                                                    "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                                    "body": {
+                                                                        "Title": "@body('Get_request_-_before_content_approval_from_teams')?['Title']",
+                                                                        "Status": {
+                                                                            "Value": "Submitted"
+                                                                        },
+                                                                        "Comments": "Bestillingen ble endret mens den ble godkjent. Godkjenningen gjaldt ikke endringene, så bestillingen er sendt til godkjenning på nytt."
+                                                                    }
+                                                                }
+                                                            },
+                                                            "Terminate_-_changed_before_approval_from_teams": {
+                                                                "runAfter": {
+                                                                    "Update_status_back_to_submitted_-_changed_before_approval_from_teams": [
+                                                                        "Succeeded"
+                                                                    ]
+                                                                },
+                                                                "type": "Terminate",
+                                                                "inputs": {
+                                                                    "runStatus": "Cancelled"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "else": {
+                                                "actions": {}
+                                            }
+                                        },
                                         "Set_Approver_-_from_teams": {
                                             "runAfter": {
                                                 "Set_ApprovalResponse_variable_-_from_adaptive_card": [
@@ -1304,7 +1835,7 @@
                                         },
                                         "Send_approval_response_email_-_from_teams": {
                                             "runAfter": {
-                                                "Update_status_-_from_teams": [
+                                                "Approve_content_-_from_teams": [
                                                     "Succeeded"
                                                 ]
                                             },
@@ -1583,9 +2114,90 @@
                                                     "value": "@replace(replace(coalesce(body('Send_approval_email')?['SelectedOption'], ''), 'Godkjenn', 'Approve'), 'Avvis', 'Reject')"
                                                 }
                                             },
-                                            "Compose_responder_email": {
+                                            "Get_request_-_after_response_email": {
                                                 "runAfter": {
                                                     "Set_ApprovalResponse_variable_-_from_approval": [
+                                                        "Succeeded"
+                                                    ]
+                                                },
+                                                "type": "ApiConnection",
+                                                "inputs": {
+                                                    "host": {
+                                                        "connection": {
+                                                            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                        }
+                                                    },
+                                                    "method": "get",
+                                                    "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                                },
+                                                "description": "The request as it is now, to see whether it was changed after it was sent for approval."
+                                            },
+                                            "Check_if_the_request_changed_while_pending_-_email": {
+                                                "runAfter": {
+                                                    "Get_request_-_after_response_email": [
+                                                        "Succeeded"
+                                                    ]
+                                                },
+                                                "type": "If",
+                                                "expression": {
+                                                    "and": [
+                                                        {
+                                                            "equals": [
+                                                                "@variables('ApprovalResponse')",
+                                                                "Approve"
+                                                            ]
+                                                        },
+                                                        {
+                                                            "not": {
+                                                                "equals": [
+                                                                    "@body('Get_request_-_after_response_email')?['Modified']",
+                                                                    "@body('Update_status_to_Pending_Approval')?['Modified']"
+                                                                ]
+                                                            }
+                                                        }
+                                                    ]
+                                                },
+                                                "description": "GHSA-hqv3-3828-74v5: the approver approved what the request looked like when it was sent. If it has been changed since, the approval does not cover the change: send it for approval again instead of approving it. A rejection is applied as usual.",
+                                                "actions": {
+                                                    "Update_status_back_to_submitted_-_changed_email": {
+                                                        "runAfter": {},
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "PATCH",
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                            "body": {
+                                                                "Title": "@body('Get_request_-_after_response_email')?['Title']",
+                                                                "Status": {
+                                                                    "Value": "Submitted"
+                                                                },
+                                                                "Comments": "Bestillingen ble endret mens den ventet på godkjenning. Godkjenningen gjaldt ikke endringene, så bestillingen er sendt til godkjenning på nytt."
+                                                            }
+                                                        }
+                                                    },
+                                                    "Terminate_-_changed_email": {
+                                                        "runAfter": {
+                                                            "Update_status_back_to_submitted_-_changed_email": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "Terminate",
+                                                        "inputs": {
+                                                            "runStatus": "Cancelled"
+                                                        }
+                                                    }
+                                                },
+                                                "else": {
+                                                    "actions": {}
+                                                }
+                                            },
+                                            "Compose_responder_email": {
+                                                "runAfter": {
+                                                    "Check_if_the_request_changed_while_pending_-_email": [
                                                         "Succeeded"
                                                     ]
                                                 },
@@ -1699,6 +2311,160 @@
                                                 },
                                                 "description": "Runs only when an approver has answered. Failed is allowed on Set_Approver (and, before it, on the result card to the requester) because both are best effort; Skipped is not: that means Send_approval_email failed or timed out, and Handle_approval_send_error or Handle_approval_timeout owns the status then."
                                             },
+                                            "Approve_content_-_from_approval": {
+                                                "type": "If",
+                                                "runAfter": {
+                                                    "Update_status_-_from_approval": [
+                                                        "Succeeded"
+                                                    ]
+                                                },
+                                                "expression": {
+                                                    "equals": [
+                                                        "@variables('ApprovalResponse')",
+                                                        "Approve"
+                                                    ]
+                                                },
+                                                "description": "GHSA-hqv3-3828-74v5: approve the content of the request so ProcessProvisionRequest picks it up. Rejected requests keep the approval status Pending.",
+                                                "actions": {
+                                                    "Get_request_-_before_content_approval_from_approval": {
+                                                        "runAfter": {},
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "get",
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                                        },
+                                                        "description": "The request as it is now, just before its content is approved."
+                                                    },
+                                                    "Check_if_the_request_is_unchanged_-_from_approval": {
+                                                        "runAfter": {
+                                                            "Get_request_-_before_content_approval_from_approval": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "If",
+                                                        "expression": {
+                                                            "and": [
+                                                                {
+                                                                    "equals": [
+                                                                        "@body('Get_request_-_before_content_approval_from_approval')?['Modified']",
+                                                                        "@body('Update_status_-_from_approval')?['Modified']"
+                                                                    ]
+                                                                }
+                                                            ]
+                                                        },
+                                                        "description": "Only approve what this run wrote last. If somebody changed the request after that, the approval does not cover the change: send it for approval again.",
+                                                        "actions": {
+                                                            "Set_content_approval_status_-_from_approval": {
+                                                                "runAfter": {},
+                                                                "type": "ApiConnection",
+                                                                "inputs": {
+                                                                    "host": {
+                                                                        "connection": {
+                                                                            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                        }
+                                                                    },
+                                                                    "method": "post",
+                                                                    "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/httprequest')]",
+                                                                    "body": {
+                                                                        "method": "POST",
+                                                                        "uri": "[concat('_api/web/lists(guid',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),')/items(@{triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),']})/ValidateUpdateListItem')]",
+                                                                        "headers": {
+                                                                            "Accept": "application/json;odata=nometadata",
+                                                                            "Content-Type": "application/json;odata=nometadata"
+                                                                        },
+                                                                        "body": "{\"formValues\":[{\"FieldName\":\"_ModerationStatus\",\"FieldValue\":\"0\"}],\"bNewDocumentUpdate\":false}"
+                                                                    }
+                                                                },
+                                                                "description": "Content approval: _ModerationStatus 0 = Approved. Must be the last write to the request - the connector's own updates set the approval status back to Pending, and ProcessProvisionRequest only provisions requests whose content is approved. bNewDocumentUpdate false gives a new version and a new Modified, so the provisioning trigger sees the change."
+                                                            },
+                                                            "Filter_content_approval_errors_-_from_approval": {
+                                                                "runAfter": {
+                                                                    "Set_content_approval_status_-_from_approval": [
+                                                                        "Succeeded"
+                                                                    ]
+                                                                },
+                                                                "type": "Query",
+                                                                "inputs": {
+                                                                    "from": "@coalesce(body('Set_content_approval_status_-_from_approval')?['value'], json('[]'))",
+                                                                    "where": "@equals(item()?['HasException'], true)"
+                                                                }
+                                                            },
+                                                            "Check_content_approval_errors_-_from_approval": {
+                                                                "runAfter": {
+                                                                    "Filter_content_approval_errors_-_from_approval": [
+                                                                        "Succeeded"
+                                                                    ]
+                                                                },
+                                                                "type": "If",
+                                                                "expression": {
+                                                                    "greater": [
+                                                                        "@length(body('Filter_content_approval_errors_-_from_approval'))",
+                                                                        0
+                                                                    ]
+                                                                },
+                                                                "actions": {
+                                                                    "Terminate_-_content_approval_failed_-_from_approval": {
+                                                                        "runAfter": {},
+                                                                        "type": "Terminate",
+                                                                        "inputs": {
+                                                                            "runStatus": "Failed",
+                                                                            "runError": {
+                                                                                "message": "@{concat('The approval status could not be set to Approved, so the request will not be provisioned: ', coalesce(first(body('Filter_content_approval_errors_-_from_approval'))?['ErrorMessage'], 'no error detail'))}"
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "else": {
+                                                                    "actions": {}
+                                                                }
+                                                            }
+                                                        },
+                                                        "else": {
+                                                            "actions": {
+                                                                "Update_status_back_to_submitted_-_changed_before_approval_from_approval": {
+                                                                    "runAfter": {},
+                                                                    "type": "ApiConnection",
+                                                                    "inputs": {
+                                                                        "host": {
+                                                                            "connection": {
+                                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                            }
+                                                                        },
+                                                                        "method": "PATCH",
+                                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                                        "body": {
+                                                                            "Title": "@body('Get_request_-_before_content_approval_from_approval')?['Title']",
+                                                                            "Status": {
+                                                                                "Value": "Submitted"
+                                                                            },
+                                                                            "Comments": "Bestillingen ble endret mens den ble godkjent. Godkjenningen gjaldt ikke endringene, så bestillingen er sendt til godkjenning på nytt."
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "Terminate_-_changed_before_approval_from_approval": {
+                                                                    "runAfter": {
+                                                                        "Update_status_back_to_submitted_-_changed_before_approval_from_approval": [
+                                                                            "Succeeded"
+                                                                        ]
+                                                                    },
+                                                                    "type": "Terminate",
+                                                                    "inputs": {
+                                                                        "runStatus": "Cancelled"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "else": {
+                                                    "actions": {}
+                                                }
+                                            },
                                             "Set_Approver_-_from_approval": {
                                                 "runAfter": {
                                                     "Check_Approval_Response_-_from_approval": [
@@ -1740,7 +2506,7 @@
                                             },
                                             "Send_approval_response_email_-_from_approval": {
                                                 "runAfter": {
-                                                    "Update_status_-_from_approval": [
+                                                    "Approve_content_-_from_approval": [
                                                         "Succeeded"
                                                     ]
                                                 },

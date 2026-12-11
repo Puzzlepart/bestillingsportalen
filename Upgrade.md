@@ -13,6 +13,33 @@ Oppgraderingsprosessen lar deg:
 - Beholde alle eksisterende listedata (provisioning types, innstillinger, bestillinger osv.)
 - Minimere nedetid og konfigurasjonsendringer
 
+## Oppgradere til 1.3.0: bare godkjente bestillinger provisjoneres
+
+1.3.0 retter sikkerhetsmeldingen GHSA-hqv3-3828-74v5. En bruker som kunne sende inn bestillinger, kunne få et område eller team opprettet uten godkjenning ved å sette status til `Approved` direkte i `Provisioning Requests`. Fra 1.3.0 provisjoneres bare bestillinger som `ProcessApprovalRequest` eller en eier av området har godkjent i listen (innholdsgodkjenning). Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
+
+`./deploy.ps1 -Upgrade` gjør dette:
+
+- Slår på innholdsgodkjenning på `Provisioning Requests`, med utkast synlige for alle som kan lese listen. Dette skjer også når du svarer `n` på spørsmålet om å anvende malen, og med `-SkipSharepointSite`. Uten innholdsgodkjenning provisjonerer `ProcessProvisionRequest` ingen bestillinger.
+- Slår på elementnivåtillatelser: alle med tilgang kan lese alle bestillinger, men bare redigere og slette sine egne.
+- Bytter `Edit` (Redigere) ut med `Contribute` (Bidra) på listen for alle unntatt eierne og medlemmene av området. Det gjelder bare når listen har egne tillatelser, slik [Konfigurasjonsveiledningen, Steg 2](./Configuration-guide.md#steg-2-dele-sharepoint-området) beskriver. Tillatelser over `Edit`, for eksempel `Full Control`, endres ikke, men gir `WARNING` i oppsummeringen.
+- Deployer de nye versjonene av `ProcessApprovalRequest` og `ProcessProvisionRequest`, og webdelen. Webdelen sender inn med status `Submitted` også når `EnableAutoApproval` er på.
+
+Dette blir ikke endret:
+
+- **Eksisterende bestillinger.** Skriptet skriver ikke til noen bestilling. Når innholdsgodkjenning slås på, får elementene som alt er i listen, godkjenningsstatus Godkjent. Bestillinger med status `Space Created`, `Space Creation Failed` eller `Rejected` blir stående som de er.
+- Områder og team som alt er opprettet.
+
+Gjør dette etter oppgraderingen:
+
+1. **Se oppsummeringen** etter linjen `Provisioning Requests: content approval and permissions`. Står den som `FAILED`, er innholdsgodkjenning ikke slått på. Slå den på for hånd: Listeinnstillinger → Versjonsinnstillinger → «Krev innholdsgodkjenning for innsendte elementer» = Ja, og «Hvem skal se utkastelementer» = alle som kan lese elementer. Står linjen som `WARNING`, ser du hvem som har tillatelser over `Contribute`.
+2. **Godkjenninger som var i gang.** En godkjenningskjøring som startet før oppgraderingen, kjører ferdig med den gamle versjonen av `ProcessApprovalRequest`. Den setter status `Approved`, men godkjenner ikke bestillingen i listen, så bestillingen blir ikke provisjonert. Skriptet sier fra hvis det sto bestillinger i `Submitted` eller `Pending Approval`. Gjør ett av dette for hver av dem:
+   - Sett bestillingen tilbake til `Submitted`. Da starter en ny godkjenningsrunde.
+   - Vent til godkjenneren har godkjent den, og godkjenn den deretter i listen: merk bestillingen, velg **Godkjenn/avvis** og **Godkjent**.
+3. **Kjør `Test-Installation.ps1`.** Den sjekker innholdsgodkjenning, elementnivåtillatelser og tillatelsene til sluttbrukerne. Den lister også bestillinger som har status `Approved`, men ikke er godkjent i listen. Se på versjonshistorikken før du godkjenner en slik bestilling: bestilleren kan selv ha satt status `Approved`.
+4. **`EnableAutoApproval` og eldre webdel.** En nettleser som fortsatt har den gamle webdelen, sender inn bestillinger med status `Approved` når `EnableAutoApproval` er på. De blir ikke provisjonert. Sett dem til `Submitted`, så godkjenner `ProcessApprovalRequest` dem automatisk.
+5. **Arver listen tillatelsene fra området?** Da endrer ikke skriptet tillatelsene. Følg [Konfigurasjonsveiledningen, Steg 2](./Configuration-guide.md#steg-2-dele-sharepoint-området), og gi sluttbrukerne `Contribute` på listen.
+6. **Teams-maler.** `ProcessProvisionRequest` slår nå opp malen i `Teams Templates` og bruker raden derfra, ikke verdien på bestillingen. Er raden en Admin Center-mal, opprettes teamet fra malen. Ellers klones teamet med `Template Id` på raden. En bestilling med en mal som ikke står i listen, får status `Space Creation Failed`. Sjekk at malene for kloning står i listen med gruppe-ID-en til teamet i `Template Id` og `Admin Center Template` = Nei. Se [Teams Templates](./Teams-templates.md).
+
 ## Oppgradere til 1.3.0: det som ikke brukes, fjernes
 
 1.3.0 fjerner innstillinger, kolonner og en liste som ingen del av løsningen leser. Malen kan ikke fjerne noe fra en installasjon som finnes. Derfor kjører `deploy.ps1` skriptet `Source/Scripts/PostDeploy/1.3.0.ps1` til slutt i oppgraderingen. Det kjører når installasjonen er stemplet med en eldre versjon enn 1.3.0, eller ikke er stemplet.
@@ -603,6 +630,7 @@ Bruk denne sjekklisten ved oppgradering:
 - [ ] Verifiser at området lastes korrekt
 - [ ] Sjekk at alle lister og data er intakte (inkl. ny `Guest Requests`-liste)
 - [ ] Fra før 1.2.0: sett bestillinger som sto i `Pending Approval` tilbake til `Submitted`
+- [ ] Fra før 1.3.0: se på bestillinger som sto i `Submitted` eller `Pending Approval` under oppgraderingen, og kjør `Test-Installation.ps1` (se [Oppgradere til 1.3.0](#oppgradere-til-130-bare-godkjente-bestillinger-provisjoneres))
 - [ ] Test `ProcessApprovalRequest` og `ProcessProvisionRequest` med en eksempel-bestilling (send inn, godkjenn, verifiser provisjonering)
 - [ ] Fra før 1.2.0: slett Power Automate-flyten og løsningen `BestillingsportalenFlows` når godkjenningen er verifisert
 - [ ] Test `ProcessGuestRequest` ved å invitere en gjest via webdelen

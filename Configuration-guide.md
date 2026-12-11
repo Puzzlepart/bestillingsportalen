@@ -80,7 +80,15 @@ Stegene nedenfor deler SharePoint-området med sluttbrukere, slik at de får til
 4. Klikk `Advanced Permissions settings`.
 5. Klikk `Grant Permission` i toppmenyen og søk etter brukernavnet eller e-postadressen du vil dele området med, ELLER velg en gruppe med brukerne.
 6. Klikk `Show Options` og velg `Visitors`-gruppen under `Permission level` (dette gir brukerne lesetilgang til området i første omgang).
-7. Gå til `Provisioning Requests`-listen og [følg disse stegene](https://support.office.com/en-gb/article/customize-permissions-for-a-sharepoint-list-or-library-02d770f3-59eb-4910-a608-5f84cc297782) for å bryte arv av tilganger. Gi `Visitors`-gruppen `Edit`-rettigheter (dette sikrer at brukerne kan opprette bestillinger).
+7. Gå til `Provisioning Requests`-listen og [følg disse stegene](https://support.office.com/en-gb/article/customize-permissions-for-a-sharepoint-list-or-library-02d770f3-59eb-4910-a608-5f84cc297782) for å bryte arv av tilganger. Gi `Visitors`-gruppen **`Contribute`** (Bidra). Da kan brukerne opprette bestillinger og redigere og slette sine egne.
+
+> [!IMPORTANT]
+> Gi sluttbrukerne **`Contribute`**, ikke `Edit` (Redigere) eller mer, på `Provisioning Requests` (sikkerhetsmeldingen GHSA-hqv3-3828-74v5):
+>
+> - `Edit` gir også rett til å administrere listen. Med den kan brukeren redigere andres bestillinger og slå av innholdsgodkjenningen.
+> - `Design` og `Full Control` gir rett til å godkjenne bestillinger i listen. Det skal bare eierne av området ha.
+>
+> Listen har innholdsgodkjenning og elementnivåtillatelser: alle med tilgang kan lese alle bestillinger, men bare redigere og slette sine egne. En bestilling blir bare provisjonert når `ProcessApprovalRequest` eller en eier har godkjent den. Se [Innholdsgodkjenning](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres). `deploy.ps1` setter opp listen. På en eksisterende installasjon bytter `deploy.ps1 -Upgrade` også `Edit` ut med `Contribute` på listen. `Test-Installation.ps1` advarer når noen andre enn eierne og medlemmene av området har `Edit` eller mer.
 
 ## Steg 3: Kjøre/konfigurere støttende Logic Apps
 
@@ -154,7 +162,7 @@ Skal bestillinger gå rett til provisjonering uten godkjenning, slår du av godk
 
 Rediger listeelementet `EnableAutoApproval` og sett `Value`-kolonnen til `true`.
 
-Når brukere sender inn bestillinger via webdelen eller Teams-appen, settes statusen til `Approved`, og provisjoneringen starter umiddelbart. Kommer en bestilling inn som `Submitted` på en annen måte, godkjenner `ProcessApprovalRequest` den automatisk. Se [Slå av godkjenningen](./Approval-flow.md#slå-av-godkjenningen).
+Bestillinger sendes inn med status `Submitted` som ellers. `ProcessApprovalRequest` godkjenner dem automatisk, og provisjoneringen starter umiddelbart. Se [Slå av godkjenningen](./Approval-flow.md#slå-av-godkjenningen).
 
 ## Språk og tidssone på nye områder (valgfritt)
 

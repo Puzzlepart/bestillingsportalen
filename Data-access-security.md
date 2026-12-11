@@ -60,6 +60,19 @@ App-roller tildelt Automation-kontoens systemtildelte managed identity, som bruk
 
 Den eneste app-registreringen som er involvert er **PnP PowerShell-appen** (`pnpAppId`), og den brukes bare *under installasjon* med interaktiv pålogging. Den kan slettes eller få tilgangene fjernet etter fullført installasjon – se [Installasjonsveiledningen](Deployment-guide.md).
 
+## Tilgang til bestillingene i `Provisioning Requests`
+
+En bestilling provisjoneres med de brede tilgangene over. Derfor skal bare en godkjenner kunne godkjenne den, ikke bestilleren selv (sikkerhetsmeldingen GHSA-hqv3-3828-74v5). Fra 1.3.0 er listen satt opp slik:
+
+| Kontroll | Oppsett | Hvorfor |
+|--|--|--|
+| Innholdsgodkjenning | Slått på. Utkast er synlige for alle som kan lese listen. | Bare brukere med **Godkjenne elementer** (eiere og områdesamlingsadministratorer, blant dem tjenestekontoen) kan godkjenne en bestilling. `ProcessProvisionRequest` provisjonerer bare bestillinger som er godkjent i listen og har status `Approved`. Alle andre endringer setter godkjenningsstatusen tilbake til Venter. |
+| Elementnivåtillatelser | Lese alle elementer. Opprette elementer og redigere egne elementer. | Bestilleren kan ikke endre andres bestillinger. Webdelen leser alle bestillinger for å se om en områdeadresse alt er bestilt. |
+| Sluttbrukere | **Bidra** på listen, ikke Redigere | Redigere gir også Administrere lister: den ser bort fra elementnivåtillatelsene og kan slå av innholdsgodkjenningen. |
+| Klonekilde for team | Slås opp i `Teams Templates` | `ProcessProvisionRequest` kloner bare team som står i `Teams Templates`-listen, og bruker `Template Id` fra raden i listen, ikke verdien på bestillingen. Sluttbrukere har bare lesetilgang til `Teams Templates`. |
+
+Medlemmene av området (Microsoft 365-gruppen) har Redigere på listen. De kan endre alle bestillinger, men ikke godkjenne dem. Hold derfor medlemmene av området til dem som administrerer Bestillingsportalen. Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres) og [Konfigurasjonsveiledningen, Steg 2](./Configuration-guide.md#steg-2-dele-sharepoint-området).
+
 ## Kompenserende kontroll: Azure RBAC på ressursgruppen
 
 Managed identities har ingen credential som kan lekke — den reelle angrepsflaten for de brede tilgangene (`Sites.FullControl.All` på begge identitetene) er **hvem som kan redigere Logic Apps og runbooks** og dermed kjøre vilkårlig kode som identitetene. Begrens derfor hvem som har `Contributor`, `Logic App Contributor` eller `Automation Contributor` på løsningens ressursgruppe, og behandle disse rollene som tilsvarende SharePoint-administrator-tilgang i tilgangsstyringen.

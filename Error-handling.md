@@ -190,6 +190,16 @@ Når en forespørsel får status "Space Creation Failed":
 - Godkjennings-e-posten eller Teams-kortet kunne ikke sendes, se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes)
 - Oftest: `ApproverEmail` er tom. `Test-Installation.ps1` melder `MISSING` for punktet `SharePoint: approver`
 
+#### Bestillingen står på «Approved», men blir ikke provisjonert
+- Bestillingen er ikke godkjent i listen (innholdsgodkjenning). `ProcessProvisionRequest` stopper da i `Verify_approval` med kjørestatus `Cancelled` og skriver ingenting til bestillingen. Se [Godkjenne en bestilling i listen](Approval-flow.md#godkjenne-en-bestilling-i-listen).
+- Stopper `ProcessApprovalRequest` med «The approval status could not be set to Approved», kunne ikke tjenestekontoen godkjenne bestillingen. Sjekk at tjenestekontoen er områdesamlingsadministrator.
+
+#### "Content approval is not turned on for the Provisioning Requests list"
+- Innholdsgodkjenning er slått av for `Provisioning Requests`. Ingen bestillinger provisjoneres før den er slått på. Kjør `deploy.ps1 -Upgrade`, og godkjenn bestillingen på nytt. Se [Oppgradere til 1.3.0](Upgrade.md#oppgradere-til-130-bare-godkjente-bestillinger-provisjoneres).
+
+#### "The Teams template '...' is not in the Teams Templates list"
+- Malen bestillingen viser til, står ikke i `Teams Templates`. Legg malen inn igjen, eller bestill på nytt med en annen mal. Se [Teams Templates](Teams-templates.md).
+
 #### "Failed to check if space exists"
 - Problem med tilkobling til SharePoint
 - Manglende app-roller på user-assigned managed identity (se [Datatilgang og sikkerhet](Data-access-security.md) for hele rollelista, og `AssignPermissionsToManagedIdentity.ps1` for reparasjon)
