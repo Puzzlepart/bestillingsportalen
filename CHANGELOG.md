@@ -104,6 +104,10 @@ Planlagt som **1.3.0**.
   - **Distribusjon:** Endringen krever ny SPFx-pakke og ny versjon av `ProcessProvisionRequest`. Begge distribueres av `deploy.ps1 -Upgrade`.
   - **Før oppgradering:** Kontroller `DefaultLCID` og `DefaultTimeZone` før du distribuerer den nye pakken. Verdier som noen har endret tidligere, gjelder fra nå av, og språket på et område kan ikke endres etterpå.
   - **Mer informasjon:** Se [Regionale innstillinger](./Regional-settings.md).
+- **Listene hadde to visninger, for eksempel «Alle elementer» og «AllItems»**: Malen ga sin visning navnet «AllItems» og la den til ved siden av standardvisningen SharePoint lager. Nå har malens visning samme navn som SharePoints standardvisning på områdets språk: «Alle elementer» og «Alle dokumenter» på norsk, «All Items» og «All Documents» på engelsk. Malen erstatter da SharePoints visning i stedet for å legge til en ny. I `Site Templates` ble malens visning heller ikke standardvisningen, fordi `DefaultView` var stavet feil. Det er rettet.
+  - **Ved oppgradering** fjerner `deploy.ps1` visningene tidligere versjoner av malen laget (`AllItems`, `All Items`, `Alle elementer` og `All Documents`), når ingen har endret dem. Hver visning lagres i en JSON-fil før den fjernes. Visninger dere har laget selv, røres ikke.
+  - **Endret standardvisning:** Er visningen malen skal erstatte endret, for eksempel med flere kolonner eller et filter, får den navnet «Alle elementer (tilpasset)» og blir stående. Det gjelder også ved senere oppgraderinger. Oppsummeringen viser en `WARNING`.
+  - **Mer informasjon:** Se [Listevisninger](./Upgrade.md#listevisninger-én-standardvisning-per-liste).
 
 ### Dokumentasjon
 

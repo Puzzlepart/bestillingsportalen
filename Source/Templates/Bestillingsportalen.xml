@@ -4,6 +4,12 @@
         <pnp:Parameters>
             <!-- Administrert bane ('sites' eller 'teams') - overstyres av deploy.ps1 via -Parameters -->
             <pnp:Parameter Key="SPOManagedPath">sites</pnp:Parameter>
+            <!-- Navnet på standardvisningen i listene og i biblioteket. Det må være navnet SharePoint
+                 selv gir standardvisningen på områdets språk ('Alle elementer' / 'Alle dokumenter' på
+                 norsk). Da erstatter malen den visningen i stedet for å legge til en visning til.
+                 deploy.ps1 setter verdiene ut fra områdets språk, se Scripts/ListViews.ps1. -->
+            <pnp:Parameter Key="ListViewTitle">All Items</pnp:Parameter>
+            <pnp:Parameter Key="LibraryViewTitle">All Documents</pnp:Parameter>
         </pnp:Parameters>
     </pnp:Preferences>
     <pnp:Templates ID="CONTAINER-TEMPLATE-BESTILLINGSPORTALEN">

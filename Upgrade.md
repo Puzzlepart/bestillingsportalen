@@ -112,7 +112,7 @@ Bruk oppgraderingsmodus når du vil:
 1. **Anvendelse av PnP-mal** (valgfritt — se prompt-beskrivelsen lenger ned)
    - Site columns og content types
    - Liste-skjema og feltdefinisjoner (legger til nye lister som `Guest Requests`, nye felter osv.)
-   - Views og forms
+   - Views og forms. Standardvisningen i hver liste lages på nytt, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
    - Web parts og side-layouts
    - **Navigasjon beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egendefinerte nav-lenker bevares
 
@@ -159,6 +159,62 @@ Bruk oppgraderingsmodus når du vil:
    - Innholdet i `CustomerSpecific`-runbooken (organisasjonens eget utvidelsespunkt — overskrives aldri; de tre repo-eide runbookene oppdateres derimot alltid fra `Source/Runbooks/`)
    - User-assigned managed identity (app-rollene synkroniseres likevel – `AssignUamiPermissions` kjøres også i oppgraderingsmodus)
    - API Connections
+
+## Listevisninger: én standardvisning per liste
+
+Hver liste på området har én visning fra malen: standardvisningen. Den har samme navn som standardvisningen SharePoint lager på områdets språk:
+
+| Områdets språk | Listene | Biblioteket `PnP Templates` |
+|--|--|--|
+| Norsk | Alle elementer | Alle dokumenter |
+| Engelsk og andre språk | All Items | All Documents |
+
+Malen finner visningen på området etter navnet. Finnes det en visning med samme navn, sletter malen den og lager den på nytt med kolonnene i malen. Andre visninger lar malen være. Derfor erstatter malen SharePoints egen standardvisning i stedet for å legge til en visning til. På et område med et annet språk enn norsk og engelsk heter SharePoints visning noe annet, og den blir stående ved siden av malens.
+
+Lag en egen visning hvis dere vil ha andre kolonner, et filter eller en annen sortering. Endrer dere standardvisningen, gir neste oppgradering den et nytt navn, og malen lager standardvisningen på nytt.
+
+### Tidligere versjoner ga listene to visninger
+
+Tidligere versjoner av malen ga visningen et annet navn enn SharePoint: `AllItems` fra januar 2026, `Alle elementer` fra mars 2025 til januar 2026 og `All Items` før det. Malen la derfor til sin visning ved siden av SharePoints, og listene fikk to eller flere visninger, for eksempel «Alle elementer» og «AllItems». I `Site Templates` ble malens visning heller ikke standardvisningen, fordi `DefaultView` var stavet feil.
+
+### Dette gjør `deploy.ps1` når malen anvendes
+
+`deploy.ps1` kjører `Source/Scripts/ListViews.ps1` hver gang malen anvendes, ved ny installasjon og ved oppgradering:
+
+1. Skriptet setter navnet på standardvisningen ut fra språket på området.
+2. Rett før malen sjekker skriptet visningen malen skal erstatte. Er den endret, får den navnet «Alle elementer (tilpasset)» («All Items (customized)» på engelsk) og blir stående. Malen lager så en ny standardvisning.
+3. Rett etter malen fjerner skriptet visningene tidligere versjoner av malen laget, hvis ingen har endret dem. Det gjelder visninger som heter `AllItems`, `All Items`, `Alle elementer` eller `All Documents`, og som ikke er standardvisningen nå.
+
+En visning regnes som uendret når den har de samme kolonnene i samme rekkefølge, samme sortering og filter og like mange elementer per side som én av disse:
+
+- visningen i malen
+- en visning en tidligere versjon av malen hadde, se `Source/Scripts/ListViews.psd1`
+- standardvisningen SharePoint lager i en ny liste
+
+Har visningen visningsformatering, totaler eller en annen visningstype, for eksempel tavle, regnes den som endret. En kolonne som er slettet fra listen, teller ikke, fordi SharePoint fjerner den fra visningene også. Visninger dere har laget selv med andre navn, røres ikke. En visning på adressen `AllItems.aspx` fjernes aldri, fordi lenkene i menyen går dit.
+
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `List views`. En visning som har fått nytt navn, gir en `WARNING`. En endret visning fra en tidligere versjon av malen blir stående, med `OK` og «Kept». Slett den for hånd hvis ingen bruker den.
+
+**Hvis sjekken før malen feiler**, stopper `deploy.ps1` før malen anvendes. Da er ingen visning erstattet. Kjør oppgraderingen på nytt.
+
+**Sikkerhetskopi:** Visninger havner ikke i papirkurven. Skriptet lagrer hver visning det gir nytt navn eller fjerner, i `Source/Scripts/logs/listviews-<tidspunkt>/<liste> - <visning> - <id>.json`. Filen har kolonnene, spørringen, antall elementer per side, visningsformateringen og hele visningsskjemaet. Slik lager du en fjernet visning på nytt:
+
+```powershell
+$view = Get-Content '<fil>.json' -Raw | ConvertFrom-Json
+Add-PnPView -List $view.List -Title $view.Title -Fields $view.Fields -Query $view.Query -RowLimit $view.RowLimit -Paged
+```
+
+**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell. Kjør det med `-WhatIf` for å se hvilke visninger som blir fjernet:
+
+```powershell
+cd Source/Scripts
+$site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
+./ListViews.ps1 -Action AfterTemplate -SiteConnection $site -WhatIf
+```
+
+Kjør samme kommando uten `-WhatIf` for å fjerne dem. `-Action BeforeTemplate` gir de endrede visningene nytt navn. Kjør den bare rett før du anvender malen selv.
+
+**Svarer du `n` på spørsmålet om malen**, eller bruker du `-Force` eller `-SkipSharepointSite`, anvendes ikke malen. Da endrer skriptet ingen visninger.
 
 ## Manuell opprydding etter oppgradering: Key Vault og Entra ID-appen
 
@@ -332,7 +388,7 @@ Skriptet vil:
 1. **Validere parametere** – Sjekke `parameters.json`-konfigurasjonen
 2. **Koble til tjenester** – Logge inn på Azure, Azure CLI og PnP PowerShell
 3. **Prompt om PnP-mal** – Hvis området finnes, spør om template skal anvendes (se «Den interaktive prompten» over)
-4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til)
+4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til). Rett før og rett etter malen ordner `ListViews.ps1` visningene i listene, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
 5. **Hente liste-ID-er** – Hente nødvendige liste-identifikatorer for Logic App-konfigurasjon (inkl. nye `Guest Requests`-listen)
 6. **Oppdatere runbooks og runtime environment** – `runbooks.bicep` oppretter/oppdaterer PowerShell 7.4-runtime-miljøet (`bestillingsportalen-ps74` med PnP.PowerShell 3.2), og runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres automatisk.
 7. **Installere Logic Apps** – Erstatte alle ti Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
