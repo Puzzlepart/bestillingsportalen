@@ -22,15 +22,17 @@ Bugs skjer. Når du finner en bug, sjekk [issues-listen](https://github.com/Puzz
 
 Skrivefeil er pinlige! De fleste PR-er som retter skrivefeil aksepteres umiddelbart. For å gjøre det enklere å gå gjennom PR-en, snevre inn fokuset i stedet for å sende én stor PR med mange rettelser.
 
-## Tips
+## Grener
 
-Før du bidrar:
+- **`dev`** er standardgrenen. Alt arbeid går hit: lag en egen gren fra `dev`, og send PR-en mot `dev`.
+- **`main`** har bare det som er utgitt. Den endres bare av release-PR-er fra `dev` og av hotfikser. Hver release er en tag på `main`.
 
-- Opprett en feature branch for endringen din. Hvis du står fast på et issue eller det vil ta tid å merge PR-en, sikrer dette at du har en ren main-branch som kan brukes til andre bidrag.
+```sh
+git fetch origin
+git switch -c my-contribution origin/dev
+```
 
-    ```sh
-    git checkout -b my-contribution
-    ```
+`dev` kan inneholde endringer som ikke er testet i en tenant ennå. Skal du installere fra en klone, bruk `main` eller en versjonstag.
 
 ## Bygge og kjøre webdelene lokalt
 
@@ -93,20 +95,26 @@ app-katalogen leser selv. Release-workflowen sjekker at den stemmer med `VERSION
 
 ### Release-rutine
 
-1. Oppdater `VERSION` med det nye nummeret, og `solution.version` og `features[].version`
-   i `config/package-solution.json` for hver SPFx-løsning (`1.0.1` → `1.0.1.0`). Teams-appen
-   får versjonen fra `package-solution.json`.
+En release er det som ligger på `dev`, etter at det er testet samlet i en tenant.
+
+1. Lag en gren fra `dev`. Oppdater `VERSION` med det nye nummeret, og `solution.version` og
+   `features[].version` i `config/package-solution.json` for hver SPFx-løsning
+   (`1.0.1` → `1.0.1.0`). Teams-appen får versjonen fra `package-solution.json`.
 2. Gi seksjonen «Uutgitt» i [CHANGELOG.md](CHANGELOG.md) versjon og releasedato
    (`## 1.0.1 - 29.10.2026`).
-3. Commit endringene: `Release 1.0.1`, og få dem inn på `main`.
-4. Lag en annotert tag på `main`, og push den:
+3. Commit endringene: `Release 1.0.1`, og merge PR-en inn i `dev`.
+4. Lag en PR fra `dev` til `main` med tittelen `Release 1.0.1`. Merge den med
+   **Create a merge commit**. Ikke bruk squash eller rebase: da får `main` commits som ikke
+   finnes på `dev`, og neste release-PR får konflikter.
+5. Lag en annotert tag på `main`, og push den:
 
     ```sh
-    git tag -a v1.0.1 -m "Bestillingsportalen 1.0.1"
-    git push --tags
+    git fetch origin
+    git tag -a v1.0.1 -m "Bestillingsportalen 1.0.1" origin/main
+    git push origin v1.0.1
     ```
 
-5. Workflowen [`release.yml`](.github/workflows/release.yml) bygger installasjonspakken
+6. Workflowen [`release.yml`](.github/workflows/release.yml) bygger installasjonspakken
    `bestillingsportalen-<versjon>.zip` og lager et utkast til release med pakken og
    `SHA256SUMS.txt` vedlagt og versjonens seksjon fra CHANGELOG.md som tekst.
    Skriv høydepunktene øverst, og trykk **Publish release**.
@@ -125,6 +133,18 @@ bildene til dokumentasjonen og GitHub-innstillingene er ikke med.
 
 Ved installasjon stempler `deploy.ps1` versjonen inn i miljøet på to steder — se
 [Upgrade.md](Upgrade.md#hvilken-versjon-kjører-miljøet).
+
+### Hotfiks
+
+En feil i en utgitt versjon som ikke kan vente til neste release, rettes fra `main`:
+
+1. Lag en gren fra `main`, rett feilen, og øk PATCH som i steg 1 i release-rutinen. Rettingen
+   får en egen seksjon i `CHANGELOG.md` med versjon og dato, for eksempel
+   `## 1.2.1 - 15.12.2026`.
+2. Send PR-en mot `main`, merge den, og tagg `main` som i steg 5.
+3. Lag en PR fra `main` til `dev`, og merge den med **Create a merge commit**, så rettingen
+   også kommer med i neste release. I `CHANGELOG.md` skal den nye versjonsseksjonen stå etter
+   «Uutgitt».
 
 ## DO's og DON'Ts
 
