@@ -34,6 +34,11 @@
     packages. For an environment installed with deploy.ps1 -SharePointOnly where the
     Azure part is not in place yet. No subscription access is needed.
 
+.PARAMETER SkipTeamsApp
+    Do not check the Teams app: it is reported as SKIPPED ("-SkipTeamsApp: the Teams app
+    is not used") instead of a WARNING asking for it. Use it for an installation deployed
+    with deploy.ps1 -SkipTeamsApp, where the organisation does not use the Teams app.
+
 .PARAMETER TriggerLogicApps
     Also RUN the logic apps that run on a schedule (Recurrence trigger: GetHubSites,
     GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings, SyncLabels - found from
@@ -107,12 +112,17 @@
 .EXAMPLE
     ./Test-Installation.ps1 -SharePointOnly
     After deploy.ps1 -SharePointOnly: check the SharePoint part, skip Azure.
+
+.EXAMPLE
+    ./Test-Installation.ps1 -SkipTeamsApp
+    After deploy.ps1 -SkipTeamsApp: report the Teams app as SKIPPED.
 #>
 param
 (
     [Parameter(Mandatory = $false)]
     [string]$ParametersPath = ".\parameters.json", # Parameter file the environment was deployed from
     [switch]$SharePointOnly, # Check the SharePoint part only - see the help
+    [switch]$SkipTeamsApp, # Report the Teams app as SKIPPED - for deploy.ps1 -SkipTeamsApp, see the help
     [switch]$TriggerLogicApps, # Also run the scheduled logic apps and wait for the results - see the help
     [ValidateRange(1, 120)]
     [int]$LogicAppTimeoutMinutes = 10, # With -TriggerLogicApps: total wait for the runs
@@ -165,6 +175,7 @@ $expectedLists = @(
     "IP Labels",
     "Guest Requests"
 )
+$businessUnitsListName = "Business Units" # Not in $expectedLists: older installations may not have it
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
 $defaultTeamSettingsName = "DefaultTeamSettings"
@@ -446,6 +457,14 @@ function ReadSetting([string]$Title) {
     return $value
 }
 
+# An LCID or time zone ID read the way the web part (regionalSettings.ts) and
+# ProcessProvisionRequest read it: 1-9 digits without a leading zero, otherwise the fallback.
+function RegionalId([string]$Value, [int]$Fallback) {
+    $text = "$Value".Trim()
+    if ($text -match '^[1-9][0-9]{0,8}$') { return [int]$text }
+    return $Fallback
+}
+
 # The version stamp is written by deploy.ps1's StampInstalledVersion - and only when no
 # component FAILED, so a missing stamp also says the last run did not finish cleanly.
 function CheckInstalledVersion {
@@ -514,6 +533,68 @@ function CheckDefaultTeamSettings {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
+}
+
+# The business units, and whether their Approvers column names anyone. Empty when the list
+# does not exist.
+function GetBusinessUnits {
+    if ($null -eq (Get-PnPList -Identity $businessUnitsListName -Connection $script:siteConnection -ErrorAction SilentlyContinue)) { return @() }
+    return @(Get-PnPListItem -List $businessUnitsListName -Fields 'Title', 'Approvers' -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop | ForEach-Object {
+            [pscustomobject]@{
+                Title        = "$($_.FieldValues['Title'])"
+                HasApprovers = @($_.FieldValues['Approvers'] | Where-Object { $null -ne $_ }).Count -gt 0
+            }
+        })
+}
+
+# Who ProcessApprovalRequest sends the approval to, read the way the logic app reads it:
+# - EnableAutoApproval on (anything but empty and 'false'): nobody, the request is approved
+# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel
+# - otherwise an approval email, to the Approvers of the request's business unit or, when
+#   it has none, to ApproverEmail
+# An email without a recipient fails at once, and the request gets status Not Submitted
+# (Approval-flow.md) - so catch it here, before the first order.
+function CheckApprover {
+    $name = "SharePoint: approver"
+    if (-not (RequireSiteConnection $name)) { return }
+    $where = "in '$requestSettingsListName' (Configuration-guide.md, Steg 1)"
+
+    $autoApproval = ReadSetting 'EnableAutoApproval'
+    if ($autoApproval -and $autoApproval -cne 'false') {
+        RecordCheck -Name $name -Status OK -Detail "EnableAutoApproval is on - requests are approved without an approver"
+        return
+    }
+
+    # The logic app reads PostToTeams with bool(): 'true' in any casing is on
+    $postToTeams = (ReadSetting 'PostToTeams') -eq 'true'
+    $teamsMissing = @(@('TeamsTeamID', 'TeamsChannelID') | Where-Object { -not (ReadSetting $_) })
+    if ($postToTeams -and $teamsMissing.Count -eq 0) {
+        RecordCheck -Name $name -Status OK -Detail "Teams card in the channel in TeamsChannelID - the service account must be a member of the team"
+        return
+    }
+    $teamsText = if ($postToTeams) { "PostToTeams is on, but $($teamsMissing -join ' and ') $(if ($teamsMissing.Count -gt 1) { 'are' } else { 'is' }) empty, so approvals go by email" } else { "PostToTeams is off" }
+    $teamsFix = "Set $($teamsMissing -join ' and ') $where, or set PostToTeams to false to use the approval email on purpose."
+
+    $approverEmail = ReadSetting 'ApproverEmail'
+    $units = @(GetBusinessUnits)
+    $withApprovers = @($units | Where-Object { $_.HasApprovers })
+    $withoutApprovers = @($units | Where-Object { -not $_.HasApprovers } | ForEach-Object { $_.Title })
+
+    if ($approverEmail) {
+        if ($postToTeams) {
+            RecordCheck -Name $name -Status WARNING -Detail "$teamsText to $approverEmail" -Fix $teamsFix
+            return
+        }
+        RecordCheck -Name $name -Status OK -Detail "Approval email to $approverEmail$(if ($withApprovers.Count) { ", or to the Approvers of the request's business unit ($($withApprovers.Count) of $($units.Count) have Approvers)" })"
+        return
+    }
+    $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
+    if ($withApprovers.Count -eq 0) {
+        RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText, ApproverEmail is empty and no business unit has Approvers - every order gets status Not Submitted" -Fix $fix
+        return
+    }
+    $notCovered = "orders without a business unit$(if ($withoutApprovers.Count) { " or for $($withoutApprovers -join ', ')" })"
+    RecordCheck -Name $name -Status WARNING -Detail "$teamsText, and ApproverEmail is empty - only orders for a business unit with Approvers can be sent ($($withApprovers.Count) of $($units.Count)); $notCovered get status Not Submitted" -Fix "Set ApproverEmail $where as the approver for the rest$(if ($withoutApprovers.Count) { ", or add Approvers to $($withoutApprovers -join ', ') in '$businessUnitsListName'" })."
 }
 
 # A comma-separated list of classes, as SiteClassifications and ClassificationList hold
@@ -874,11 +955,18 @@ function CheckSpfxPackages {
 # Reading the Teams app catalog needs AppCatalog.Read.All (or Directory.Read.All) - the
 # PnP app only has it where AppCatalog.ReadWrite.All was granted for publishing, and the
 # Azure CLI's token rarely does. Tried with both; a refusal is a WARNING saying it could
-# not be checked, never a MISSING: many tenants upload the app by hand, or skip it.
+# not be checked, never a MISSING: many tenants upload the app by hand. An installation
+# deployed with -SkipTeamsApp has no app on purpose: -SkipTeamsApp here makes it SKIPPED.
 function CheckTeamsApp {
+    # Shown on the two WARNINGs a tenant without the app would otherwise get on every run
+    $notUsedHint = " Not used by the organisation (deploy.ps1 -SkipTeamsApp)? Run this script with -SkipTeamsApp."
     foreach ($solution in (GetSpfxSolutions)) {
         $manifestPath = Join-Path $solution.FullName "teams/manifest.json"
         if (-not (Test-Path $manifestPath)) { continue }
+        if ($SkipTeamsApp) {
+            RecordCheck -Name "Teams app: $($solution.Name)" -Status SKIPPED -Detail "-SkipTeamsApp: the Teams app is not used"
+            continue
+        }
         RunCheck "Teams app: $($solution.Name)" {
             $name = "Teams app: $($solution.Name)"
             $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
@@ -906,12 +994,12 @@ function CheckTeamsApp {
             if ($null -eq $apps) {
                 # The usual case: neither token carries a scope that may read the catalog
                 $why = if (@($reasons | Where-Object { $_ -notmatch '(?i)403|Forbidden' }).Count -eq 0) { "neither the PnP app nor the Azure CLI has AppCatalog.Read.All - normal, nothing to fix" } else { $reasons -join '; ' }
-                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck"
+                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck$notUsedHint"
                 return
             }
             $app = $apps | Select-Object -First 1
             if ($null -eq $app) {
-                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md. Ignore this if the organisation does not use the Teams app."
+                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md.$notUsedHint"
                 return
             }
             $versions = @($app.appDefinitions.version)
@@ -1470,6 +1558,9 @@ function TestProvisioning {
     $autoApproval = $autoApprovalValue -and $autoApprovalValue -cne 'false'
     $managedPath = ReadSetting 'SPOManagedPath'
     if (-not $managedPath) { $managedPath = $parameters.managedPath.Value }
+    # Language and time zone as in the web part: DefaultLCID and DefaultTimeZone, or 1044 and 4
+    $lcid = RegionalId (ReadSetting 'DefaultLCID') 1044
+    $timeZoneId = RegionalId (ReadSetting 'DefaultTimeZone') 4
 
     $stamp = Get-Date -Format 'yyyyMMddHHmmss'
     $alias = "bptest$stamp"
@@ -1503,8 +1594,8 @@ function TestProvisioning {
         SiteURL                 = "$siteUrl, $siteUrl"
         SiteAlias               = $alias
         MailboxAlias            = $alias
-        TimeZoneId              = 4
-        LCID                    = 1044
+        TimeZoneId              = $timeZoneId
+        LCID                    = $lcid
         JoinHub                 = $false
         HubSiteTitle            = ''
         HubSite                 = ''
@@ -1515,7 +1606,7 @@ function TestProvisioning {
     }
 
     Write-Host ""
-    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
+    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner, LCID $lcid, time zone $timeZoneId - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
     $created = Add-PnPListItem -List $requestsListName -Values $values -Connection $script:siteConnection -ErrorAction Stop
     $requestId = [int]$created.Id
     Write-Host "  Request $requestId added as '$status' - waiting up to $TestProvisionTimeoutMinutes min. Ctrl+C stops the script, not the order." -ForegroundColor Gray
@@ -1537,6 +1628,9 @@ function TestProvisioning {
                 $lastStatus = $current.Status
             }
             if ($current.Status -in $finalRequestStates) { break }
+            # The order is added as Submitted or Approved, so Not Submitted means
+            # ProcessApprovalRequest could not send the approval (Approval-flow.md)
+            if ($current.Status -eq 'Not Submitted') { break }
         }
         $finished = $true
     }
@@ -1568,6 +1662,10 @@ function TestProvisioning {
         'Space Creation Failed' {
             $reason = FirstLine "$($current.Item.FieldValues['StatusReason'])"
             RecordCheck -Name $name -Status MISSING -Detail "'Space Creation Failed' after $minutes min$(if ($reason) { " - $reason" })" -Fix (RunFailureHint "StatusReason on request $requestId, the ProcessProvisionRequest run history and the ConfigureSpace job")
+        }
+        'Not Submitted' {
+            $reason = FirstLine "$($current.Item.FieldValues['Comments'])"
+            RecordCheck -Name $name -Status MISSING -Detail "'Not Submitted' after $minutes min - $(if ($reason) { $reason } else { 'the approval could not be sent' })" -Fix "See the 'SharePoint: approver' check above, and Send_approval_email or Post_approval_adaptive_card in the ProcessApprovalRequest run history (Approval-flow.md)."
         }
         'Rejected' {
             RecordCheck -Name $name -Status WARNING -Detail "Rejected by the approver - the approval works, the provisioning was not tested" -Fix "Approve the next test order, or turn on EnableAutoApproval for the test."
@@ -1832,6 +1930,7 @@ try {
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
+        RunCheck "SharePoint: approver" { CheckApprover }
         RunCheck "SharePoint: classification" { CheckSiteClassification }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }

@@ -168,7 +168,7 @@ De kan ikke eksplisitt gjøre et felt synlig eller valgfritt dersom grunnkonfigu
 - gjeldende bruker settes normalt som eier
 - personvern er privat med mindre områdetypen angir offentlig
 - standardverdien i payloaden for Teams-mal er `standard`; brukergrensesnittet kan vise den som **Standard**
-- språk og tidssone har norske standardverdier i klientmodellen
+- språk og tidssone kommer fra `DefaultLCID` og `DefaultTimeZone`, med 1044 og 4 når en verdi mangler eller ikke er et positivt heltall ([`regionalSettings.ts`](./Source/SharePointFramework/ProvisionWebParts/src/utils/regionalSettings.ts))
 - Teams-mal-feltet er skjult med mindre `showTeamTemplateField` er aktivert
 - intern kanal er skjult og deaktivert i standard feltdefinisjon
 - auto-godkjenning er av med mindre den globale innstillingen aktiverer den
@@ -186,6 +186,7 @@ De kan ikke eksplisitt gjøre et felt synlig eller valgfritt dersom grunnkonfigu
 | Lesetilgangsgruppe                              | Krever `EnableReadOnlyGroup` og en feltdefinisjon som ikke er skjult.                                                    |
 | Intern kanal                                    | Krever `EnableInternalChannel`, en feltdefinisjon som ikke er skjult/deaktivert, og kan avhenge av `readOnlyGroupLogic`. |
 | Hub                                             | Vises når valgt type krever hub-tilknytning.                                                                             |
+| Språk og tidssone                               | Viser verdiene som sendes. Låst, unntatt når `allowRegionalChoice` er sann og `Locales`/`Time Zones` kan leses.          |
 | Klassifisering                                  | Krever klasser i `SiteClassifications` og kolonnen `Classification` i `Provisioning Requests`; ellers skjult.             |
 
 ### Validering og duplikatkontroll
@@ -244,9 +245,11 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `EnableAutoApproval`             | Oppretter bestillingen med status `Approved` i stedet for `Submitted`.      |
 | `SPOManagedPath`                 | Brukes når foreslått URL bygges.                                            |
 | `MinimumOwners`                  | Minimum antall eiere; ugyldig verdi faller tilbake til 1.                   |
-| `UseNamingConventions`           | Velger global navnekonvensjon fremfor typekonvensjon.                       |
-| `NamingConvention`               | Prefiks, suffiks og attributtbasert navngivning.                            |
+| `UseNamingConventions`           | `true`: Teams-mal, type, global; prefiks og suffiks også i visningsnavnet.  |
+| `NamingConvention`               | Global prefiks- og suffikstekst. Attributtkolonnene brukes ikke.            |
 | `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
+| `DefaultLCID`                    | `LCID` i bestillingen. Mangler eller ugyldig verdi gir 1044.                |
+| `DefaultTimeZone`                | `TimeZoneId` i bestillingen. Mangler eller ugyldig verdi gir 4.             |
 | `SiteClassifications`            | Kommaseparerte klasser for feltet Klassifisering; tom verdi skjuler feltet. |
 
 `ProjectProvision` bruker PnPjs session-cache for innstillinger, provisjoneringstyper, maler og merker. En endring i SharePoint kan derfor kreve ny fane eller nettleserøkt før den leses på nytt. Gjesteforespørsler og `TeamsAppConfig.json` omfattes ikke av denne cachen.
@@ -263,6 +266,8 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `Teams Templates`               | Tilgjengelige Teams-maler og template-ID-er.                         |
 | `IP Labels`                     | Sensitivitetsmerker for område og bibliotek.                         |
 | `Retention Labels`              | Oppbevaringsmerker.                                                  |
+| `Locales`                       | Språknavn, og valgene når `allowRegionalChoice` er på.               |
+| `Time Zones`                    | Tidssonenavn, og valgene når `allowRegionalChoice` er på.            |
 | `Provisioning Requests`         | Opprettelse, duplikatkontroll og status for brukerens bestillinger.  |
 
 Når metadataoppsett krever det, kan klienten også skrive prosjektinformasjon til `Prosjektdata` på et hub- eller forelderområde. Primitive felt, URL-, bruker-, taksonomi- og innholdstypefelt behandles særskilt. Lookup-felt hoppes over med vilje.
@@ -381,6 +386,7 @@ Webdelen konfigureres fra SharePoint property pane. I Teams kan site admins i ti
 | `defaultExpirationDate`     | Standard antall måneder i månedsmodus.                               |
 | `readOnlyGroupLogic`        | Knytter intern kanal til valgt lesetilgangsgruppe.                   |
 | `showTeamTemplateField`     | Viser Teams-mal når Teams er aktivert.                               |
+| `allowRegionalChoice`       | Lar brukeren velge språk og tidssone. Av som standard.               |
 | `requireProvisionAccess`    | Krever medlemskap i en SharePoint-gruppe på siden der webdelen står. |
 | `provisionAccessGroupTitle` | Gruppenavn for tilgangskravet; standard er `Bestillingsportalen`.    |
 | `excludedTypes`             | Områdetyper som webdelen ikke skal vise.                             |

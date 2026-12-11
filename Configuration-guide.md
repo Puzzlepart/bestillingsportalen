@@ -55,6 +55,15 @@ Teksten i <span style="color:red">rødt</span> er Channel Id. Teksten i <span st
 
 Godkjenninger bruker nå adaptive cards i Teams. Gå tilbake til denne seksjonen hvis du senere ønsker å bytte til godkjennings-e-post.
 
+### Kontroller godkjenneren
+
+Kjør `Test-Installation.ps1` før den første bestillingen (se [Steg 7](#steg-7-verifiser-med-en-testbestilling)). Punktet `SharePoint: approver` viser hvem godkjenningen går til:
+
+- `MISSING`: Godkjenningen har ingen mottaker. `EnableAutoApproval` er av, Teams-kortet er ikke satt opp, `ApproverEmail` er tom, og ingen forretningsenhet har godkjennere. Hver bestilling får da status `Not Submitted`.
+- `WARNING`: `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom, så godkjenningen går som e-post. `WARNING` vises også når `ApproverEmail` er tom og bare noen forretningsenheter har godkjennere.
+
+Se [Når godkjenningen ikke kan sendes](./Approval-flow.md#når-godkjenningen-ikke-kan-sendes).
+
 ## Steg 2: Dele SharePoint-området
 
 Før Bestillingsportalen kan rulles ut, må SharePoint-området deles med alle brukerne som skal sende inn bestillinger.
@@ -139,19 +148,27 @@ Rediger listeelementet `EnableAutoApproval` og sett `Value`-kolonnen til `true`.
 
 Når brukere sender inn bestillinger via webdelen eller Teams-appen, settes statusen til `Approved`, og provisjoneringen starter umiddelbart. Kommer en bestilling inn som `Submitted` på en annen måte, godkjenner `ProcessApprovalRequest` den automatisk. Se [Slå av godkjenningen](./Approval-flow.md#slå-av-godkjenningen).
 
+## Språk og tidssone på nye områder (valgfritt)
+
+Nye områder får språket i `DefaultLCID` og tidssonen i `DefaultTimeZone` fra `Provisioning Request Settings`. Etter installasjon er verdiene 1044 (norsk bokmål) og 4 ((UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna).
+
+Bestem språket før løsningen tas i bruk, fordi språket på et område ikke kan endres etterpå. Hvis tenantens rot-område har et annet språk, les merknaden om rot-områdets språk i [Installasjonsveiledningen](./Deployment-guide.md) først.
+
+Hvordan du endrer verdiene, og hvordan brukerne kan velge selv, står i [Regionale innstillinger](./Regional-settings.md).
+
 ## Steg 7: Verifiser med en testbestilling
 
-**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet og registreringen i `bp_ProvisionUrls`, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
+**Kjør sjekklisten først.** `Source/Scripts/Test-Installation.ps1` bruker samme parameterfil og innlogginger som `deploy.ps1`, og sjekker alt som kan sjekkes automatisk: bestillingsområdet med listene, versjonsstempelet og registreringen i `bp_ProvisionUrls`, at godkjenningen har en mottaker, tjenestekontoens tilgang til området, SPFx-pakkene og Teams-appen, app-rollene til begge managed identities, runbookene, API-tilkoblingene og Logic Apps med siste kjøring. Skriptet endrer ingenting.
 
 ```powershell
 ./Test-Installation.ps1 -ParametersPath .\parameters-<tenant>.json
 ```
 
-Hvert punkt får `OK`, `MISSING`, `WARNING`, `UNKNOWN` eller `SKIPPED`, og en `Fix`-linje som sier hva som må gjøres. Rett opp alle `MISSING` og kjør skriptet på nytt — exit-koden er 0 når ingenting mangler. `UNKNOWN` betyr at et oppslag ikke fikk svar, som regel fordi kontoen mangler lesetilgang (SharePoint-administrator og Reader på ressursgruppen er nok). Godkjennings-Logic Appen `ProcessApprovalRequest` sjekkes sammen med de andre Logic Appene. Selve testbestillingen kan ikke sjekkes av skriptet, og står som `SKIPPED` med hva som må sjekkes for hånd. Etter `deploy.ps1 -SharePointOnly` kjøres skriptet med `-SharePointOnly`.
+Hvert punkt får `OK`, `MISSING`, `WARNING`, `UNKNOWN` eller `SKIPPED`, og en `Fix`-linje som sier hva som må gjøres. Rett opp alle `MISSING` og kjør skriptet på nytt — exit-koden er 0 når ingenting mangler. `UNKNOWN` betyr at et oppslag ikke fikk svar, som regel fordi kontoen mangler lesetilgang (SharePoint-administrator og Reader på ressursgruppen er nok). Godkjennings-Logic Appen `ProcessApprovalRequest` sjekkes sammen med de andre Logic Appene. Selve testbestillingen kan ikke sjekkes av skriptet, og står som `SKIPPED` med hva som må sjekkes for hånd. Etter `deploy.ps1 -SharePointOnly` kjøres skriptet med `-SharePointOnly`. Er installasjonen kjørt med `deploy.ps1 -SkipTeamsApp`, kjøres skriptet med `-SkipTeamsApp`. Da står Teams-appen som `SKIPPED`.
 
 Med `-TriggerLogicApps` kjører skriptet i tillegg Logic Apps med tidsstyrt trigger og venter på resultatet, som beskrevet i [Steg 3](#steg-3-kjørekonfigurere-støttende-logic-apps). Det er den raskeste måten å se at app-rollene og API-tilkoblingene faktisk virker, før testbestillingen. Kjøringene fyller listene og synkroniserer innstillingene slik de ellers gjør ukentlig, og det er det eneste skriptet da endrer. En kjøring som feiler, blir `MISSING`. Er app-rollene tildelt det siste døgnet, kan en 401/403 være token-cachen, og da sier `Fix`-linjen når det er verdt å prøve igjen.
 
-Med `-TestProvision` bestiller skriptet i tillegg et testområde og følger det til det er ferdig. Bestillingen legges i `Provisioning Requests`-listen med de samme feltene som webdelen fyller ut. Kontoen som er logget inn i SharePoint, blir eier og bestiller. Navnet er `BP-test <tidspunkt>`, og aliaset er `bptest<tidspunkt>`. Skriptet viser hver statusendring og registrerer resultatet i sjekklisten: `OK` ved `Space Created`, og `MISSING` med `StatusReason` ved `Space Creation Failed`. Til slutt sletter det testområdet: en Microsoft 365-gruppe slettes (kan gjenopprettes i 30 dager, og området følger med), og et vanlig område flyttes til papirkurven. Bestillingselementet beholdes som dokumentasjon.
+Med `-TestProvision` bestiller skriptet i tillegg et testområde og følger det til det er ferdig. Bestillingen legges i `Provisioning Requests`-listen med de samme feltene som webdelen fyller ut. Kontoen som er logget inn i SharePoint, blir eier og bestiller. Navnet er `BP-test <tidspunkt>`, og aliaset er `bptest<tidspunkt>`. Skriptet viser hver statusendring og registrerer resultatet i sjekklisten: `OK` ved `Space Created`, `MISSING` med `StatusReason` ved `Space Creation Failed`, og `MISSING` med `Comments` ved `Not Submitted`, det vil si når godkjenningen ikke kunne sendes. Til slutt sletter det testområdet: en Microsoft 365-gruppe slettes (kan gjenopprettes i 30 dager, og området følger med), og et vanlig område flyttes til papirkurven. Bestillingselementet beholdes som dokumentasjon.
 
 ```powershell
 ./Test-Installation.ps1 -ParametersPath .\parameters-<tenant>.json -TriggerLogicApps -TestProvision
@@ -170,7 +187,7 @@ Når sjekklisten er ren, sender du testbestillingen. Send en bestilling gjennom 
 2. Send inn en testbestilling via webdelen eller Teams-appen — gjerne av en type med Teams-avhuking og hub-tilknytning, så testes mest mulig.
 3. Godkjenn bestillingen (godkjennings-e-post eller Teams-kort, avhengig av Steg 1).
 4. Følg statusfeltet i `Provisioning Requests`-listen: `Submitted` → `Approved` → `Space Creation` → `Space Created`. Logic App-en kjører på 1-minutts polling og gruppeprovisjonering har innebygde ventetider, så regn med 10–15 minutter totalt.
-5. Verifiser resultatet: området/teamet finnes, riktige eiere og medlemmer, hub-tilknytning og regionale innstillinger (norsk språk/tidssone) er på plass, og bestilleren har fått e-post og adaptivt kort.
+5. Verifiser resultatet: området/teamet finnes, riktige eiere og medlemmer, hub-tilknytning og regionale innstillinger (språket og tidssonen fra `DefaultLCID` og `DefaultTimeZone`) er på plass, og bestilleren har fått e-post og adaptivt kort.
 6. Ved **`Space Creation Failed`**: les `StatusReason`-feltet på bestillingen — det navngir steget som feilet og feilmeldingen. For runbook-feil: åpne `ConfigureSpace`-jobben i Automation-kontoen og les stegtabellen nederst i loggen (`Succeeded`/`Skipped`/`Failed` per konfigurasjonssteg). Se [Feilhåndtering](./Error-handling.md).
 
 > **Det første døgnet etter installasjon kan gi falske feil.** App-rollene tildeles under deployen, men managed identity-tokens utstedes med rollene som gjaldt på utstedelsestidspunktet og caches i opptil ~24 timer i Azure-infrastrukturen. De første timene kan Logic Apps og runbooks derfor få sporadiske 401/403 eller Graph-feil av typen `Roles on the request ''` — også blandet, der noen kall lykkes og andre feiler i samme kjøring — selv om alt er riktig konfigurert. Dette leger seg selv senest 24 timer etter tildelingen. Feiler testbestillingen med slike symptomer på installasjonsdagen: ikke feilsøk konfigurasjonen — vent, og test på nytt neste dag.

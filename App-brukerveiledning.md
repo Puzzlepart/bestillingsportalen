@@ -119,7 +119,7 @@ Statuslisten oppdateres ikke nødvendigvis umiddelbart. Bakgrunnsprosessene lese
 
 | Status                | Betydning                                                                                                                   |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Not Submitted         | Bestillingen er ikke sendt til godkjenning.                                                                                 |
+| Not Submitted         | Bestillingen er ikke sendt til godkjenning. Har du sendt den inn, kunne godkjenningen ikke sendes. Kontakt administrator.   |
 | Submitted             | Bestillingen er sendt inn og venter på videre behandling.                                                                   |
 | Pending Approval      | Bestillingen venter på en godkjenner.                                                                                       |
 | Approved              | Bestillingen er godkjent og venter på provisjonering.                                                                       |

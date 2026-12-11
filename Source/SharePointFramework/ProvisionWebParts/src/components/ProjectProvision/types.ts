@@ -1,6 +1,7 @@
 import { Slot } from '@fluentui/react-components'
 import { FluentIconName } from '../../icons'
 import { IProvisionInstance } from '../../services/provisionInstances'
+import { IRegionalOption } from '../../utils/regionalSettings'
 import { IBaseComponentProps } from '../types'
 
 /**
@@ -56,6 +57,8 @@ export interface IProjectProvisionProps extends IBaseComponentProps {
   defaultExpirationDate?: string
   readOnlyGroupLogic?: boolean
   showTeamTemplateField?: boolean
+  /** Lets the user choose language and time zone from `Locales` and `Time Zones` */
+  allowRegionalChoice?: boolean
 
   // Advanced
   provisionUrl: string
@@ -98,6 +101,10 @@ export interface IProjectProvisionState {
   sensitivityLabels?: Record<string, any>
   sensitivityLabelsLibrary?: Record<string, any>
   retentionLabels?: Record<string, any>
+  /** Languages from the `Locales` list (empty when it could not be read) */
+  locales?: IRegionalOption[]
+  /** Time zones from the `Time Zones` list (empty when it could not be read) */
+  timeZones?: IRegionalOption[]
   /**
    * Classes the order form offers, from the `SiteClassifications` setting. Empty
    * when the setting is empty, or when the 'Provisioning Requests' list lacks the

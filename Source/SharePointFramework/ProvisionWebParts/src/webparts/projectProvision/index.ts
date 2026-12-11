@@ -496,6 +496,15 @@ export default class ProjectProvisionWebPart extends BaseClientSideWebPart<IProj
                   checked: propertiesWithDefaults.showTeamTemplateField,
                   onText: strings.BooleanOn,
                   offText: strings.BooleanOff
+                }),
+                PropertyPaneToggle('allowRegionalChoice', {
+                  label: strings.Provision.AllowRegionalChoiceFieldLabel,
+                  checked: propertiesWithDefaults.allowRegionalChoice,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
+                PropertyPaneLabel('allowRegionalChoiceLabel', {
+                  text: strings.Provision.AllowRegionalChoiceFieldDescription
                 })
               ]
             },

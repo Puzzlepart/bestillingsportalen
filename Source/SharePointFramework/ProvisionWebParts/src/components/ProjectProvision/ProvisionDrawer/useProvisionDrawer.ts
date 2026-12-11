@@ -9,6 +9,8 @@ import strings from 'ProvisionWebPartsStrings'
 import { getFieldsForType } from '../getFieldsForType'
 import { normalizeHubSiteId } from '../../../utils/normalizeHubSiteId'
 import { parseMinimumOwners } from '../../../utils/parseMinimumOwners'
+import { resolveRegionalSettings } from '../../../utils/regionalSettings'
+import { ISpaceNames, resolveSpaceNames } from '../resolveSpaceNames'
 import {
   applyProjectPropertiesFromMetadata,
   applyTaxonomyUpdatesAfterAdd
@@ -76,6 +78,26 @@ export const useProvisionDrawer = () => {
     return context.state.settings?.find((t) => t.title === setting)?.value
   }
 
+  // Language and time zone the order is sent with: DefaultLCID and
+  // DefaultTimeZone from the settings (1044 and 4 when they are missing or
+  // invalid), or the user's choice when the web part allows it. Parent mode
+  // orders use the same values.
+  const regional = resolveRegionalSettings(
+    context.state.settings,
+    { language: context.column.get('language'), timeZone: context.column.get('timeZone') },
+    !!context.props.allowRegionalChoice
+  )
+
+  /**
+   * The value a field is submitted with. `language` and `timeZone` always have
+   * one, so a configuration that marks them required never blocks saving.
+   */
+  const getFieldValue = (fieldName: string) => {
+    if (fieldName === 'language') return regional.lcid
+    if (fieldName === 'timeZone') return regional.timeZoneId
+    return context.column.get(fieldName)
+  }
+
   const enableSensitivityLabels = getGlobalSetting('EnableSensitivityLabels')
   const enableSensitivityLabelsLibrary = getGlobalSetting('EnableSensitivityLabelsLibrary')
   const enableRetentionLabels = getGlobalSetting('EnableRetentionLabels')
@@ -89,10 +111,6 @@ export const useProvisionDrawer = () => {
 
   const typeDefaults = context.state.types?.find((t) => t.title === selectedType)
   const enableExternalSharing = typeDefaults?.externalSharing
-
-  const namingConvention = getGlobalSetting('UseNamingConventions')
-    ? context.state.settings?.find((t) => t.title === 'NamingConvention')?.value
-    : context.state.types?.find((t) => t.title === context.column.get('type'))?.namingConvention
 
   // `webAbsoluteUrl.split(managedPath)[0]` keeps its trailing slash, so it must
   // not be joined with another '/' — the resulting double slash makes the URL
@@ -121,6 +139,32 @@ export const useProvisionDrawer = () => {
   const isTeam = spaceTypeInternal === 'Microsoft Teams Team'
   const isViva = spaceTypeInternal === 'Viva Engage Community'
 
+  // The Teams template that goes in `TeamsTemplate` on the request. Until the
+  // user picks one, the request gets 'standard', which has no naming convention.
+  const becomesTeam = !isViva && (isTeam || !!context.column.get('teamify'))
+  const selectedTeamTemplate =
+    becomesTeam && context.state.properties.teamTemplate
+      ? context.state.teamTemplates?.find((t) => t.title === context.column.get('teamTemplate'))
+      : undefined
+
+  // The settings reader turns 'true' into the boolean true. Compare on the
+  // text form, so 'True' and 'False' are read as the Logic App's bool() does.
+  const useNamingConventions =
+    String(getGlobalSetting('UseNamingConventions')).toLowerCase() === 'true'
+
+  /**
+   * Names for a title with the naming convention that applies to the selected
+   * type and Teams template. The preview and the request both use this.
+   */
+  const getSpaceNames = (title: string): ISpaceNames =>
+    resolveSpaceNames(title ?? '', {
+      useNamingConventions,
+      global: getGlobalSetting('NamingConvention'),
+      type: currentTypeConfig?.namingConvention,
+      teamTemplate: selectedTeamTemplate?.namingConvention,
+      isVivaEngage: isViva
+    })
+
   const [siteExists, setSiteExists] = useState(false)
   const [requestExists, setRequestExists] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -136,12 +180,8 @@ export const useProvisionDrawer = () => {
     })
 
   const submitProvisionRequest = async (): Promise<boolean | 'conflict' | 'userResolveError'> => {
-    const name = `${namingConvention?.prefixText ?? ''}${context.column.get('name')}${
-      namingConvention?.suffixText ?? ''
-    }`
-    const alias = `${namingConvention?.prefixText ?? ''}${context.column.get('alias')}${
-      namingConvention?.suffixText ?? ''
-    }`
+    const spaceNames = getSpaceNames(context.column.get('name'))
+    const alias = spaceNames.alias
 
     // Re-validate right before submitting — the debounced check while typing
     // can be stale or still in flight when the user clicks save.
@@ -203,7 +243,7 @@ export const useProvisionDrawer = () => {
 
     const requestItem: IProvisionRequestItem = {
       Title: context.column.get('name'),
-      SpaceDisplayName: name,
+      SpaceDisplayName: spaceNames.spaceDisplayName,
       Description: context.column.get('description'),
       BusinessJustification: context.column.get('justification'),
       AdditionalInfo: context.column.get('additionalInfo'),
@@ -247,14 +287,14 @@ export const useProvisionDrawer = () => {
       },
       SiteAlias: alias,
       MailboxAlias: alias,
-      TimeZoneId: 4,
-      LCID: 1044,
+      TimeZoneId: regional.timeZoneId,
+      LCID: regional.lcid,
       JoinHub: joinHub,
       HubSiteTitle: joinHub ? context.column.get('hubSiteTitle') || '' : '',
       HubSite: joinHub ? context.column.get('hubSite') || '' : '',
       ParentSite: context.props.parentMode ? parentSite?.SPWebURL : '',
-      Prefix: namingConvention?.prefixText,
-      Suffix: namingConvention?.suffixText,
+      Prefix: spaceNames.prefix,
+      Suffix: spaceNames.suffix,
       Status: enableAutoApproval ? 'Approved' : 'Submitted',
       Stage: enableAutoApproval ? 'Approved' : 'Submitted',
       RequestKey: getGUID()
@@ -350,7 +390,7 @@ export const useProvisionDrawer = () => {
     const requiredFields = fieldsToUse.filter((field) => field.required && !field.hidden)
 
     const missingRequiredFields = requiredFields.some((field) => {
-      const value = context.column.get(field.fieldName)
+      const value = getFieldValue(field.fieldName)
 
       if (value === null || value === undefined) {
         return true
@@ -420,7 +460,7 @@ export const useProvisionDrawer = () => {
 
     const missingFields = requiredFields
       .filter((field) => {
-        const value = context.column.get(field.fieldName)
+        const value = getFieldValue(field.fieldName)
 
         if (value === null || value === undefined) return true
         if (Array.isArray(value)) return value.length === 0
@@ -464,7 +504,7 @@ export const useProvisionDrawer = () => {
     duplicateOwnerMembers,
     insufficientOwners,
     minimumOwners,
-    namingConvention,
+    getSpaceNames,
     enableSensitivityLabels,
     enableSensitivityLabelsLibrary,
     enableRetentionLabels,

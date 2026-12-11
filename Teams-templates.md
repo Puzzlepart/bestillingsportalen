@@ -37,12 +37,12 @@ Du kan slette listeelementer for maler du ikke trenger. Logic App-en vil imidler
 * **Template id** – ID til malen
 * **Team Id** – ID til et Team (Group ID) du ønsker å bruke som mal (for kloning)
 * **Admin Center Template** – Identifiserer om malen er opprettet i Admin Center
-* **Prefix Attribute** – Attributt brukt for prefiks på team opprettet fra denne malen
-* **Suffix Attribute** – Attributt brukt for suffiks på team opprettet fra denne malen
-* **Prefix Text** – Prefiks-tekst som legges til foran navnet på team opprettet fra denne malen
-* **Suffix Text** – Suffiks-tekst som legges til etter navnet på team opprettet fra denne malen
-* **Prefix Use Attribute** – Om attributt skal brukes som prefiks
-* **Suffix Use Attribute** – Om attributt skal brukes som suffiks
+* **Prefix Attribute** – Brukes ikke, se [Attributter fra brukerens profil](./Naming-conventions.md#attributter-fra-brukerens-profil)
+* **Suffix Attribute** – Brukes ikke
+* **Prefix Text** – Prefiks-tekst som legges til foran navnet på team opprettet fra denne malen, når `UseNamingConventions` er `true`
+* **Suffix Text** – Suffiks-tekst som legges til etter navnet på team opprettet fra denne malen, når `UseNamingConventions` er `true`
+* **Prefix Use Attribute** – Brukes ikke
+* **Suffix Use Attribute** – Brukes ikke
 
 Se stegene nedenfor for hvordan du definerer dine egne maler.
 

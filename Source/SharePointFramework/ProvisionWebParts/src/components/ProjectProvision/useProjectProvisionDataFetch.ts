@@ -58,6 +58,8 @@ export function useProjectProvisionDataFetch(
           props.provisionService.getTeamTemplates(props.provisionUrl),
           props.provisionService.getSensitivityLabels(props.provisionUrl),
           props.provisionService.getRetentionLabels(props.provisionUrl),
+          props.provisionService.getLocales(props.provisionUrl),
+          props.provisionService.getTimeZones(props.provisionUrl),
           props.provisionService.fetchProvisionRequests(
             props.pageContext.user.email,
             props.provisionUrl
@@ -71,6 +73,8 @@ export function useProjectProvisionDataFetch(
               teamTemplates,
               sensitivityLabels,
               retentionLabels,
+              locales,
+              timeZones,
               requests
             ]) => {
               const classifications = await getClassifications(props, settings)
@@ -89,6 +93,8 @@ export function useProjectProvisionDataFetch(
                 sensitivityLabels: sensitivityLabels.filter((label) => !label.isLibrary),
                 sensitivityLabelsLibrary: sensitivityLabels.filter((label) => label.isLibrary),
                 retentionLabels,
+                locales,
+                timeZones,
                 classifications,
                 requests,
                 isProvisionSiteAdmin: isAdmin,

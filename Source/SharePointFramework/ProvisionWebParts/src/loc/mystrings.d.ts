@@ -294,6 +294,7 @@ declare interface IProvisionWebPartsStrings {
     InternalChannelFieldDescription: string
     LanguageFieldLabel: string
     TimeZoneFieldLabel: string
+    LanguageFieldChoiceDescription: string
     HubSiteFieldLabel: string
     DefaultHubInfoMessage: string
     DefaultHubResolveErrorMessage: string
@@ -369,8 +370,8 @@ declare interface IProvisionWebPartsStrings {
     ToastUserResolveErrorBody: string
     NoHubSiteConnectionMessage: string
     DefaultTeamTemplate: string
-    DefaultLanguage: string
-    DefaultTimeZone: string
+    LanguageIdText: string
+    TimeZoneIdText: string
     ConfirmationTitle: string
     ConfirmationMessage: string
     NewRequestButton: string
@@ -512,6 +513,8 @@ declare interface IProvisionWebPartsStrings {
     FieldLogicGroupName: string
     DefaultExpirationDateFieldLabel: string
     ShowTeamTemplateFieldLabel: string
+    AllowRegionalChoiceFieldLabel: string
+    AllowRegionalChoiceFieldDescription: string
     ReadOnlyGroupLogicFieldLabel: string
     ProjectAreaType: string
     VivaEngageCommunityType: string

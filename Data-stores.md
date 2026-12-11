@@ -242,7 +242,7 @@ Denne listen lagrer oppbevaringsmerker som kan velges for SharePoint-dokumentbib
 
 ### Time Zones
 
-Denne listen lagrer alle tidssonene som kan velges og anvendes på et SharePoint-område.
+Denne listen lagrer alle tidssonene som kan anvendes på et SharePoint-område. Bestillingsskjemaet henter navnene på tidssonene herfra, og brukeren velger fra listen når webdelen har `allowRegionalChoice` på. Se [Regionale innstillinger](./Regional-settings.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
@@ -251,7 +251,7 @@ Denne listen lagrer alle tidssonene som kan velges og anvendes på et SharePoint
 
 ### Locales
 
-Denne listen lagrer alle språk/lokaler (LCID) som SharePoint Online støtter og som kan velges i webdel/Teams app.
+Denne listen lagrer alle språk/lokaler (LCID) som SharePoint Online støtter. Bestillingsskjemaet henter navnene på språkene herfra, og brukeren velger fra listen når webdelen har `allowRegionalChoice` på. Se [Regionale innstillinger](./Regional-settings.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
