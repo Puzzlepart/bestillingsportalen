@@ -84,6 +84,7 @@ Detaljer om disse:
 - **GetHubSites** – Henter alle Hub Sites i tenanten og oppretter dem som listeelementer i `Hub Sites`-listen.
 - **GetSiteTemplates** – Henter alle SharePoint Site Templates installert i tenanten og oppretter dem som listeelementer i `Site Templates`-listen.
 - **GetTeamsTemplates** – Henter Teams-maler konfigurert i Teams Admin Center og oppretter referanser til disse som listeelementer i `Teams Templates`-listen.
+- **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen.
 - **SyncLabels** – Henter alle sensitivitetsmerker fra Purview i tenanten og legger dem til i `IP Labels`-listen.
 
 > **MERK:** `ProcessGuestRequest` Logic App trigges automatisk når et nytt element legges til i `Guest Requests`-listen (1-min polling) og skal **ikke** kjøres manuelt. Det samme gjelder `ProcessApprovalRequest`, som trigges når en bestilling får status `Submitted`. Begge deployes som del av `deploy.ps1`.
@@ -190,7 +191,7 @@ Skal løsningen overleveres til kunden, finnes det en [e-postmal for overleverin
 
 ## Merknad: Fjernet i 1.3.0
 
-Versjon 1.3.0 fjernet innstillinger, kolonner, én liste og én Logic App som ingen del av løsningen brukte. De fleste styrte bestillingsskjemaet i Power App, som webdelen har erstattet. Nye installasjoner får dem ikke. Eksisterende installasjoner ryddes når de oppgraderes. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
+Versjon 1.3.0 fjernet innstillinger, kolonner og én liste som ingen del av løsningen brukte. De fleste styrte bestillingsskjemaet i Power App, som webdelen har erstattet. Nye installasjoner får dem ikke. Eksisterende installasjoner ryddes når de oppgraderes. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
 
 ### Innstillinger: bruk dette i stedet
 
@@ -204,8 +205,6 @@ Versjon 1.3.0 fjernet innstillinger, kolonner, én liste og én Logic App som in
 | `RequireSensitivityLabel` | «Påkrevd felt» for feltet «Følsomhetsetikett» i webdelens egenskaper. Se under tabellen. |
 | `RequireRetentionLabel` | «Påkrevd felt» for feltet «Oppbevaringsetikett» i webdelens egenskaper. Se under tabellen. |
 | `HideDataClassification` | «Skjul felt» for enkeltfeltene på steget Klassifisering i webdelens egenskaper. |
-| `SiteClassifications` | Sensitivitetsetiketter (`EnableSensitivityLabels`), se [Sensitivity Labels](./Sensitivity-labels.md). |
-| `CustomBlockedWords` | Ingen. Webdelen sjekker ikke områdenavnet mot blokkerte ord i Entra ID. |
 | `EnableBusinessUnits`, `EnableBusinessUnitsApproval` | Ingen. Forretningsenheter er fjernet, se under. |
 | `TenantURL` | Trengs ikke. Logic Appene får tenant-adressen fra installasjonen, og runbookene leser den ut av adressen til området. |
 | `AppPriAccentColor`, `AppSecAccentColor` | Temaet på SharePoint-området. Webdelen henter fargene derfra. |
@@ -225,22 +224,28 @@ Gjør bare feltet for en etikett påkrevd når funksjonen er slått på, det vil
 
 Listen `Business Units`, kolonnen `BusinessUnit` på bestillingene og de to innstillingene er fjernet. Webdelen hadde ikke noe felt for forretningsenhet, så godkjennerne i listen ble bare brukt for bestillinger laget utenfor webdelen. Godkjenningen går nå alltid til `ApproverEmail` eller Teams-kanalen. Se [Steg 1](#steg-1-konfigurere-godkjenningsprosess).
 
-### Kolonner og Logic App
+### Kolonner
 
 Ingen kode leste eller skrev disse kolonnene:
 
 | Liste | Kolonner |
 |---|---|
-| `Provisioning Request Settings` | `BlockedWordsValue`, `LogoImage` |
+| `Provisioning Request Settings` | `LogoImage` |
 | `Provisioning Requests` | `HubSiteJustification`, `RequirementIds` |
 | `Provisioning Types` | `Learn Video URL`, `WebTemplateId` |
 | `Site Templates` | `Enabled`, `VisibleTo` |
 | `Hub Sites` | `Enabled`, `isPP365`, `Owner`, `SecondOwner` |
-| `Teams Templates` | `Team Id` og navnekolonnene `Prefix Text`, `Suffix Text`, `Prefix Attribute`, `Suffix Attribute`, `Prefix Use Attribute`, `Suffix Use Attribute` |
+| `Teams Templates` | `Team Id` |
 
 `Enabled` i `Site Templates` og `Hub Sites` skulle styre hvilke maler og hub-områder brukerne så. Brukerne velger dem ikke, se [Steg 4](#steg-4-valgfritt-koble-typene-til-et-hub-område). `Enabled` i `IP Labels` virker fortsatt.
 
-Logic Appen `SyncGroupSettings` er også fjernet. Den skrev bare til `CustomBlockedWords` og `SiteClassifications`.
+### Ikke fjernet: klassifisering, blokkerte ord og navn per Teams-mal
+
+Disse leses ikke i dag, men er beholdt fordi arbeid som pågår, tar dem i bruk:
+
+- `SiteClassifications` og Logic Appen `SyncGroupSettings`: Klassifisering i bestillingsskjemaet skal bygge på dem.
+- `CustomBlockedWords` og kolonnen `BlockedWordsValue`: `SyncGroupSettings` henter de blokkerte ordene fra Entra ID hit. Webdelen sjekker ikke områdenavnet mot dem i dag, men trenger dem hvis den skal gjøre det.
+- Navnekolonnene i `Teams Templates` (`Prefix Text`, `Suffix Text` og attributtkolonnene): Navnekonvensjon per Teams-mal skal tas i bruk i webdelen. Se [Navnekonvensjoner](./Naming-conventions.md).
 
 ### Ikke fjernet: språk og tidssone
 

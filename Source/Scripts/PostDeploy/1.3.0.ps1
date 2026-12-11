@@ -11,7 +11,6 @@
     - rows in Provisioning Request Settings that nothing reads
     - columns that nothing reads or writes
     - the Business Units list
-    - the SyncGroupSettings Logic App
 
     Everything is saved under -BackupFolder before it is removed. Removed list items and
     the list go to the site's recycle bin. A removed column cannot be restored from the
@@ -26,11 +25,11 @@
     Without it the SharePoint part is not run.
 
 .PARAMETER ResourceGroupName
-    The installation's resource group. Without it the Azure part is not run. Needs a
-    signed-in Azure CLI (az login).
+    Not used: 1.3.0 changes nothing in Azure. deploy.ps1 passes it to every post-deploy
+    script, so a later script can use it.
 
 .PARAMETER SubscriptionId
-    The subscription of the resource group.
+    Not used, as -ResourceGroupName.
 
 .PARAMETER BackupFolder
     Folder for the backup. The script creates the subfolder postdeploy-1.3.0-<time> in it,
@@ -38,7 +37,7 @@
 
 .EXAMPLE
     $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
-    ./1.3.0.ps1 -SiteConnection $site -ResourceGroupName <resourceGroupName> -SubscriptionId <subscriptionId> -BackupFolder ../logs -WhatIf
+    ./1.3.0.ps1 -SiteConnection $site -BackupFolder ../logs -WhatIf
 
     Shows what would be removed. Run it again without -WhatIf to remove it.
 #>
@@ -196,32 +195,6 @@ function RemoveLists([bool]$FieldsGone) {
     }
 }
 
-function RemoveLogicApps {
-    foreach ($name in $manifest.LogicApps) {
-        $component = "Logic App '$name'"
-        $id = az resource list --resource-group $ResourceGroupName --subscription $SubscriptionId --resource-type 'Microsoft.Logic/workflows' --query "[?name=='$name'].id | [0]" --output tsv 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            AddResult $component 'FAILED' "Could not list the Logic Apps in '$ResourceGroupName' (az exited with code $LASTEXITCODE)"
-            continue
-        }
-        if ([string]::IsNullOrWhiteSpace($id)) { continue }
-        if (-not $cmdlet.ShouldProcess($name, "Remove Logic App")) { continue }
-
-        $json = BackupPath "$name.json"
-        az resource show --ids $id --output json 2>$null | Set-Content -LiteralPath $json -Encoding utf8
-        if ($LASTEXITCODE -ne 0) {
-            AddResult $component 'FAILED' "Not removed: could not save its definition (az exited with code $LASTEXITCODE)"
-            continue
-        }
-        az resource delete --ids $id --output none 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            AddResult $component 'FAILED' "az resource delete exited with code $LASTEXITCODE. The definition is saved in $json"
-            continue
-        }
-        AddResult $component 'OK' "Removed. The definition is saved in $json"
-    }
-}
-
 if ($null -ne $SiteConnection) {
     Write-Host "Post-deploy 1.3.0: removing unused settings, columns and lists on the site..." -ForegroundColor Yellow
     try {
@@ -235,19 +208,6 @@ if ($null -ne $SiteConnection) {
 }
 else {
     AddResult 'SharePoint' 'WARNING' "Not run: no connection to the provisioning site. Run PostDeploy/1.3.0.ps1 on its own later - see 'Oppgradere til 1.3.0' in Upgrade.md"
-}
-
-if (-not [string]::IsNullOrWhiteSpace($ResourceGroupName)) {
-    Write-Host "Post-deploy 1.3.0: removing unused Logic Apps..." -ForegroundColor Yellow
-    try {
-        RemoveLogicApps
-    }
-    catch {
-        AddResult 'Logic Apps' 'FAILED' (FirstLine $_)
-    }
-}
-else {
-    AddResult 'Azure' 'WARNING' "Not run: no resource group. Run PostDeploy/1.3.0.ps1 on its own later - see 'Oppgradere til 1.3.0' in Upgrade.md"
 }
 
 $results

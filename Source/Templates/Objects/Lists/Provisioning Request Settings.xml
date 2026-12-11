@@ -13,6 +13,7 @@
         <FieldRef Name="PrefixUseAttribute" />
         <FieldRef Name="SuffixUseAttribute" />
         <FieldRef Name="ExternalSharingSetting" />
+        <FieldRef Name="BlockedWordsValue" />
 
       </ViewFields>
       <RowLimit Paged="TRUE">30</RowLimit>
@@ -22,6 +23,7 @@
   <pnp:Fields>
     <Field DisplayName="Description" Format="Dropdown" Name="Description" RichText="FALSE" RichTextMode="Compatible" Title="Description" Type="Note" ID="{d51b8439-8b98-4ac6-a99a-f89bd152b9e3}" StaticName="Description" NumLines="6" RestrictedMode="TRUE" />
     <Field DisplayName="Value" Format="Dropdown" Name="Value" RichText="FALSE" RichTextMode="Compatible" Title="Value" Type="Note" ID="{801fd2fd-0bbc-40db-ba65-343226d44a99}" StaticName="Value" NumLines="6" RestrictedMode="TRUE" />
+    <Field DisplayName="Blocked Words Value" Format="Dropdown" Name="BlockedWordsValue" RichText="FALSE" RichTextMode="Compatible" Title="Blocked Words Value" Type="Note" ID="{07d6bab4-a5bb-4603-87be-d1384d4637eb}" StaticName="BlockedWordsValue" ShowInEditForm="FALSE" ShowInNewForm="FALSE" ShowInDisplayForm="FALSE" />
     <Field DisplayName="Prefix Text" Format="Dropdown" MaxLength="255" Name="PrefixText" Title="Prefix Text" Type="Text" ID="{4a447fc2-5812-4823-bda9-430fcec956e8}" StaticName="PrefixText" />
     <Field DisplayName="Prefix Use Attribute" Format="Dropdown" Name="PrefixUseAttribute" Title="Prefix Use Attribute" Type="Boolean" ID="{0d25412b-923f-493f-923c-7417d2360950}" StaticName="PrefixUseAttribute">
       <Default>0</Default>
@@ -95,6 +97,10 @@
       <pnp:DataValue FieldName="Title">CompanyName</pnp:DataValue>
       <pnp:DataValue FieldName="Value">SoftwareOne</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Firmanavn som skal vises i invitasjons-e-poster til eksterne gjester.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">SiteClassifications</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Nettstedsklassifikasjoner konfigurert for tenanten.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">UseNamingConventions</pnp:DataValue>
@@ -179,6 +185,10 @@
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">FeaturesToActivate</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Kommaseparert liste over funksjoner (ID-er) for å aktivere på SharePoint-området, f.eks. Dokumentsett. Nettstedsamlingfunksjoner bør ha prefikset Site: og nettfunksjoner bør ha prefikset Web: f.eks. Site:3bae86a2-776d-499d-9db8-fa4cdc7884f8,Web:4aec7207-0d02-4f4f-aa07-b370199cd0c7.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">CustomBlockedWords</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Har ingen virkning i dag. SyncGroupSettings henter blokkerte ord fra Entra ID til kolonnen BlockedWordsValue, men webdelen sjekker ikke områdenavnet mot dem.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">TeamsWelcomeMessage</pnp:DataValue>

@@ -36,15 +36,15 @@
 
 .PARAMETER TriggerLogicApps
     Also RUN the logic apps that run on a schedule (Recurrence trigger: GetHubSites,
-    GetSiteTemplates, GetTeamsTemplates, SyncLabels - found from
+    GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings, SyncLabels - found from
     their definitions, so a customer's own scheduled logic app is included), wait for
     each run to finish and report the result: succeeded, or which action failed and
     why. This is Configuration-guide.md Steg 3 in one go, and the quickest way to see
     that the app roles and API connections actually work.
 
     This is the one thing the script changes: the runs do what they do on their weekly
-    schedule - fill the Hub Sites, Site Templates, Teams Templates and IP Labels lists.
-    Needs Logic App Contributor (or Contributor) on the
+    schedule - fill the Hub Sites, Site Templates, Teams Templates and IP Labels lists
+    and sync the group settings. Needs Logic App Contributor (or Contributor) on the
     resource group; Reader is enough for everything else. Disabled logic apps are not
     started. Cannot be combined with -SharePointOnly.
 
@@ -191,8 +191,8 @@ $delegatedConnections = @('bestillingsportalen-o365', 'bestillingsportalen-o365u
 $automationConnection = 'bestillingsportalen-automation'
 # The logic apps DeployARMTemplates deploys. The support ones are run once by hand after
 # the installation (Configuration-guide.md Steg 3) - never having run is worth a warning.
-$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessApprovalRequest', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
-$supportLogicApps = @('GetHubSites', 'GetSiteTemplates', 'GetTeamsTemplates', 'SyncLabels')
+$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessApprovalRequest', 'SyncGroupSettings', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
+$supportLogicApps = @('GetHubSites', 'GetSiteTemplates', 'GetTeamsTemplates', 'SyncGroupSettings', 'SyncLabels')
 
 $graphAppId = '00000003-0000-0000-c000-000000000000'
 $spoAppId = '00000003-0000-0ff1-ce00-000000000000'
@@ -1123,10 +1123,6 @@ function CheckLogicApps {
     # Every logic app in the resource group, the customer's own included
     foreach ($workflow in ($workflows | Sort-Object { $i = $expectedLogicApps.IndexOf("$($_.name)"); if ($i -lt 0) { [int]::MaxValue } else { $i } }, { "$($_.name)" })) {
         $workflowName = "$($workflow.name)"
-        if ($removedIn130.LogicApps -contains $workflowName) {
-            RecordCheck -Name "Logic App: $workflowName" -Status WARNING -Detail "Removed in 1.3.0 - nothing uses it any more" -Fix $removedIn130Fix
-            continue
-        }
         RunCheck "Logic App: $workflowName" {
             $name = "Logic App: $workflowName"
             $state = "$($workflow.properties.state)"

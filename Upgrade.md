@@ -15,14 +15,13 @@ Oppgraderingsprosessen lar deg:
 
 ## Oppgradere til 1.3.0: det som ikke brukes, fjernes
 
-1.3.0 fjerner innstillinger, kolonner og funksjoner som ingen del av løsningen leser. Malen kan ikke fjerne noe fra en installasjon som finnes. Derfor kjører `deploy.ps1` skriptet `Source/Scripts/PostDeploy/1.3.0.ps1` til slutt i oppgraderingen. Det kjører når installasjonen er stemplet med en eldre versjon enn 1.3.0, eller ikke er stemplet.
+1.3.0 fjerner innstillinger, kolonner og en liste som ingen del av løsningen leser. Malen kan ikke fjerne noe fra en installasjon som finnes. Derfor kjører `deploy.ps1` skriptet `Source/Scripts/PostDeploy/1.3.0.ps1` til slutt i oppgraderingen. Det kjører når installasjonen er stemplet med en eldre versjon enn 1.3.0, eller ikke er stemplet.
 
 Skriptet fjerner dette:
 
-- 21 rader i `Provisioning Request Settings`. Se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130) for hva du bruker i stedet.
+- 19 rader i `Provisioning Request Settings`. Se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130) for hva du bruker i stedet.
 - Kolonner som ingen leser eller skriver, i `Provisioning Request Settings`, `Provisioning Requests`, `Provisioning Types`, `Site Templates`, `Hub Sites` og `Teams Templates`.
 - Listen `Business Units` og kolonnen `BusinessUnit` på bestillingene. Godkjenning per forretningsenhet er fjernet. Ved godkjenning per e-post går forespørselen nå alltid til adressene i `ApproverEmail`.
-- Logic Appen `SyncGroupSettings`. Den skrev bare til to innstillinger som ingen leste.
 
 Den fullstendige listen står i `Source/Scripts/PostDeploy/1.3.0.psd1`.
 
@@ -33,23 +32,22 @@ Den fullstendige listen står i `Source/Scripts/PostDeploy/1.3.0.psd1`.
 - `Provisioning Request Settings.csv`: radene som fjernes, med verdi og beskrivelse.
 - `<liste> - <kolonne>.csv`: verdiene i kolonnen, én fil per kolonne. Filen lages bare når kolonnen har verdier.
 - `Business Units.csv`: hele listen, når den finnes.
-- `SyncGroupSettings.json`: definisjonen av Logic Appen.
 
 Radene og listen havner også i papirkurven på området. En kolonne kan ikke gjenopprettes fra papirkurven, så verdiene finnes bare i CSV-filen.
 
 **Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Post-deploy 1.3.0`. Feiler en del, stemples ikke installasjonen med 1.3.0, og skriptet kjører igjen ved neste oppgradering. Skriptet fjerner bare det det finner, så det er trygt å kjøre flere ganger.
 
-**Med `-SkipSharepointSite`** blir SharePoint-delen ikke kjørt. Oppsummeringen viser en advarsel, og `Test-Installation.ps1` sier fra under «SharePoint: removed in 1.3.0». Installasjonen stemples likevel, så du må kjøre skriptet alene etterpå. `-SharePointOnly` kjører ikke skriptet. Det gjør den fullstendige kjøringen etterpå.
+**Med `-SkipSharepointSite`** fjerner skriptet ingenting. Oppsummeringen viser en advarsel, og `Test-Installation.ps1` sier fra under «SharePoint: removed in 1.3.0». Installasjonen stemples likevel, så du må kjøre skriptet alene etterpå. `-SharePointOnly` kjører ikke skriptet. Det gjør den fullstendige kjøringen etterpå.
 
-**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell og en innlogget Azure CLI (`az login`). Kjør det først med `-WhatIf` for å se hva som blir fjernet:
+**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell. Kjør det først med `-WhatIf` for å se hva som blir fjernet:
 
 ```powershell
 cd Source/Scripts/PostDeploy
 $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
-./1.3.0.ps1 -SiteConnection $site -ResourceGroupName <resourceGroupName> -SubscriptionId <subscriptionId> -BackupFolder ../logs -WhatIf
+./1.3.0.ps1 -SiteConnection $site -BackupFolder ../logs -WhatIf
 ```
 
-Kjør samme kommando uten `-WhatIf` for å fjerne det. `<pnpAppId>`, `<resourceGroupName>` og `<subscriptionId>` finner du i `parameters.json`. Uten `-ResourceGroupName` lar skriptet Azure være. Uten `-SiteConnection` lar det SharePoint være.
+Kjør samme kommando uten `-WhatIf` for å fjerne det. `<pnpAppId>` finner du i `parameters.json`.
 
 ## Oppgradere til 1.2.0: godkjenningsflyten erstattes
 
@@ -118,12 +116,12 @@ Bruk oppgraderingsmodus når du vil:
    - Web parts og side-layouts
    - **Navigasjon beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egendefinerte nav-lenker bevares
 
-2. **Logic Apps** — alle ni deployes på nytt, ikke bare de som behandler bestillinger
+2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering
    - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen og kaller `ProcessGuests`
    - `ProcessGuests` — selve invitasjonsflyten mot Graph. Oppgraderes sammen med kalleren, siden de to utveksler felter (f.eks. bestilleren som skal registreres som gjestens sponsor)
    - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
-   - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
+   - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
    - Komplett erstatning av arbeidsflytene med nyeste versjon, oppdatert feilhåndtering
 
 3. **Runbooks** — `runbooks.bicep` deployes ALLTID, også med `-SkipBicepDeploy`
@@ -337,7 +335,7 @@ Skriptet vil:
 4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til)
 5. **Hente liste-ID-er** – Hente nødvendige liste-identifikatorer for Logic App-konfigurasjon (inkl. nye `Guest Requests`-listen)
 6. **Oppdatere runbooks og runtime environment** – `runbooks.bicep` oppretter/oppdaterer PowerShell 7.4-runtime-miljøet (`bestillingsportalen-ps74` med PnP.PowerShell 3.2), og runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres automatisk.
-7. **Installere Logic Apps** – Erstatte alle ni Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
+7. **Installere Logic Apps** – Erstatte alle ti Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
 8. **Publisere SPFx-pakker** – (Med mindre `-SkipSPFxDeploy`) Last opp den ferdig bygde `.sppkg` til tenant app-katalog. Bygges først (`npm install`/`npm run build`) bare når pakka mangler, som i en klone, eller med `-BuildSPFx`
 9. **Kjøre post-deploy-skript** – Kjøre skriptene i `Source/Scripts/PostDeploy/` som er nyere enn den installerte versjonen. Fra før 1.3.0 er det `1.3.0.ps1`, se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes)
 10. **Fullføre** – Stemple versjonen og vise deployment summary

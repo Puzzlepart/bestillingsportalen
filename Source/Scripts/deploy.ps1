@@ -25,7 +25,7 @@
 
     Over an existing installation, the script finally runs the post-deploy scripts in
     PostDeploy\ that are newer than the installed version, e.g. PostDeploy\1.3.0.ps1, which
-    removes settings, columns, a list and a Logic App that 1.3.0 no longer uses.
+    removes settings, columns and a list that 1.3.0 no longer uses.
 
 .PARAMETER ParametersPath
     Path to the parameters file to deploy from. Default: .\parameters.json.
@@ -926,6 +926,15 @@ function ConfigureSharePointSite {
         # parameter for it. Nothing is conditionally deployed: the SyncLabels logic app,
         # the IP Labels list and InformationProtectionPolicy.Read.All are always in
         # place, so the list item is the only switch. See Sensitivity-labels.md.
+
+        # Hide blocked words field in settings list
+        $field = $siteRequestsSettingsList.Fields.GetByInternalNameOrTitle("BlockedWordsValue")
+        $field.SetShowInEditForm($false)
+        $context.ExecuteQuery()
+        $field.SetShowInNewForm($false)
+        $context.ExecuteQuery()
+        $field.SetShowInDisplayForm($false)
+        $context.ExecuteQuery()
 
         Write-Host "Configured Provisioning Request Settings list" -ForegroundColor Green
 
@@ -2475,11 +2484,11 @@ function ConfirmDeployment {
     }
     WritePlanLine "Runbooks" "ConfigureSpace, AddGuestToSite, GetSiteTemplates (content published from Source/Runbooks/)" $SharePointOnly
     if ($global:upgrade) {
-        WritePlanLine "Logic Apps" "All nine, re-pointed at the site URL and list ids read in this run" $SkipDeployARMTemplates
+        WritePlanLine "Logic Apps" "All ten, re-pointed at the site URL and list ids read in this run" $SkipDeployARMTemplates
     }
     else {
         WritePlanLine "API connections" "5 connections (4 require manual authorisation afterwards)" ($SkipDeployARMTemplates -or $SkipDeployAPIConnections)
-        WritePlanLine "Logic Apps" "9 logic apps" $SkipDeployARMTemplates
+        WritePlanLine "Logic Apps" "10 logic apps" $SkipDeployARMTemplates
     }
     $spfxSolutions = GetSPFxSolutions
     $spfxBuilding = @($spfxSolutions | Where-Object { SPFxBuildWanted $_ } | ForEach-Object Name)
@@ -2786,7 +2795,7 @@ function RepairAutomationConnection {
 # apps and leave GetHubSites, GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings,
 # SyncLabels and CheckSiteExists as they were - fine while the site never moves, but a
 # run against a corrected requestsSiteAlias then left those six pointed at the old site
-# and its (deleted) lists, failing on their next schedule (seen 03.11.2026). Nine
+# and its (deleted) lists, failing on their next schedule (seen 03.11.2026). Ten
 # deployments cost a minute; the alternative is remembering which apps carry which ids.
 function DeployLogicApps {
     Write-Host "Deploying logic apps..." -ForegroundColor Yellow
@@ -2815,6 +2824,11 @@ function DeployLogicApps {
 
     az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processapprovalrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "location=$($global:location)" "requestsSiteUrl=$requestsSiteUrl" "requestsListId=$global:requestsListId" "requestsSettingsListId=$global:requestsSettingsListId" "uamiName=$uamiName" --output none
     RecordAzResult "Logic App: ProcessApprovalRequest" -DeploymentName "processapprovalrequest"
+
+    Write-Host "SyncGroupSettings" -ForegroundColor Yellow
+
+    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/syncgroupsettings.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "requestsSiteUrl=$requestsSiteUrl" "location=$($global:location)" "requestsSettingsListId=$global:requestsSettingsListId" "uamiName=$uamiName" --output none
+    RecordAzResult "Logic App: SyncGroupSettings" -DeploymentName "syncgroupsettings"
 
     Write-Host "GetSiteTemplates" -ForegroundColor Yellow
 

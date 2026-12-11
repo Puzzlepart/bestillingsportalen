@@ -108,6 +108,7 @@ Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen so
 | SuffixText | Text | Tekst-suffiks for navnekonvensjonen. |
 | PrefixUseAttribute | Yes/No | Om attributt skal brukes som prefiks. |
 | SuffixUseAttribute | Yes/No | Om attributt skal brukes som suffiks. |
+| BlockedWordsValue | Note | Blokkerte ord konfigurert i Entra ID, lagret som kommaseparert streng (skjult i skjema). Fylles av `SyncGroupSettings` på raden `CustomBlockedWords`, men leses ikke av webdelen i dag. |
 
 ### Provisioning Types
 
@@ -173,6 +174,12 @@ Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Ce
 | Description | Note | Beskrivelse av malen. |
 | Template Id | Single line of text | ID til malen fra Teams Admin Center, eller Group ID til teamet som skal klones. Se [Teams-maler](./Teams-templates.md). |
 | Admin Center Template | Yes/No | Om malen er en Microsoft Team Template (Admin Center). `Ja` for Admin Center-maler, `Nei` for kloning. |
+| PrefixAttribute | Choice | Attributt for prefiks. |
+| SuffixAttribute | Choice | Attributt for suffiks. |
+| PrefixText | Single line of text | Prefiks-tekst. |
+| SuffixText | Single line of text | Suffiks-tekst. |
+| PrefixUseAttribute | Yes/No | Om attributt skal brukes som prefiks. |
+| SuffixUseAttribute | Yes/No | Om attributt skal brukes som suffiks. |
 
 ### Hub Sites
 

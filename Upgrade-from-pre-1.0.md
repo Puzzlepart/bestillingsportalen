@@ -181,7 +181,7 @@ Hvor mye arbeid dette blir, avhenger av navnegenerasjonen fra punkt 1:
 **Steg 7 — verifiser i denne rekkefølgen:**
 
 1. `CheckSiteExists` — kjør trigger manuelt. Dette er Logic App-en som feilet med `AADSTS700027`; nå skal den gå grønt uten sertifikat.
-2. `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncLabels` — kjør trigger manuelt, alle skal ende `Succeeded`.
+2. `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` — kjør trigger manuelt, alle skal ende `Succeeded`.
 3. Åpne området: lister og data intakte, `Guest Requests` opprettet, egne provisioning types på plass.
 4. Send inn en **testbestilling** av en enkel områdetype, og følg den gjennom `ProcessApprovalRequest` og `ProcessProvisionRequest` til området er opprettet. Sett deretter bestillinger som sto i `Pending Approval`, tilbake til `Submitted`, og slett den gamle flyten når godkjenningen er verifisert. Sjekk at `ConfigureSpace`-jobben i Automation-kontoen kjørte grønt.
 5. `InstalledVersion` i innstillinger-lista viser den nye versjonen.

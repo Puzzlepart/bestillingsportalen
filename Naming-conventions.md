@@ -12,14 +12,15 @@ Navnekonvensjoner kan konfigureres på følgende nivåer:
 
 1. **Global** – Alle bestillinger følger denne navnekonvensjonen hvis ingen annen konvensjon er konfigurert som beskrevet nedenfor.
 2. **Space** – Definer spesifikke navnekonvensjoner for hver områdetype (f.eks. Team Site, Communication Site, Office 365 Group). Områdetypene er de samarbeidstypene en bruker kan opprette, og de ligger i `Provisioning Types`-listen. Når en bruker velger en type med egen navnekonvensjon konfigurert, brukes denne.
+3. **Teams Template** – Definer navnekonvensjoner spesifikt for en enkelt Teams-mal. Disse settes i `Teams Templates`-listen. En navnekonvensjon knyttet til en Teams-mal overstyrer den som er konfigurert for et Teams-team i `Provisioning Types`-listen.
 
 **Global og områdetype** – Bestillinger opprettet der **ingen** navnekonvensjon er knyttet til den valgte områdetypen, bruker `Global`-konvensjonen. Der områdetyper har en egen konvensjon definert, brukes den.
 
+**Teams-mal** – Overstyrer både global og områdetype hvis brukeren velger en Teams-mal med navnekonvensjon konfigurert.
+
 Det finnes foreløpig ikke grensesnitt i webdel eller Teams app for å konfigurere dette (vi jobber med det), så navnekonvensjoner må settes opp i SharePoint-området inntil videre.
 
-_Merk – Hvis ingen områdetyper har navnekonvensjon konfigurert og navnekonvensjoner er aktivert, brukes `Global`-konfigurasjonen._
-
-Navnekonvensjoner per Teams-mal er fjernet i 1.3.0. Webdelen leste dem aldri.
+_Merk – Hvis ingen områdetyper eller Teams-maler har navnekonvensjon konfigurert og navnekonvensjoner er aktivert, vil malene bruke `Global`-konfigurasjonen._
 
 ## Hvordan ser dette ut?
 
@@ -64,7 +65,7 @@ For å aktivere funksjonaliteten MÅ verdien på innstillingen **`UseNamingConve
 
 ### Global navnekonvensjon
 
-Før du oppretter navnekonvensjoner for en områdetype, bør du sette en global navnekonvensjon.
+Før du oppretter navnekonvensjoner på områdetype-/Teams-mal-nivå, bør du sette en global navnekonvensjon.
 
 _Både et prefiks og/eller suffiks kan settes, og disse legges foran og etter områdets tittel angitt av brukeren._
 
@@ -132,3 +133,39 @@ En navnekonvensjon for områdetype er nå konfigurert for Communication Site. N�
 `COMM_Space Title_UsersDepartment` f.eks. `COMM_My New Communication Site_HR`
 
 Test navnekonvensjonen ved å opprette en ny bestilling og velge `Communication Site` på «Velg mal»-skjermen.
+
+---
+
+### Navnekonvensjon for Teams-maler
+
+Navnekonvensjoner for Teams-maler lar deg sette spesifikke regler for Teams-maler (eller typer Teams). Hvis maler har navnekonvensjoner definert, vil disse **overstyre** både den globale og områdetype-nivåets konvensjoner.
+
+For mer detaljer om hvordan du oppretter maler for bruk med Bestillingsportalen, se [Teams Templates](./Teams-templates.md).
+
+I dette eksemplet anvender vi en navnekonvensjon på en av Microsofts innebygde maler. Du kan også definere egne maler og sette navnekonvensjoner på disse.
+
+For å sette en **navnekonvensjon for en Teams-mal**, følg stegene nedenfor:
+
+1. Gå til `Teams Templates`-listen i SharePoint-området.
+2. Rediger ett av listeelementene. Her velger vi `Manage a Project`.
+3. Konfigurer verdiene som følger:
+
+**Prefix Text** – Sett til `DEPT_` (eller annen tekst).
+**Prefix Use Attribute** – `Yes` HVIS du valgte et attributt, ELLER `No`. I dette eksemplet: `No`.
+**Prefix Attribute** – La stå tom ELLER velg et attributt. I dette eksemplet: tom.
+
+**SuffixText** – Sett til `_` (eller annen tekst).
+**Suffix Attribute** – La stå tom ELLER velg et attributt. I dette eksemplet: `Department`.
+**Suffix Use Attribute** – `Yes` HVIS du valgte et attributt, ELLER `No`. I dette eksemplet: `Yes`.
+
+4. Lagre listeelementet.
+
+![Teams template naming convention screenshot](./Images/TeamsTemplateNamingConvention.png)
+
+En navnekonvensjon er nå konfigurert for den valgte malen. Når et område bestilles og brukeren velger `Departmental` Teams-malen, skal navnet se slik ut:
+
+`DEPT_Team Name_UsersDepartment` f.eks. `DEPT_My Project Team_HR`
+
+Test navnekonvensjonen ved å opprette en ny bestilling, velg `Use template` og `Departmental`-malen.
+
+_Merk – Hvis du ønsker å definere en mal uten innhold, oppdater verdien på `Template Id` til `standard`._
