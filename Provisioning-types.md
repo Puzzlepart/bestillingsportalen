@@ -30,9 +30,9 @@ For å tilpasse en type, rediger listeelementet og oppdater verdien på én av f
 - **Learn Video URL** – URL til en video som hjelper brukeren å lære om områdetypen (f.eks. YouTube). Videoen kan spilles av direkte i webdel eller Teams app.
 - **Visible To** – Sikkerhetsgruppe med brukere som denne områdetypen skal være synlig for. MÅ være en gruppe, ikke enkeltbrukere. Blank = synlig for alle med tilgang til webdel/Teams app. Eksempel: begrense opprettelse av Communication Sites til brukere i Corporate Comms.
 - **Managed Path** – Managed path som skal brukes ved opprettelse av områder av denne typen. Kan brukes til å opprette SharePoint-områder under `sites`-pathen selv om tenant-standarden er `teams`.
-- **Prefix Text** / **Suffix Text** – Fast tekst som legges til foran/etter områdenavnet.
-- **Prefix Use Attribute** / **Suffix Use Attribute** – Bruk brukerens profilattributt som prefiks/suffiks. Se [Navnekonvensjoner](/Naming-conventions.md).
-- **Prefix Attribute** / **Suffix Attribute** – Hvilket attributt som skal brukes: `Department`, `Company`, `Office`, `StateOrProvince`, `CountryOrRegion`, `JobTitle`.
+- **Prefix Text** / **Suffix Text** – Fast tekst som legges til foran/etter områdenavnet. Hvor teksten havner, avhenger av `UseNamingConventions`. Se [Navnekonvensjoner](/Naming-conventions.md#hvordan-navnekonvensjonen-velges).
+- **Prefix Use Attribute** / **Suffix Use Attribute** – Brukes ikke. Se [Attributter fra brukerens profil](/Naming-conventions.md#attributter-fra-brukerens-profil).
+- **Prefix Attribute** / **Suffix Attribute** – Brukes ikke. Valgene er `Department`, `Company`, `Office`, `StateOrProvince`, `CountryOrRegion` og `JobTitle`.
 - **Default Visibility** – Standard synlighet for området: `Public` eller `Private`.
 - **Default Confidential Data** – Standardverdi for «Konfidensielle data»-valget for denne områdetypen.
 - **Default Metadata** – Standard metadata (JSON-objekt) som anvendes ved opprettelse av området. Brukes for å lagre prosjektinformasjon og property bag-verdier.

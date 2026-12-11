@@ -243,8 +243,8 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `EnableAutoApproval`             | Oppretter bestillingen med status `Approved` i stedet for `Submitted`.      |
 | `SPOManagedPath`                 | Brukes når foreslått URL bygges.                                            |
 | `MinimumOwners`                  | Minimum antall eiere; ugyldig verdi faller tilbake til 1.                   |
-| `UseNamingConventions`           | Velger global navnekonvensjon fremfor typekonvensjon.                       |
-| `NamingConvention`               | Prefiks, suffiks og attributtbasert navngivning.                            |
+| `UseNamingConventions`           | `true`: Teams-mal, type, global; prefiks og suffiks også i visningsnavnet.  |
+| `NamingConvention`               | Global prefiks- og suffikstekst. Attributtkolonnene brukes ikke.            |
 | `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
 | `DefaultLCID`                    | `LCID` i bestillingen. Mangler eller ugyldig verdi gir 1044.                |
 | `DefaultTimeZone`                | `TimeZoneId` i bestillingen. Mangler eller ugyldig verdi gir 4.             |
