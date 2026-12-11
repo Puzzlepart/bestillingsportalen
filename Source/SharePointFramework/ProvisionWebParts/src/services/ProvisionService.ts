@@ -547,7 +547,7 @@ export class ProvisionService {
     try {
       const templatesList = this._spfi(provisionUrl).web.lists.getByTitle('Teams Templates')
       const spItems = await templatesList.items
-        .select('Id', 'Title', 'TemplateId', 'Description')
+        .select('Id', 'Title', 'TemplateId', 'Description', 'PrefixText', 'SuffixText')
         .using(DefaultCaching)()
       return [
         {
@@ -559,7 +559,11 @@ export class ProvisionService {
           return {
             title: item.Title,
             templateId: item.TemplateId,
-            description: item.Description
+            description: item.Description,
+            namingConvention: {
+              prefixText: item.PrefixText || '',
+              suffixText: item.SuffixText || ''
+            }
           }
         })
       ].sort((a, b) => (a.title > b.title ? 1 : -1))
