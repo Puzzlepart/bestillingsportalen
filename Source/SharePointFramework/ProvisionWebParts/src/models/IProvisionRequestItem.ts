@@ -9,6 +9,7 @@ export interface IProvisionRequestItem {
   SpaceTypeInternal?: string
   Teamify?: boolean
   TeamsTemplate?: string
+  AdminCenterTemplate?: boolean
   OwnersId?: any
   MembersId?: any
   RequestedById?: any

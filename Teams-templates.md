@@ -92,6 +92,8 @@ Malene er dermed tilgjengelige i Bestillingsportalen webdel eller Teams app for 
 
 Malen er nå klar til bruk – sørg for å oppfriske/laste inn Bestillingsportalen webdel eller Teams app på nytt hvis du har den åpen. Når en bruker bestiller et team fra den nye malen, vil det opprettes med det forhåndsdefinerte innholdet du konfigurerte i Admin Center.
 
+Logic Appen setter `Admin Center Template` til `Yes` på malene den henter. Webdelen sender verdien med bestillingen. Den avgjør om teamet opprettes fra malen eller klones. Legger du inn en Admin Center-mal i listen for hånd, må du sette `Admin Center Template` til `Yes`. Ellers prøver provisjoneringen å klone et team med malens ID, og bestillingen feiler.
+
 **_Merk – Endringer i maler i Admin Center vil ikke endre Teams som tidligere er opprettet fra malen._**
 
 ## Kloning av Teams

@@ -42,7 +42,7 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | TeamsTemplate | Text | Internt referanse-ID til valgt Teams-mal. |
 | TeamsTemplateTitle | Text | Tittel på valgt Teams-mal. |
 | TeamsChannelID | Text | ID til Teams-kanalen (brukes for intern kanal-funksjonalitet). |
-| AdminCenterTemplate | Yes/No | Indikerer om den valgte Teams-malen er en Admin Center-mal. |
+| AdminCenterTemplate | Yes/No | Indikerer om den valgte Teams-malen er en Admin Center-mal. Webdelen henter verdien fra `Admin Center Template` i `Teams Templates`. |
 | ApplyPnPTemplate | Yes/No | Indikerer om en PnP-provisjoneringsmal skal anvendes. |
 | PnPTemplateURL | Hyperlink | URL til PnP-malen som skal anvendes. |
 | ThemeName | Text | Navn på SharePoint-temaet som skal anvendes. |

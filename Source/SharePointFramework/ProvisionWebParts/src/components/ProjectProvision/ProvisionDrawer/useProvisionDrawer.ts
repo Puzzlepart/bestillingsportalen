@@ -9,6 +9,7 @@ import strings from 'ProvisionWebPartsStrings'
 import { getFieldsForType } from '../getFieldsForType'
 import { normalizeHubSiteId } from '../../../utils/normalizeHubSiteId'
 import { parseMinimumOwners } from '../../../utils/parseMinimumOwners'
+import { resolveTeamsTemplate } from '../../../utils/resolveTeamsTemplate'
 import {
   applyProjectPropertiesFromMetadata,
   applyTaxonomyUpdatesAfterAdd
@@ -188,10 +189,11 @@ export const useProvisionDrawer = () => {
       SpaceType: context.column.get('type'),
       SpaceTypeInternal: spaceTypeInternal,
       Teamify: isTeam ? true : isViva ? false : context.column.get('teamify') || false,
-      TeamsTemplate:
-        context.column.get('teamify') || isTeam
-          ? context.state.properties.teamTemplate || 'standard'
-          : '',
+      ...resolveTeamsTemplate(
+        context.state.properties.teamTemplate,
+        context.state.teamTemplates as any[],
+        !!(context.column.get('teamify') || isTeam)
+      ),
       OwnersId: context.column.get('owner'),
       MembersId: context.column.get('member'),
       RequestedById: context.column.get('requestedBy'),

@@ -547,19 +547,21 @@ export class ProvisionService {
     try {
       const templatesList = this._spfi(provisionUrl).web.lists.getByTitle('Teams Templates')
       const spItems = await templatesList.items
-        .select('Id', 'Title', 'TemplateId', 'Description')
+        .select('Id', 'Title', 'TemplateId', 'Description', 'AdminCenterTemplate')
         .using(DefaultCaching)()
       return [
         {
           title: 'Standard',
           templateId: 'standard',
-          description: strings.Provision.StandardTeamTemplate
+          description: strings.Provision.StandardTeamTemplate,
+          adminCenterTemplate: false
         },
         ...spItems.map((item) => {
           return {
             title: item.Title,
             templateId: item.TemplateId,
-            description: item.Description
+            description: item.Description,
+            adminCenterTemplate: item.AdminCenterTemplate === true
           }
         })
       ].sort((a, b) => (a.title > b.title ? 1 : -1))
