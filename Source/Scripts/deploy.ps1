@@ -784,18 +784,48 @@ function ConfigureSharePointSite {
 
             # Default list items are seeded by the <pnp:DataRows> blocks in the template
             # (KeyColumn + UpdateBehavior="Skip"): existing items are never modified,
-            # missing default items are added. SPOManagedPath is the only template parameter.
+            # missing default items are added.
             $templateParameters = @{ SPOManagedPath = $parameters.managedPath.Value }
+
+            # One standard view per list. The template's view takes the title SharePoint
+            # gives the standard view in the site's language ('Alle elementer'), so PnP
+            # replaces that view instead of adding one more. ListViews.ps1 sets the title,
+            # keeps a view the template would replace if someone has changed it, and
+            # removes the views earlier versions of the template left behind.
+            $templateFile = Join-Path $packageRootPath $templatePath
+            $listViewsScript = Join-Path $PSScriptRoot 'ListViews.ps1'
+            $listViewsArgs = @{
+                SiteConnection = Get-PnPConnection
+                TemplateFolder = Split-Path $templateFile -Parent
+                BackupFolder   = Join-Path $PSScriptRoot 'logs'
+            }
+            $templateParameters += & $listViewsScript -Action TemplateParameters @listViewsArgs
+            try {
+                $listViewResults = @(& $listViewsScript -Action BeforeTemplate @listViewsArgs)
+            }
+            catch {
+                throw "Could not check the list views before applying the template, so the template was not applied and no view was replaced: $(($_.Exception.Message -split "`r?`n")[0])"
+            }
 
             if ($global:upgrade) {
                 # Preserve existing navigation in upgrade mode - apply schema/settings only
-                Invoke-PnPSiteTemplate -Path (Join-Path $packageRootPath $templatePath) -Parameters $templateParameters
+                Invoke-PnPSiteTemplate -Path $templateFile -Parameters $templateParameters
             }
             else {
-                Invoke-PnPSiteTemplate -Path (Join-Path $packageRootPath $templatePath) -ClearNavigation -Parameters $templateParameters
+                Invoke-PnPSiteTemplate -Path $templateFile -ClearNavigation -Parameters $templateParameters
             }
 
             Write-Host "Applied template" -ForegroundColor Green
+
+            try {
+                $listViewResults += @(& $listViewsScript -Action AfterTemplate @listViewsArgs)
+            }
+            catch {
+                $listViewResults += [pscustomobject]@{ Component = 'leftovers'; Status = 'FAILED'; Detail = "$(($_.Exception.Message -split "`r?`n")[0]). Run ListViews.ps1 -Action AfterTemplate on its own later - see 'Listevisninger' in Upgrade.md" }
+            }
+            foreach ($result in $listViewResults) {
+                RecordDeployStatus -Component "List views: $($result.Component)" -Status $result.Status -Detail $result.Detail
+            }
         }
 
         # In upgrade mode (or when the user chose to keep the existing site content) the
