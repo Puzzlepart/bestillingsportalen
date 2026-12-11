@@ -23,12 +23,15 @@ export interface IPartiesWriter {
   findGroup(title: string): Promise<{ id: number; description: string } | undefined>
   /** Creates the group, makes the owner group its owner and removes the creator as member. */
   createGroup(title: string, description: string): Promise<number>
+  /** Makes the site's owner group the owner of the group. True when the owner changed. */
+  ensureGroupOwner(groupId: number): Promise<boolean>
   findLibrary(
     serverRelativeUrl: string
   ): Promise<{ id: string; title: string; description: string } | undefined>
   /** True when another library than the one at exceptUrl has the title. */
   libraryTitleInUse(title: string, exceptUrl: string): Promise<boolean>
   createLibrary(urlName: string, title: string, description: string): Promise<string>
+  setLibraryTitle(listId: string, title: string): Promise<void>
   /** Creates the folders that are missing in the library root. Returns the number created. */
   ensureFolders(listId: string, names: string[]): Promise<number>
   hasUniqueRoleAssignments(ref: ISecurableRef): Promise<boolean>
@@ -131,7 +134,8 @@ export const buildNewPartyOperations = (
         const existing = await writer.findGroup(groupTitle)
         if (existing) {
           context.groupId = existing.id
-          return 'skipped'
+          // Groups created before the owner was set correctly get the owner group now.
+          return (await writer.ensureGroupOwner(existing.id)) ? 'done' : 'skipped'
         }
         context.groupId = await writer.createGroup(groupTitle, definition.groupDescription)
         return 'done'
@@ -151,8 +155,16 @@ export const buildNewPartyOperations = (
         context.listId = existing
           ? existing.id
           : await writer.createLibrary(library.urlName, library.title, library.description)
+        // A library is created with the URL name as title and renamed right after.
+        // A run that stopped in between left it with the URL name: finish the rename.
+        // A title an owner has chosen is kept.
+        const renamed =
+          !!existing &&
+          existing.title.toLowerCase() === library.urlName.toLowerCase() &&
+          existing.title !== library.title
+        if (renamed) await writer.setLibraryTitle(existing.id, library.title)
         const created = await writer.ensureFolders(context.listId, library.folders)
-        return existing && created === 0 ? 'skipped' : 'done'
+        return existing && !renamed && created === 0 ? 'skipped' : 'done'
       }
     },
     {
