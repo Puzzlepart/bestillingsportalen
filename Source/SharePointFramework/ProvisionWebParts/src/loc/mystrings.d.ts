@@ -673,6 +673,7 @@ declare interface IProvisionWebPartsStrings {
     NameTooLong: string
     NameInvalid: string
     NameInUse: string
+    ResumeHint: string
     CodeRequired: string
     CodeInvalid: string
     CodeInUse: string
