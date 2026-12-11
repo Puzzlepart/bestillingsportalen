@@ -105,6 +105,12 @@ export interface IProjectProvisionState {
   locales?: IRegionalOption[]
   /** Time zones from the `Time Zones` list (empty when it could not be read) */
   timeZones?: IRegionalOption[]
+  /**
+   * Classes the order form offers, from the `SiteClassifications` setting. Empty
+   * when the setting is empty, or when the 'Provisioning Requests' list lacks the
+   * Classification column - the field is hidden then.
+   */
+  classifications?: string[]
   requests?: any[]
   properties: Record<string, any>
   refetch?: number

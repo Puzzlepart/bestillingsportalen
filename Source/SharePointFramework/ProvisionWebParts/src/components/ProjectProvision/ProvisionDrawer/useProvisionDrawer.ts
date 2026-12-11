@@ -48,10 +48,20 @@ export const useProvisionDrawer = () => {
   )
 
   const selectedType = context.column.get('type')
-  const fieldsToUse =
+  const classifications: string[] = context.state.classifications ?? []
+  // Without classes to offer (SiteClassifications is empty, or the Classification
+  // column is missing) the classification field is hidden. It is marked hidden here,
+  // not only in its field config, so a required classification field does not block
+  // the save button when it cannot be shown.
+  const fieldsToUse = (
     selectedType && context.props.typeFieldConfigurations
       ? getFieldsForType(context.props.fields, context.props.typeFieldConfigurations, selectedType)
       : context.props.fields
+  ).map((field) =>
+    field.fieldName === 'classification' && classifications.length === 0
+      ? { ...field, hidden: true }
+      : field
+  )
 
   const currentTypeConfig = context.state.types?.find((t) => t.title === selectedType)
   const currentTemplate = currentTypeConfig?.templateId
@@ -201,6 +211,18 @@ export const useProvisionDrawer = () => {
       (t) => t.labelName === context.column.get('sensitivityLabelLibrary')
     )?.labelId
 
+    // Only a class the form offered, from a field that is shown: a class chosen
+    // before switching to a type that hides the field is not sent. Left out of the
+    // request when empty, so nothing is written to the Classification column.
+    const classificationField = getField('classification')
+    const selectedClassification = String(context.column.get('classification') ?? '').trim()
+    const classification =
+      classificationField &&
+      !classificationField.hidden &&
+      classifications.includes(selectedClassification)
+        ? selectedClassification
+        : ''
+
     const expirationDate =
       context.props.expirationDateMode === 'date'
         ? context.column.get('expirationDate')
@@ -240,6 +262,7 @@ export const useProvisionDrawer = () => {
       Visibility: context.state.properties.privacy || 'Private',
       ExternalSharingRequired: context.column.get('externalSharing'),
       Guests: context.column.get('guest')?.join(';'),
+      ...(classification ? { Classification: classification } : {}),
       SensitivityLabelName: context.column.get('sensitivityLabel'),
       SensitivityLabelId: sensitivityLabelId,
       SensitivityLabelLibraryName: context.column.get('sensitivityLabelLibrary'),

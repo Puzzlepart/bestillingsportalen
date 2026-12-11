@@ -116,7 +116,17 @@
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">SiteClassifications</pnp:DataValue>
-      <pnp:DataValue FieldName="Description">Nettstedsklassifikasjoner konfigurert for tenanten.</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Kommaseparert liste over klasser bestilleren kan velge i bestillingsskjemaet, for eksempel Åpen,Intern,Fortrolig. Tom verdi skjuler feltet. Kan fylles ut for hånd. Har Entra ID en ikke-tom ClassificationList, overskriver SyncGroupSettings verdien med den hver uke. Se Configuration-guide.md.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">ApplyClassificationToSpace</pnp:DataValue>
+      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">false (standard): klassen lagres bare på bestillingen, og ingenting sendes til Microsoft Graph. true: klassen settes også på Microsoft 365-gruppen og på området. Krever at klassene finnes i ClassificationList i Entra ID. Se Configuration-guide.md.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">HideSiteClassifications</pnp:DataValue>
+      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Skjul klassen for godkjenneren i godkjennings-e-posten, på godkjenningskortet i Teams og i e-posten til bestilleren om at bestillingen er sendt til godkjenning. Påvirker ikke bestillingsskjemaet.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
       <pnp:DataValue FieldName="Title">UseNamingConventions</pnp:DataValue>

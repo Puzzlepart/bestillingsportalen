@@ -269,6 +269,8 @@ define([], function () {
       "GuestFieldLabel": "Gjest(er)",
       "GuestFieldDescription": "Gjester har begrenset tilgang til området. Du kan legge til flere gjester senere. Vennligst skriv inn en gyldig e-postadresse.",
       "GuestFieldNoOptionsText": "Kan ikke legge til...",
+      "ClassificationFieldLabel": "Klassifisering",
+      "ClassificationFieldDescription": "Velg klassen som passer for informasjonen på området.",
       "SensitivityLabelFieldLabel": "Følsomhetsetikett",
       "SensitivityLabelFieldDescription": "Hvilken følsomhetsetikett vil du anvende for området?",
       "SensitivityLabelLibraryFieldLabel": "Følsomhetsetikett for bibliotek",

@@ -66,6 +66,7 @@ export function useEditableColumn(
         ['url', ''],
         ['teamify', false],
         ['teamTemplate', strings.Provision.DefaultTeamTemplate],
+        ['classification', ''],
         ['sensitivityLabel', ''],
         ['sensitivityLabelLibrary', ''],
         ['retentionLabel', ''],

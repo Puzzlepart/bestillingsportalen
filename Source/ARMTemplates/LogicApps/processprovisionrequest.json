@@ -429,7 +429,7 @@
                                                     "type": "SetVariable",
                                                     "inputs": {
                                                         "name": "MembersRequestBody",
-                                                        "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"members@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('MembersGraph'),variables('MembersGraph')),10),union(variables('MembersGraph'),variables('MembersGraph')))},\n  \"owners@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('OwnersGraph'),variables('OwnersGraph')),10),union(variables('OwnersGraph'),variables('OwnersGraph')))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\": @{if(empty(triggerBody()?['Classification']),'null',concat('\"',triggerBody()?['Classification'],'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
+                                                        "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"members@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('MembersGraph'),variables('MembersGraph')),10),union(variables('MembersGraph'),variables('MembersGraph')))},\n  \"owners@odata.bind\": @{if(greater(variables('MembersOwnersCount'),20),take(union(variables('OwnersGraph'),variables('OwnersGraph')),10),union(variables('OwnersGraph'),variables('OwnersGraph')))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\": @{if(empty(variables('SpaceClassification')),'null',concat('\"',variables('SpaceClassification'),'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
                                                     }
                                                 }
                                             },
@@ -440,7 +440,7 @@
                                                         "type": "SetVariable",
                                                         "inputs": {
                                                             "name": "MembersRequestBody",
-                                                            "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"owners@odata.bind\": @{union(variables('OwnersGraph'),variables('OwnersGraph'))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\":@{if(empty(triggerBody()?['Classification']),'null',concat('\"',triggerBody()?['Classification'],'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
+                                                            "value": "{\n  \"description\": \"@{triggerBody()?['Description']}\",\n  \"displayName\": \"@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}\",\n  \"groupTypes\": [\n    \"Unified\"\n  ],\n  \"creationOptions\": [\"SPSiteLanguage:@{coalesce(triggerBody()?['LCID'], variables('DefaultLCID'))}\"],\n  \"mailEnabled\": true,\n  \"mailNickname\": \"@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}\",\n  \"owners@odata.bind\": @{union(variables('OwnersGraph'),variables('OwnersGraph'))},\n  \"securityEnabled\": false,\n\"visibility\":\"@{triggerBody()?['Visibility']?['Value']}\",\n\"classification\":@{if(empty(variables('SpaceClassification')),'null',concat('\"',variables('SpaceClassification'),'\"'))},\n\"resourceBehaviorOptions\":[@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),concat(variables('QuoteMark'),'WelcomeEmailDisabled',variables('QuoteMark')),'')}]\n}"
                                                         }
                                                     }
                                                 }
@@ -1062,7 +1062,7 @@
                                                         "type": "ManagedServiceIdentity"
                                                     },
                                                     "body": {
-                                                        "classification": "@if(empty(triggerBody()?['Classification']),null,triggerBody()?['Classification'])",
+                                                        "classification": "@if(empty(variables('SpaceClassification')),null,variables('SpaceClassification'))",
                                                         "description": "@{triggerBody()?['Description']}",
                                                         "displayName": "@{If(equals(variables('UseNamingConventions'),true),If(and(equals(empty(triggerBody()?['Prefix']),true),equals(empty(triggerBody()?['Suffix']),true)),triggerBody()?['Title'],concat(triggerBody()?['Prefix'],triggerBody()?['Title'],triggerBody()?['Suffix'])),triggerBody()?['Title'])}",
                                                         "mailNickname": "@{if(greater(length(triggerBody()?['MailboxAlias']),64),substring(triggerBody()?['MailboxAlias'],0,64),triggerBody()?['MailboxAlias'])}",
@@ -2144,7 +2144,7 @@
                                             "timeZoneId": "@{coalesce(triggerBody()?['TimeZoneId'], variables('DefaultTimeZone'))}",
                                             "visitors": "@{outputs('Create_Visitors_string')}",
                                             "applyPnPTemplate": "@{triggerBody()?['ApplyPnPTemplate']}",
-                                            "classification": "@triggerBody()?['Classification']",
+                                            "classification": "@variables('SpaceClassification')",
                                             "defaultExternalSharingSetting": "@variables('DefaultExternalSharingSetting')",
                                             "disableDocSync": "@variables('DisableDocumentSync')",
                                             "enableAllowAccessRequests": "@variables('EnableAllowAccessRequests')",
@@ -2503,6 +2503,19 @@
                                                         }
                                                     }
                                                 },
+                                                "Case_ApplyClassificationToSpace": {
+                                                    "case": "ApplyClassificationToSpace",
+                                                    "actions": {
+                                                        "Set_ApplyClassificationToSpace_variable": {
+                                                            "runAfter": {},
+                                                            "type": "SetVariable",
+                                                            "inputs": {
+                                                                "name": "ApplyClassificationToSpace",
+                                                                "value": "@equals(toLower(trim(string(items('For_each_setting')?['Value']))), 'true')"
+                                                            }
+                                                        }
+                                                    }
+                                                },
                                                 "Case_EnableGroupLanguageRetry": {
                                                     "case": "EnableGroupLanguageRetry",
                                                     "actions": {
@@ -2635,6 +2648,19 @@
                                         },
                                         "method": "GET",
                                         "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSettingsListId'),variables('singlequote'),'))}/items')]"
+                                    }
+                                },
+                                "Set_SpaceClassification_variable": {
+                                    "runAfter": {
+                                        "For_each_setting": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "description": "The classification sent to Graph and to ConfigureSpace: the one on the request when ApplyClassificationToSpace is true, otherwise empty, so the group gets classification null and the runbook skips the site.",
+                                    "type": "SetVariable",
+                                    "inputs": {
+                                        "name": "SpaceClassification",
+                                        "value": "@{if(variables('ApplyClassificationToSpace'), trim(coalesce(triggerBody()?['Classification'], '')), '')}"
                                     }
                                 }
                             },
@@ -2845,9 +2871,45 @@
                                 ]
                             }
                         },
-                        "Initialize_DefaultLCID_variable": {
+                        "Initialize_ApplyClassificationToSpace_variable": {
                             "runAfter": {
                                 "Initialize_NotifyApproverOnSpaceCreated_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "description": "Mirrors the ApplyClassificationToSpace setting. false (default): the classification on the request is only stored on the request. true: it is also set on the Microsoft 365 group and the site, which needs ClassificationList in Entra ID.",
+                            "type": "InitializeVariable",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "ApplyClassificationToSpace",
+                                        "type": "boolean",
+                                        "value": "@false"
+                                    }
+                                ]
+                            }
+                        },
+                        "Initialize_SpaceClassification_variable": {
+                            "runAfter": {
+                                "Initialize_ApplyClassificationToSpace_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "description": "The classification to set on the group and the site. Stays empty unless ApplyClassificationToSpace is true - see Set_SpaceClassification_variable in Get_Settings.",
+                            "type": "InitializeVariable",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "SpaceClassification",
+                                        "type": "string",
+                                        "value": ""
+                                    }
+                                ]
+                            }
+                        },
+                        "Initialize_DefaultLCID_variable": {
+                            "runAfter": {
+                                "Initialize_SpaceClassification_variable": [
                                     "Succeeded"
                                 ]
                             },

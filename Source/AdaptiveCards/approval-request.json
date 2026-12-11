@@ -149,6 +149,10 @@
           "value": "Nei"
         },
         {
+          "title": "Klassifisering",
+          "value": "Intern"
+        },
+        {
           "title": "Ber om ekstern deling",
           "value": "Ja"
         }

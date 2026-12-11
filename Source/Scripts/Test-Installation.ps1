@@ -182,6 +182,11 @@ $defaultTeamSettingsName = "DefaultTeamSettings"
 # The settings objects ProcessProvisionRequest passes on to Graph; keep in sync with its
 # Build_DefaultTeamSettings_body action
 $teamSettingsKeys = @("memberSettings", "guestSettings", "messagingSettings", "funSettings")
+$siteClassificationsSettingName = "SiteClassifications"
+$applyClassificationSettingName = "ApplyClassificationToSpace"
+# The Group.Unified directory setting template in Entra ID, which holds ClassificationList
+# and EnableMIPLabels
+$groupUnifiedTemplateId = "62375ab9-6b52-47ed-826b-58e47e0e304b"
 $registryKey = "bp_ProvisionUrls"
 
 $automationAccountName = "bestillingsportalen-auto"
@@ -590,6 +595,118 @@ function CheckApprover {
     }
     $notCovered = "orders without a business unit$(if ($withoutApprovers.Count) { " or for $($withoutApprovers -join ', ')" })"
     RecordCheck -Name $name -Status WARNING -Detail "$teamsText, and ApproverEmail is empty - only orders for a business unit with Approvers can be sent ($($withApprovers.Count) of $($units.Count)); $notCovered get status Not Submitted" -Fix "Set ApproverEmail $where as the approver for the rest$(if ($withoutApprovers.Count) { ", or add Approvers to $($withoutApprovers -join ', ') in '$businessUnitsListName'" })."
+}
+
+# A comma-separated list of classes, as SiteClassifications and ClassificationList hold
+# them, split the way the order form splits it: trimmed, NFC-normalized (a precomposed
+# A-ring and 'A' plus a combining ring are the same class) and without duplicates.
+function SplitClassifications([string]$Value) {
+    $classes = @()
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $classes }
+    foreach ($part in ($Value -split '[,\r\n]+')) {
+        $class = $part.Normalize([System.Text.NormalizationForm]::FormC).Trim()
+        if ($class -and $classes -cnotcontains $class) { $classes += $class }
+    }
+    return $classes
+}
+
+# Classification (SiteClassifications, ApplyClassificationToSpace). The order form offers
+# the classes in SiteClassifications and stores the choice in the Classification column
+# of 'Provisioning Requests'. With ApplyClassificationToSpace = true, ProcessProvisionRequest
+# also sends the class to Graph as the group's classification and ConfigureSpace sets it
+# on the site - which needs the classes in ClassificationList in Entra ID (Group.Unified).
+# Read-only: the Entra ID part is one GET of /groupSettings with the Azure CLI.
+function CheckSiteClassification {
+    $name = "SharePoint: classification"
+    if (-not (RequireSiteConnection $name)) { return }
+
+    $classes = @(SplitClassifications (ReadSetting $siteClassificationsSettingName))
+    # The same reading as the logic app: only 'true', in any casing, turns it on
+    $apply = "$(ReadSetting $applyClassificationSettingName)" -eq 'true'
+    if ($classes.Count -eq 0 -and -not $apply) {
+        RecordCheck -Name $name -Status OK -Detail "Not in use - $siteClassificationsSettingName is empty, so the order form has no classification field"
+        return
+    }
+
+    $problems = @()
+    $fixes = @()
+
+    if ($classes.Count -eq 0) {
+        $problems += "$applyClassificationSettingName is true, but $siteClassificationsSettingName is empty - the order form has no classification field, so nothing is set"
+        $fixes += "Fill in $siteClassificationsSettingName, or set $applyClassificationSettingName to false."
+    }
+    else {
+        $hasColumn = @(Get-PnPField -List "Provisioning Requests" -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $_.InternalName -eq 'Classification' }).Count -gt 0
+        if (-not $hasColumn) {
+            $problems += "'Provisioning Requests' has no Classification column - the order form hides the field until it has"
+            $fixes += "Run deploy.ps1 -Upgrade and answer y to apply the PnP template, which adds the column."
+        }
+    }
+
+    # Entra ID: ClassificationList and EnableMIPLabels in the Group.Unified setting. No
+    # Group.Unified setting at all means neither is set.
+    $entraError = $null
+    $classificationList = @()
+    $mipLabels = $false
+    if (-not $script:cliSignedIn) {
+        $entraError = "the Azure CLI is not signed in"
+    }
+    else {
+        $result = GraphGet "groupSettings"
+        if (-not $result.Ok) {
+            $entraError = "could not read /groupSettings ($($result.Error))"
+        }
+        else {
+            $unified = @($result.Data.value) | Where-Object { "$($_.templateId)" -eq $groupUnifiedTemplateId -or "$($_.displayName)" -eq 'Group.Unified' } | Select-Object -First 1
+            if ($null -ne $unified) {
+                $values = @{}
+                foreach ($setting in @($unified.values)) { $values["$($setting.name)"] = "$($setting.value)" }
+                $classificationList = @(SplitClassifications $values['ClassificationList'])
+                $mipLabels = "$($values['EnableMIPLabels'])".Trim() -eq 'true'
+            }
+        }
+    }
+
+    if ($null -eq $entraError) {
+        if ($apply -and $classificationList.Count -eq 0) {
+            $problems += "$applyClassificationSettingName is true, but Entra ID has no ClassificationList (Group.Unified) - Graph may reject the classification when the group is created"
+            $fixes += "Set $applyClassificationSettingName to false to only store the class on the request (the default), or define ClassificationList in Entra ID (Configuration-guide.md)."
+        }
+        if ($classificationList.Count -gt 0) {
+            $notInEntra = @($classes | Where-Object { $classificationList -cnotcontains $_ })
+            $notInSetting = @($classificationList | Where-Object { $classes -cnotcontains $_ })
+            if ($notInEntra.Count -gt 0 -or $notInSetting.Count -gt 0) {
+                $problems += "$siteClassificationsSettingName ($($classes -join ', ')) differs from ClassificationList in Entra ID ($($classificationList -join ', ')) - SyncGroupSettings replaces it with ClassificationList at its next weekly run"
+                $fixes += "Use the same classes in both, with the same spelling and casing - or empty ClassificationList in Entra ID to keep the classes typed in $siteClassificationsSettingName."
+            }
+        }
+        if ($mipLabels) {
+            if ($apply) {
+                $problems += "Entra ID has EnableMIPLabels = true: sensitivity labels replace classification on Microsoft 365 groups, so the classification $applyClassificationSettingName = true sends to Graph may be rejected or have no effect"
+                $fixes += "Set $applyClassificationSettingName to false and use sensitivity labels (EnableSensitivityLabels, Sensitivity-labels.md) - the class on the request can pick the label."
+            }
+            else {
+                $problems += "Entra ID has EnableMIPLabels = true - the class is only stored on the request, which works, but sensitivity labels are available for groups"
+                $fixes += "Nothing to fix if this is intended. To label the spaces, use sensitivity labels (EnableSensitivityLabels) - Configuration-guide.md shows how the class can pick the label."
+            }
+        }
+    }
+
+    $mode = if ($apply) { "$applyClassificationSettingName = true - set on the group and the site" } else { "$applyClassificationSettingName = false - only stored on the request" }
+    $classText = if ($classes.Count -gt 0) { "Classes: $($classes -join ', ')" } else { "No classes" }
+    if ($problems.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$($problems -join '; ')" -Fix "$($fixes -join ' ')"
+        return
+    }
+    if ($null -ne $entraError) {
+        if ($apply) {
+            RecordCheck -Name $name -Status UNKNOWN -Detail "$classText; $mode - Entra ID not checked: $entraError" -Fix "Check that ClassificationList in Entra ID (Group.Unified) holds the same classes, or set $applyClassificationSettingName to false."
+            return
+        }
+        RecordCheck -Name $name -Status OK -Detail "$classText; $mode (Entra ID not checked: $entraError)"
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "$classText; $mode"
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -1814,6 +1931,7 @@ try {
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
         RunCheck "SharePoint: approver" { CheckApprover }
+        RunCheck "SharePoint: classification" { CheckSiteClassification }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

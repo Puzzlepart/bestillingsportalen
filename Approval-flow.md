@@ -33,6 +33,14 @@ Når `ProcessProvisionRequest` har opprettet og konfigurert området, sender den
 
 - **`NotifyApproverOnSpaceCreated`** – Når `true`, sendes samme kort og e-post også til godkjenneren av bestillingen (`Approver`). Nyttig når godkjenneren skal sette opp området etterpå, for eksempel med Prosjektportalens oppsettveiviser. Varselet hoppes over når godkjenneren er den samme som bestilleren, og når bestillingen ble automatisk godkjent og derfor ikke har noen godkjenner. Standardverdien er `false`.
 
+## Klassifisering i godkjenningen
+
+Har bestilleren valgt en klasse, vises den på godkjenningskortet i Teams og i godkjennings-e-posten, og i e-posten til bestilleren om at bestillingen er sendt til godkjenning. Klassen vises ikke når bestillingen ikke har noen klasse.
+
+- **`HideSiteClassifications`** – Når `true`, skjules klassen i alle tre. Standardverdien er `false`.
+
+Se [Klassifisering i bestillingsskjemaet](./Configuration-guide.md#merknad-klassifisering-i-bestillingsskjemaet).
+
 ## Prosess
 
 På et overordnet nivå fungerer `ProcessApprovalRequest` slik:
@@ -137,7 +145,7 @@ Alle kortene er bygd på samme måte:
 
 - **Topptekst:** Et lite ikon og «Bestillingsportalen» i liten, dempet tekst. Under står tittelen. Et ikon foran tittelen viser utfallet: godkjent, avvist, finnes allerede eller opprettet.
 - **Området:** Navnet på området, og merkelapper for type og synlighet.
-- **Detaljer:** Korte felt står i en faktaliste. Lange felt, som Beskrivelse og Begrunnelse, står som egen tekst som brytes. Godkjenningskortet viser også om bestilleren ber om ekstern deling, og begrunnelsen for det. «Området er opprettet» viser hvilken ekstern deling området har fått, se [Ekstern deling](#ekstern-deling).
+- **Detaljer:** Korte felt står i en faktaliste. Lange felt, som Beskrivelse og Begrunnelse, står som egen tekst som brytes. Godkjenningskortet viser også om bestilleren ber om ekstern deling, og begrunnelsen for det. Har bestillingen en klasse, står den i faktalisten etter Konfidensielle data, se [Klassifisering i godkjenningen](#klassifisering-i-godkjenningen). «Området er opprettet» viser hvilken ekstern deling området har fått, se [Ekstern deling](#ekstern-deling).
 - **Handlinger:** Godkjenningskortet har «Vis forespørselen» og «Chat med bestilleren» under detaljene, og «Godkjenn» og «Avvis» nederst. Svarkortene og «Området finnes allerede» lenker til forespørselen. «Området er opprettet» lenker til området, og til teamet når et SharePoint-område også har fått et team.
 
 Kortene bruker bare fargene Teams definerer selv, som `accent`, `good`, `warning` og `attention`. Teams tilpasser dem til lyst, mørkt og høykontrast-tema. Kortene har ingen faste farger, bakgrunnsbilder eller innebygde bilder. Innstillingene `EmailAccentColor` og `LogoPath` brukes bare i e-postene. Et kort kan ikke gi tekst en vilkårlig farge, og bilder i et kort må ha en adresse Teams kan hente.

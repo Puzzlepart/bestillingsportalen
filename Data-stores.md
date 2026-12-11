@@ -54,6 +54,7 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | Teamify | Yes/No | Indikerer om området skal Teams-aktiveres. |
 | InternalChannel | Yes/No | Indikerer om området skal ha en intern kanal i Teams. |
 | ReadOnlyGroup | Yes/No | Indikerer om området skal ha en spesifikk gruppe med lesetilgang. |
+| Classification | Text | Klassen bestilleren valgte, blant verdiene i innstillingen `SiteClassifications` (f.eks. `Åpen`, `Intern`, `Fortrolig`). Tom når feltet ikke vises. Settes på gruppen og området bare når `ApplyClassificationToSpace` er `true`. Se [Klassifisering i bestillingsskjemaet](./Configuration-guide.md#merknad-klassifisering-i-bestillingsskjemaet). |
 | SensitivityLabelId | Text | ID til valgt sensitivitetsmerke. |
 | SensitivityLabelName | Text | Navn på valgt sensitivitetsmerke. |
 | SensitivityLabelLibraryId | Text | ID til sensitivitetsmerke for dokumentbibliotek. |

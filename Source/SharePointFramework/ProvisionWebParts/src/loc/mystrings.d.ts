@@ -278,6 +278,8 @@ declare interface IProvisionWebPartsStrings {
     GuestFieldLabel: string
     GuestFieldDescription: string
     GuestFieldNoOptionsText: string
+    ClassificationFieldLabel: string
+    ClassificationFieldDescription: string
     SensitivityLabelFieldLabel: string
     SensitivityLabelFieldDescription: string
     SensitivityLabelLibraryFieldLabel: string

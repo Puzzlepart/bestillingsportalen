@@ -244,10 +244,19 @@
                                                             "@items('Loop_through_Group_setting_values')?['name']",
                                                             "ClassificationList"
                                                         ]
+                                                    },
+                                                    {
+                                                        "not": {
+                                                            "equals": [
+                                                                "@trim(coalesce(items('Loop_through_Group_setting_values')?['value'], ''))",
+                                                                ""
+                                                            ]
+                                                        }
                                                     }
                                                 ]
                                             },
-                                            "type": "If"
+                                            "type": "If",
+                                            "description": "Copies ClassificationList from Entra ID to SiteClassifications, but only when it has classes: an empty or missing ClassificationList leaves the value an administrator typed in Provisioning Request Settings alone."
                                         }
                                     },
                                     "runAfter": {},

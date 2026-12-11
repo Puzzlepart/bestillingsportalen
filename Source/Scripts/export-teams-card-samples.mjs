@@ -44,6 +44,7 @@ const request = {
   Description: 'Felles område for prosjektgruppen i Nordlys. Her samler vi dokumenter, møtenotater og planer.',
   BusinessJustification: 'Prosjektet starter i januar og trenger et sted å dele dokumenter med "Team Vest".\nGruppen har 14 deltakere.',
   ConfidentialData: false,
+  Classification: 'Intern',
   ExternalSharingRequired: true,
   ExternalSharingJustification: 'Rådgivere fra Contoso Consulting skal lese og kommentere prosjektplanen.',
   Teamify: false,
@@ -74,7 +75,8 @@ const CARDS = [
     template: 'processapprovalrequest.json',
     action: 'Post_approval_adaptive_card',
     read: a => a.inputs.body.body.messageBody,
-    context: { triggerBody: request }
+    // ShowClassification: SiteClassifications har verdier, og HideSiteClassifications er av.
+    context: { triggerBody: request, variables: { ShowClassification: true } }
   },
   {
     out: 'approval-approved.json',
