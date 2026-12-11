@@ -326,11 +326,41 @@ function ShortAzError([string]$Stderr) {
     return $text
 }
 
+# az is Python: with its output piped it writes text in the Windows ANSI code page (cp1252
+# on a Norwegian Windows), and az.cmd starts Python with -I, so PYTHONIOENCODING cannot
+# change that. PowerShell decodes the output of a program with [Console]::OutputEncoding
+# (often the OEM code page 850): an A with ring (byte 0xC5) arrived as a box-drawing
+# character (U+253C), and a classification in Entra ID with a Norwegian letter never
+# matched the settings. So InvokeAz reads the output as Latin-1, which keeps every byte as
+# it is, and ConvertAzText decodes each line: as UTF-8 when it is valid UTF-8 (a Python
+# that writes UTF-8), otherwise in the ANSI code page.
+$script:azStrictUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
+$script:azAnsi = [System.Text.Encoding]::GetEncoding(0)
+function ConvertAzText([string]$Text) {
+    $bytes = [System.Text.Encoding]::Latin1.GetBytes($Text)
+    try { return $script:azStrictUtf8.GetString($bytes) }
+    catch { return $script:azAnsi.GetString($bytes) }
+}
+
 function InvokeAz {
-    $output = & az @args --only-show-errors 2>&1
-    $exitCode = $LASTEXITCODE
-    $stdout = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $stderr = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+    $savedConsoleEncoding = $null
+    try {
+        try {
+            $consoleEncoding = [Console]::OutputEncoding
+            [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+            $savedConsoleEncoding = $consoleEncoding
+        }
+        catch {}
+        $output = & az @args --only-show-errors 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        if ($null -ne $savedConsoleEncoding) { try { [Console]::OutputEncoding = $savedConsoleEncoding } catch {} }
+    }
+    # Without a console to switch, the lines are already decoded the old way.
+    $raw = $null -ne $savedConsoleEncoding
+    $stdout = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { if ($raw) { ConvertAzText "$_" } else { "$_" } }) -join "`n"
+    $stderr = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { if ($raw) { ConvertAzText "$_" } else { "$_" } }) -join "`n"
     $failed = $exitCode -ne 0
     return [pscustomobject]@{
         Ok       = -not $failed
