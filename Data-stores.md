@@ -15,8 +15,8 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | BusinessJustification | Note | Forretningsmessig begrunnelse for hvorfor området trengs. |
 | AdditionalInfo | Note | Ekstra informasjon som brukeren oppgir i bestillingen. |
 | Requirements | Note | Kravene brukeren har valgt i anbefalingssteget. |
-| SpaceType | Choice | Type samarbeidsområde: `Team Site`, `Office 365 Group`, `Microsoft Teams Team`, `Communication Site`, `Hub Site`, `Viva Engage Community`. |
-| SpaceTypeInternal | Text | Intern referanse til områdetypen (skjult i skjema). |
+| SpaceType | Choice | Typens visningsnavn (`Title` i `Provisioning Types`), for eksempel «Gruppeområde». Webdelen skriver navnet selv om det ikke er et av valgene i kolonnen. Logic Appene viser det i e-poster og Teams-kort og sender det til runbookene som `spaceType`, men bruker det ikke til å velge hva som opprettes. |
+| SpaceTypeInternal | Text | Typens internnavn (`InternalTitle` i `Provisioning Types`): `Team Site`, `Office 365 Group`, `Project`, `Microsoft Teams Team`, `Communication Site`, `Hub Site` eller `Viva Engage Community`. Logic Appene og runbookene velger hva som opprettes, ut fra denne kolonnen (skjult i skjema). |
 | SpaceDisplayName | Text | Visningsnavn for samarbeidsområdet. |
 | SpaceImage | Note | Logo/områdebilde lagret som base64. |
 | Owners | UserMulti | Eiere av det bestilte området. |

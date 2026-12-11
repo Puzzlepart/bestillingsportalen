@@ -3673,12 +3673,13 @@
                                 ]
                             },
                             "type": "InitializeVariable",
+                            "description": "Web template for POST /_api/SPSiteManager/create. Reads SpaceTypeInternal (the type's InternalTitle), not SpaceType: the web part writes the type's display name, such as 'Gruppeområde', in SpaceType.",
                             "inputs": {
                                 "variables": [
                                     {
                                         "name": "WebTemplate",
                                         "type": "String",
-                                        "value": "@{if(equals(triggerBody()?['SpaceType']?['Value'],'Team Site'),'STS#3','SITEPAGEPUBLISHING#0')}"
+                                        "value": "@{if(equals(triggerBody()?['SpaceTypeInternal'],'Team Site'),'STS#3','SITEPAGEPUBLISHING#0')}"
                                     }
                                 ]
                             }
