@@ -63,6 +63,30 @@ Pakken publiseres til tenantens app-katalog av `deploy.ps1`; skal du kun laste o
 pakke, bruk `Add-PnPApp -Path <sppkg> -Overwrite -Publish -Scope Tenant`, eller kjør `deploy.ps1 -SkipSPFxDeploy`
 for å oppdatere alt annet uten å bygge.
 
+## PR-er sjekkes automatisk
+
+Hver PR sjekkes av workflowen [`pr-checks.yml`](.github/workflows/pr-checks.yml), uansett hvilken
+gren den skal inn i. Sjekkene fanger bygg- og syntaksfeil før merge. De erstatter ikke verifisering
+i en tenant.
+
+| Jobb i GitHub | Kjører når PR-en endrer | Hva som sjekkes |
+| --- | --- | --- |
+| SPFx build and tests | `Source/SharePointFramework/` | `npm ci` og `npm run build` i `ProvisionWebParts/`: testene, produksjonsbygget og `.sppkg`-pakken |
+| ARM templates are valid JSON | `*.json` under `Source/ARMTemplates/` | At hver fil er gyldig JSON, uten kommentarer og uten komma etter siste element |
+| PnP templates are valid XML | `*.xml` under `Source/Templates/` | At hver fil er gyldig XML |
+| PowerShell scripts parse | `*.ps1` i hele repoet | At hvert skript parser i PowerShell 7. Skriptene kjøres ikke, og PSScriptAnalyzer-reglene sjekkes ikke |
+
+En jobb som ikke gjelder endringene i PR-en, hoppes over og regnes som bestått. Endrer PR-en selve
+workflowen, kjører alle jobbene. Feil vises med fil og linje i loggen og som merknad på linjen i PR-en.
+Bicep-filene sjekkes ikke.
+
+JSON-, XML- og PowerShell-sjekken kan du kjøre lokalt før du pusher. Du trenger PowerShell 7:
+
+```powershell
+./.github/scripts/check-syntax.ps1                    # alle tre
+./.github/scripts/check-syntax.ps1 -Check PowerShell  # bare én av dem
+```
+
 ## Dokumentasjon som PDF
 
 Skal dokumentasjonen deles utenfor GitHub – typisk som underlag for en sikkerhetsgjennomgang i en organisasjon som vurderer løsningen – bygger `Source/Scripts/build-docs-pdf.mjs` én samlet PDF med tittelside, innholdsfortegnelse, rendrede mermaid-diagrammer og kryssreferansene skrevet om til interne anker:
