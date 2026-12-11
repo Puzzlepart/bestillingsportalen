@@ -26,7 +26,15 @@ Kloning av Teams bruker v1.0-endepunktene.
 
 `Teams Templates`-listen (som finnes i SharePoint-området bak Bestillingsportalen) definerer settet med maler brukere kan velge blant når de bestiller et Team fra en mal.
 
-Listen skal inneholde Microsofts «out of the box»-maler når løsningen først installeres. Listen populeres av en Logic App – dette er forklart i [Konfigurasjonsveiledningen, Steg 3](./Configuration-guide.md#steg-3-kjørekonfigurere-støttende-logic-apps).
+Listen er tom etter installasjonen. Logic Appen `GetTeamsTemplates` fyller den med malene som finnes i Microsoft Graph. Kjør den etter installasjonen, som beskrevet i [Konfigurasjonsveiledningen, Steg 3](./Configuration-guide.md#steg-3-kjørekonfigurere-støttende-logic-apps). Ellers er listen tom til den første ukentlige kjøringen.
+
+Ved hver kjøring gjør `GetTeamsTemplates` dette med listen:
+
+* Maler som finnes i Graph, men ikke i listen, legges til med `Admin Center Template` = Ja.
+* Rader for maler som finnes i Graph, får `Title` og `Description` fra Graph. `Prefix Text`, `Suffix Text` og de andre kolonnene endres ikke.
+* Rader med `Admin Center Template` = Ja slettes når `Template Id` ikke lenger finnes i Graph.
+* Rader med `Admin Center Template` = Nei eller tom slettes aldri. Det gjelder blant annet rader for [kloning](#kloning-av-teams).
+* Ingen rader slettes når Graph ikke returnerer noen maler, eller bare den første siden av dem.
 
 Du kan slette listeelementer for maler du ikke trenger. Logic App-en vil imidlertid legge dem til igjen ved neste kjøring, så du kan ønske å deaktivere Logic App-en når malene du trenger er i listen.
 

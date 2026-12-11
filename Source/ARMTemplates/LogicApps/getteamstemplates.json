@@ -74,7 +74,7 @@
                     "actions": {
                         "Get_teams_templates": {
                             "runAfter": {
-                                "Initialize_TeamsTemplateExists_variable": [
+                                "Initialize_GraphURL_variable": [
                                     "Succeeded"
                                 ]
                             },
@@ -102,22 +102,6 @@
                                         "name": "GraphURL",
                                         "type": "string",
                                         "value": "https://graph.microsoft.com/beta"
-                                    }
-                                ]
-                            }
-                        },
-                        "Initialize_TeamsTemplateExists_variable": {
-                            "runAfter": {
-                                "Initialize_GraphURL_variable": [
-                                    "Succeeded"
-                                ]
-                            },
-                            "type": "InitializeVariable",
-                            "inputs": {
-                                "variables": [
-                                    {
-                                        "name": "TeamsTemplateExists",
-                                        "type": "boolean"
                                     }
                                 ]
                             }
@@ -405,7 +389,7 @@
                                                 }
                                             },
                                             "runAfter": {
-                                                "Loop_through_teams_templates_-_delete": [
+                                                "Find_teams_template_in_Graph": [
                                                     "Succeeded"
                                                 ]
                                             },
@@ -413,56 +397,41 @@
                                                 "and": [
                                                     {
                                                         "equals": [
-                                                            "@variables('TeamsTemplateExists')",
+                                                            "@items('Loop_through_teams_templates_list_items')?['AdminCenterTemplate']",
+                                                            "@true"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "equals": [
+                                                            "@empty(body('Find_teams_template_in_Graph'))",
+                                                            "@true"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "equals": [
+                                                            "@empty(body('Parse_teams_templates_JSON')?['value'])",
                                                             "@false"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "equals": [
+                                                            "@empty(body('Parse_teams_templates_JSON')?['@odata.nextLink'])",
+                                                            "@true"
                                                         ]
                                                     }
                                                 ]
                                             },
+                                            "description": "Delete the row only if it is an Admin Center template (AdminCenterTemplate = Yes, which this sync writes on every row it creates or updates) and Graph no longer has its TemplateId. A row for cloning has AdminCenterTemplate = No and the group ID of the source team in TemplateId (Teams-templates.md), so it is never in Graph and must be kept. So must a row where AdminCenterTemplate is empty. Nothing is deleted when Graph returned no templates, or only the first page of them (@odata.nextLink): the rows for the missing templates would be deleted by mistake.",
                                             "type": "If"
                                         },
-                                        "Loop_through_teams_templates_-_delete": {
-                                            "foreach": "@body('Parse_teams_templates_JSON')?['value']",
-                                            "actions": {
-                                                "Check_if_the_template_id_matches": {
-                                                    "actions": {
-                                                        "Set_TeamsTemplateExists_variable": {
-                                                            "runAfter": {},
-                                                            "type": "SetVariable",
-                                                            "inputs": {
-                                                                "name": "TeamsTemplateExists",
-                                                                "value": "@true"
-                                                            }
-                                                        }
-                                                    },
-                                                    "runAfter": {},
-                                                    "expression": {
-                                                        "and": [
-                                                            {
-                                                                "equals": [
-                                                                    "@items('Loop_through_teams_templates_list_items')?['TemplateId']",
-                                                                    "@items('Loop_through_teams_templates_-_delete')?['id']"
-                                                                ]
-                                                            }
-                                                        ]
-                                                    },
-                                                    "type": "If"
-                                                }
-                                            },
-                                            "runAfter": {
-                                                "Reset_TeamsTemplateExists_variable": [
-                                                    "Succeeded"
-                                                ]
-                                            },
-                                            "type": "Foreach"
-                                        },
-                                        "Reset_TeamsTemplateExists_variable": {
+                                        "Find_teams_template_in_Graph": {
                                             "runAfter": {},
-                                            "type": "SetVariable",
+                                            "type": "Query",
                                             "inputs": {
-                                                "name": "TeamsTemplateExists",
-                                                "value": "@false"
-                                            }
+                                                "from": "@body('Parse_teams_templates_JSON')?['value']",
+                                                "where": "@equals(item()?['id'], items('Loop_through_teams_templates_list_items')?['TemplateId'])"
+                                            },
+                                            "description": "The templates from Graph with this row's TemplateId. The result belongs to this iteration only. Do not replace it with a variable: variables are shared by all iterations of a For each, and the iterations run in parallel. That was how rows whose templates still existed got deleted."
                                         }
                                     },
                                     "runAfter": {
@@ -470,6 +439,7 @@
                                             "Succeeded"
                                         ]
                                     },
+                                    "description": "Runs in parallel. Each iteration reads only its own Find_teams_template_in_Graph result, so the rows cannot affect each other.",
                                     "type": "Foreach"
                                 }
                             },
