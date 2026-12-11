@@ -29,7 +29,7 @@ Rediger listeelementene og endre verdien etter behov:
 
 ## Varsel når området er opprettet
 
-Når `ProcessProvisionRequest` har opprettet og konfigurert området, sender den et «Område opprettet»-varsel som Teams-kort (`Post_space_created_adaptive_card`) og e-post (`Send_space_created_email`). Mottakeren er den bestillingen ble registrert på vegne av (`RequestedBy`), ellers bestilleren (`Author`).
+Når `ProcessProvisionRequest` har opprettet og konfigurert området, sender den et «Område opprettet»-varsel som Teams-kort (`Post_space_created_adaptive_card`) og e-post (`Send_space_created_email`). Mottakeren er den bestillingen ble registrert på vegne av (`RequestedBy`), ellers bestilleren (`Author`). Se [Teams-kortene](#teams-kortene).
 
 - **`NotifyApproverOnSpaceCreated`** – Når `true`, sendes samme kort og e-post også til godkjenneren av bestillingen (`Approver`). Nyttig når godkjenneren skal sette opp området etterpå, for eksempel med Prosjektportalens oppsettveiviser. Varselet hoppes over når godkjenneren er den samme som bestilleren, og når bestillingen ble automatisk godkjent og derfor ikke har noen godkjenner. Standardverdien er `false`.
 
@@ -54,7 +54,7 @@ Du kan redigere Logic Appen i Azure-portalen, men endringene overskrives neste g
 ### Forskjeller mellom de to metodene
 
 - **Godkjennings-e-post**: Godkjenneren svarer med Approve/Reject-knappene direkte i e-posten (actionable message i Outlook). Når flere godkjennere er konfigurert, avgjør første svar utfallet. E-posten har ikke kommentarfelt. Trenger dere begrunnelse fra godkjenneren, bruk Teams-metoden. Hvem som svarte registreres i `Approver`-kolonnen når svaret kommer via knappene i e-posten. Svar via reservelenken, som blant annet mottakere utenfor tenanten får, registreres uten identitet.
-- **Teams adaptivt kort**: Kortet postes i den konfigurerte kanalen, og alle med tilgang til kanalen kan svare. Godkjenneren kan legge inn en kommentar, og navnet på den som svarte registreres i `Comments` og `Approver`-kolonnen. Private kanaler støttes ikke av Teams-connectoren.
+- **Teams adaptivt kort**: Kortet postes i den konfigurerte kanalen, og alle med tilgang til kanalen kan svare. Godkjenneren kan legge inn en kommentar ved godkjenning og må skrive en begrunnelse ved avvisning. Navnet på den som svarte registreres i `Comments` og `Approver`-kolonnen. Private kanaler støttes ikke av Teams-connectoren. Se [Teams-kortene](#teams-kortene).
 
 ## Når godkjenningen ikke kan sendes
 
@@ -104,3 +104,121 @@ Oppdater verdien på innstillingen **`EnablePublicSpaceApprovalOnly`** til `true
 Dette er designet for organisasjoner der `Private`-områder anses å ha lavere risiko enn `Public`-områder.
 
 **Merk: Dette alternativet er kanskje ikke tilgjengelig i den installerte versjonen av Bestillingsportalen.** Kjør en [oppgradering](Upgrade.md) (eller re-appliser PnP-malen) — manglende standardinnstillinger, inkludert **`EnablePublicSpaceApprovalOnly`**, opprettes da automatisk med standardverdi uten at eksisterende innstillinger endres. Aktiver eller deaktiver deretter funksjonaliteten ved å sette `Value` på elementet til `true` eller `false` i `Provisioning Request Settings`-listen.
+
+## Teams-kortene
+
+Bestillingsportalen poster fem kort i Teams. Alle postes av Flow bot med Teams-tilkoblingen i Logic Appene.
+
+| Kort | Steg i Logic Appen | Mottaker | Eksempel i `Source/AdaptiveCards/` |
+| --- | --- | --- | --- |
+| Ny områdeforespørsel | `Post_approval_adaptive_card` i `ProcessApprovalRequest` | Kanalen for godkjenning | `approval-request.json` |
+| Forespørselen er godkjent | Variabelen `ApprovedCard` i `ProcessApprovalRequest` | Bestilleren | `approval-approved.json` |
+| Forespørselen er avvist | Variabelen `RejectedCard` i `ProcessApprovalRequest` | Bestilleren | `approval-rejected.json` |
+| Området finnes allerede | `Post_space_exists_adaptive_card_to_user` i `ProcessProvisionRequest` | Bestilleren | `space-exists.json` |
+| Området er opprettet | `Post_space_created_adaptive_card` og `Post_space_created_adaptive_card_to_approver` i `ProcessProvisionRequest` | Bestilleren, og godkjenneren med `NotifyApproverOnSpaceCreated` | `space-created.json` (uten ekstern deling) og `space-created-teamify.json` (med) |
+
+Skjermbildene er fra [Adaptive Cards Designer](https://adaptivecards.microsoft.com/designer), med lyst tema til venstre og mørkt til høyre.
+
+![Teams-kortet for ny områdeforespørsel i lyst og mørkt tema](/Images/TeamsCard-ApprovalRequest.png)
+
+![Avvisning uten begrunnelse stoppes av kortet](/Images/TeamsCard-ApprovalRequest-Reject.png)
+
+![Svarkortet når forespørselen er godkjent](/Images/TeamsCard-Approved.png)
+
+![Svarkortet når forespørselen er avvist](/Images/TeamsCard-Rejected.png)
+
+![Kortet når området finnes allerede](/Images/TeamsCard-SpaceExists.png)
+
+![Kortet når området er opprettet, her et SharePoint-område som også har fått et team](/Images/TeamsCard-SpaceCreated.png)
+
+### Oppbygging
+
+Alle kortene er bygd på samme måte:
+
+- **Topptekst:** Et lite ikon og «Bestillingsportalen» i liten, dempet tekst. Under står tittelen. Et ikon foran tittelen viser utfallet: godkjent, avvist, finnes allerede eller opprettet.
+- **Området:** Navnet på området, og merkelapper for type og synlighet.
+- **Detaljer:** Korte felt står i en faktaliste. Lange felt, som Beskrivelse og Begrunnelse, står som egen tekst som brytes. Godkjenningskortet viser også om bestilleren ber om ekstern deling, og begrunnelsen for det. «Området er opprettet» viser hvilken ekstern deling området har fått, se [Ekstern deling](#ekstern-deling).
+- **Handlinger:** Godkjenningskortet har «Vis forespørselen» og «Chat med bestilleren» under detaljene, og «Godkjenn» og «Avvis» nederst. Svarkortene og «Området finnes allerede» lenker til forespørselen. «Området er opprettet» lenker til området, og til teamet når et SharePoint-område også har fått et team.
+
+Kortene bruker bare fargene Teams definerer selv, som `accent`, `good`, `warning` og `attention`. Teams tilpasser dem til lyst, mørkt og høykontrast-tema. Kortene har ingen faste farger, bakgrunnsbilder eller innebygde bilder. Innstillingene `EmailAccentColor` og `LogoPath` brukes bare i e-postene. Et kort kan ikke gi tekst en vilkårlig farge, og bilder i et kort må ha en adresse Teams kan hente.
+
+All tekst brytes, ingenting kuttes. Ikonene står alltid ved siden av en tekst som sier det samme, så ingenting formidles bare med ikon eller farge. Elementet `Icon` har ikke egen alternativ tekst. Tittelen er merket som overskrift (`style: heading`), og hvert kort har en `speak`-tekst for skjermlesere.
+
+### Ekstern deling
+
+Godkjenningskortet viser «Ber om ekstern deling: Ja» eller «Nei». Det er svaret bestilleren ga i bestillingen (`ExternalSharingRequired`). Området finnes ikke ennå når kortet postes, så kortet kan ikke vise den faktiske innstillingen. Når svaret er Ja, viser kortet også bestillerens begrunnelse (`ExternalSharingJustification`).
+
+«Området er opprettet» viser «Ekstern deling» med nivået `ConfigureSpace` setter i steget `SetExternalSharing`. Nivået kommer fra innstillingen `DefaultExternalSharingSetting` i `Provisioning Request Settings`:
+
+| Ber om ekstern deling | `DefaultExternalSharingSetting` | Kortet viser |
+| --- | --- | --- |
+| Ja | `Anyone` | Alle, også lenker uten pålogging |
+| Ja | `NewExistingGuests` | Nye og eksisterende gjester |
+| Ja | `ExistingGuests` | Bare eksisterende gjester |
+| Ja | Tom eller annen verdi | Bedt om, følger organisasjonens standard |
+| Nei | Alle verdier | Ikke bedt om |
+
+Når bestilleren ikke har bedt om ekstern deling, eller innstillingen er tom, endrer ikke `ConfigureSpace` delingen. Området følger da standarden i tenanten, som kan tillate ekstern deling. Derfor står det «Ikke bedt om» og ikke «Av».
+
+Kortet viser innstillingen som skal settes. Det leser ikke delingen fra området etterpå. Er delingen strengere i tenanten enn i innstillingen, eller har steget `SetExternalSharing` feilet, kan området ha en annen deling enn kortet viser.
+
+### Dato og tid
+
+«Sendt inn» vises i norsk format og norsk tid, for eksempel `10.12.2026 11:52`. Uttrykket er `convertFromUtc(triggerBody()?['Created'], 'W. Europe Standard Time', 'dd.MM.yyyy HH:mm')`, som også tar hensyn til sommertid. Innstillingen `DefaultTimeZone` brukes ikke, av to grunner. `ProcessApprovalRequest` leser den ikke, og verdien er et tidssonenummer fra SharePoint, som `convertFromUtc` ikke forstår. En organisasjon i en annen tidssone kan bytte navnet på tidssonen i uttrykket i `Post_approval_adaptive_card`.
+
+### Svar fra godkjenningskortet
+
+«Godkjenn» og «Avvis» åpner et skjema med et kommentarfelt. Kommentaren er valgfri ved godkjenning. Ved avvisning er begrunnelsen påkrevd (`isRequired`), og kortet sender ikke svaret før feltet er fylt ut. Logic Appen leser svaret som før:
+
+- `submitActionId` er `Approve` eller `Reject`.
+- Kommentaren ligger i `data.approveComment` eller `data.rejectComment`.
+
+Når noen har svart, bytter Teams ut kortet med teksten «Svaret er sendt.».
+
+### Tekst fra bestillingen
+
+Navn, beskrivelse og begrunnelser settes inn med et uttrykk som escaper anførselstegn, bakstrek, linjeskift og tabulator. Uten escaping gjør ett anførselstegn kortet til ugyldig JSON, og kortet kan ikke postes. Tomme felt vises som «Ikke oppgitt».
+
+Kommentarene i svarkortene er et unntak. Plassholderen `{ApprovalComments}` byttes ut av stegene `Send_approved_adaptive_card` og `Send_rejected_adaptive_card` med `replace()`, og der escapes ikke teksten. En kommentar med anførselstegn eller linjeskift kan derfor fortsatt hindre at svarkortet postes. Å rette det krever en endring i flyten. Det gjelder bare kortet. Statusen og e-posten til bestilleren oppdateres som vanlig.
+
+### Elementer og skjemaversjon
+
+Kortene bruker skjemaversjon 1.5. Teams støtter versjon 1.6 og eldre for kort som sendes av boter, også i mobilappen.
+
+- **`Icon`** viser ikoner fra Fluent-biblioteket, og **`Badge`** viser merkelapper. Begge er Teams-elementer fra versjon 1.5. Begge har `fallback`: en klient som ikke kan vise dem, dropper ikonet og viser merkelappen som vanlig tekst.
+- **`CompoundButton`** brukes ikke. Den kan ikke åpne et skjema, fordi `Action.ShowCard` ikke støttes som handling på den. Knappene her trenger skjema eller er vanlige lenker.
+- **`Action.ShowCard`**, **`Action.Submit`** og **`Action.OpenUrl`** er de samme handlingene som før.
+
+### Bunnteksten fra Teams
+
+Teams viser en linje som «srv_teamsservice used Power Automate to send this notification» under meldinger som Flow bot poster for en bruker. Linjen er ikke en del av kortet og kan ikke endres i kortets JSON. Teams-connectoren har heller ingen innstilling for den. Om linjen forsvinner hvis meldingen postes som bruker i stedet for som Flow bot, er ikke testet. Det ville også være en endring i flyten.
+
+### Endre kortene
+
+1. Endre kortstrengen direkte i ARM-malen i `Source/ARMTemplates/LogicApps/`, ikke i designeren i Azure-portalen (se [CONTRIBUTING.md](/CONTRIBUTING.md)).
+2. Kjør `node Source/Scripts/export-teams-card-samples.mjs`. Skriptet fyller uttrykkene i kortene med eksempeldata og oppdaterer eksemplene i `Source/AdaptiveCards/`. Det stopper med feil hvis et uttrykk ikke kan tolkes, eller hvis kortet ikke blir gyldig JSON. Med `--check` sjekker det bare at eksemplene er oppdatert.
+3. Last inn eksemplet i [Adaptive Cards Designer](https://adaptivecards.microsoft.com/designer) med «Import». «Preview» viser kortet i alle bredder, og månen øverst til høyre bytter til mørkt tema.
+
+Skriptet evaluerer en forenklet utgave av uttrykksspråket i Logic Apps. Det fanger skrivefeil og ugyldig JSON, men det erstatter ikke en test i en tenant.
+
+### Hva som ikke er verifisert uten en tenant
+
+Følgende er kontrollert i designeren og med skriptet, men ikke i Teams:
+
+- **Visning i Teams:** Hvordan kortene vises i Teams på PC, i nettleser og på iOS og Android når Flow bot poster dem. Designeren bruker Teams-temaet fra Fluent, men den er ikke Teams-klienten.
+- **Eldre operasjoner:** Svarkortene og «Området finnes allerede» postes med en eldre operasjon i Teams-connectoren, «Post your own adaptive card as the Flow bot to a user». Microsoft har merket den som utgått. Det er ikke testet at den godtar versjon 1.5 og viser `Icon` og `Badge`.
+- **Knappestilene:** Teams-dokumentasjonen sier at `positive` og `destructive` ikke støttes. Dagens kort viser likevel «Godkjenn» som hovedknapp og «Avvis» i rødt. Uten støtte vises vanlige knapper med samme tekst.
+- **Påkrevd begrunnelse:** Det er ikke testet at Teams stopper en avvisning uten begrunnelse i et kort som venter på svar.
+- **Uttrykkene:** Det er ikke testet at Logic Apps godtar uttrykkene ved deploy og gir samme resultat som skriptet.
+- **Ekstern deling på «Området er opprettet»:** Kortet viser nivået fra innstillingene, ikke delingen området faktisk har fått. Se [Ekstern deling](#ekstern-deling).
+- **Svært smale visninger:** Ved den smaleste bredden i designeren (omtrent 210 piksler) kuttes teksten i merkelappene.
+
+### Kilder
+
+- Microsoft Learn: [Types of cards](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference). Om versjon 1.6 for kort fra boter og i mobilappen, og om knappestilene.
+- Microsoft Learn: [Format cards in Teams](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-format). Om `Icon`, `CompoundButton`, linjeskift og overflytmeny.
+- Microsoft Learn: [Cards](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/what-are-cards). Oversikt over Teams-elementene.
+- Microsoft Learn: [Microsoft Teams connector](https://learn.microsoft.com/en-us/connectors/teams/). Kjente begrensninger: meldinger på opptil 28 KB, ikke private kanaler, krever Workflows-appen, og Flow bot finnes ikke i GCC.
+- Microsoft Learn: [Create flows that post adaptive cards to Microsoft Teams](https://learn.microsoft.com/en-us/power-automate/create-adaptive-cards). Bilder skal ha en gyldig adresse, ikke være lagt inn i kortet.
+- [Adaptive Cards Designer](https://adaptivecards.microsoft.com/designer). Elementene `Badge`, `Icon` og `CompoundButton` er registrert med versjon 1.5 og «Teams», og ikonnavnene i kortene finnes i ikonkatalogen.
+- [Fluent 2 i Storybook](https://storybooks.fluentui.dev/react/). Badge: kort tekst, ikke bare farge, informasjonen skal også finnes andre steder. Button: én hovedhandling. Accessibility/Truncation: unngå at tekst kuttes.

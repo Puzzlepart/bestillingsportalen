@@ -1,0 +1,282 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "fallbackText": "Ny områdeforespørsel i Bestillingsportalen: Prosjekt Nordlys. Kortet kan ikke vises her. Åpne Teams på datamaskinen eller i nettleseren for å godkjenne eller avvise forespørselen.",
+  "speak": "Ny områdeforespørsel: Prosjekt Nordlys, bestilt av Kari Nordmann. Godkjenn eller avvis forespørselen.",
+  "body": [
+    {
+      "type": "ColumnSet",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "Icon",
+              "name": "AppsAddIn",
+              "size": "xSmall",
+              "style": "Filled",
+              "color": "Accent",
+              "fallback": "drop"
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "stretch",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "Bestillingsportalen",
+              "size": "Small",
+              "isSubtle": true,
+              "wrap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "ColumnSet",
+      "spacing": "Small",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "Icon",
+              "name": "ApprovalsApp",
+              "size": "Small",
+              "style": "Filled",
+              "color": "Accent",
+              "fallback": "drop"
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "stretch",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "Ny områdeforespørsel",
+              "size": "Large",
+              "weight": "Bolder",
+              "style": "heading",
+              "wrap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Prosjekt Nordlys",
+      "size": "Medium",
+      "weight": "Bolder",
+      "wrap": true,
+      "spacing": "Medium"
+    },
+    {
+      "type": "ColumnSet",
+      "spacing": "Small",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "items": [
+            {
+              "type": "Badge",
+              "text": "Microsoft Teams Team",
+              "appearance": "Tint",
+              "shape": "Rounded",
+              "size": "Large",
+              "style": "Informative",
+              "fallback": {
+                "type": "TextBlock",
+                "text": "Microsoft Teams Team",
+                "size": "Small",
+                "isSubtle": true,
+                "wrap": true
+              }
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "auto",
+          "items": [
+            {
+              "type": "Badge",
+              "text": "Privat",
+              "appearance": "Tint",
+              "shape": "Rounded",
+              "size": "Large",
+              "style": "Informative",
+              "icon": "LockClosed",
+              "fallback": {
+                "type": "TextBlock",
+                "text": "Privat",
+                "size": "Small",
+                "isSubtle": true,
+                "wrap": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "spacing": "Medium",
+      "facts": [
+        {
+          "title": "Bestilt av",
+          "value": "Kari Nordmann"
+        },
+        {
+          "title": "Sendt inn",
+          "value": "10.12.2026 11:52"
+        },
+        {
+          "title": "Konfidensielle data",
+          "value": "Nei"
+        },
+        {
+          "title": "Ber om ekstern deling",
+          "value": "Ja"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Beskrivelse",
+      "weight": "Bolder",
+      "wrap": true,
+      "spacing": "Medium"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Felles område for prosjektgruppen i Nordlys. Her samler vi dokumenter, møtenotater og planer.",
+      "wrap": true,
+      "spacing": "Small"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Begrunnelse",
+      "weight": "Bolder",
+      "wrap": true,
+      "spacing": "Medium"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Prosjektet starter i januar og trenger et sted å dele dokumenter med \"Team Vest\".\n\nGruppen har 14 deltakere.",
+      "wrap": true,
+      "spacing": "Small"
+    },
+    {
+      "type": "Container",
+      "spacing": "Medium",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Begrunnelse for ekstern deling",
+          "weight": "Bolder",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "Rådgivere fra Contoso Consulting skal lese og kommentere prosjektplanen.",
+          "wrap": true,
+          "spacing": "Small"
+        }
+      ],
+      "isVisible": true
+    },
+    {
+      "type": "ActionSet",
+      "spacing": "Medium",
+      "actions": [
+        {
+          "type": "Action.OpenUrl",
+          "title": "Vis forespørselen",
+          "url": "https://contoso.sharepoint.com/sites/bestillingsportalen/Lists/ProvisioningRequests/DispForm.aspx?ID=42"
+        },
+        {
+          "type": "Action.OpenUrl",
+          "title": "Chat med bestilleren",
+          "url": "https://teams.microsoft.com/l/chat/0/0?users=kari.nordmann@contoso.com"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Godkjenn eller avvis forespørselen.",
+      "wrap": true,
+      "spacing": "Large",
+      "separator": true
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.ShowCard",
+      "title": "Godkjenn",
+      "style": "positive",
+      "card": {
+        "type": "AdaptiveCard",
+        "speak": "Godkjenn forespørselen. Du kan skrive en kommentar til bestilleren.",
+        "body": [
+          {
+            "type": "Input.Text",
+            "id": "approveComment",
+            "label": "Kommentar til bestilleren (valgfritt)",
+            "placeholder": "Skriv en kommentar til godkjenningen.",
+            "isMultiline": true
+          }
+        ],
+        "actions": [
+          {
+            "type": "Action.Submit",
+            "id": "Approve",
+            "title": "Godkjenn forespørselen",
+            "style": "positive"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Action.ShowCard",
+      "title": "Avvis",
+      "style": "destructive",
+      "card": {
+        "type": "AdaptiveCard",
+        "speak": "Avvis forespørselen. Skriv en begrunnelse til bestilleren.",
+        "body": [
+          {
+            "type": "Input.Text",
+            "id": "rejectComment",
+            "label": "Begrunnelse for avvisningen",
+            "placeholder": "Forklar hvorfor forespørselen avvises.",
+            "isMultiline": true,
+            "isRequired": true,
+            "errorMessage": "Skriv en begrunnelse før du avviser forespørselen."
+          }
+        ],
+        "actions": [
+          {
+            "type": "Action.Submit",
+            "id": "Reject",
+            "title": "Avvis forespørselen",
+            "style": "destructive"
+          }
+        ]
+      }
+    }
+  ]
+}
