@@ -792,8 +792,28 @@
                                                         }
                                                     },
                                                     "actions": {
-                                                        "Update_status_to_Space_Creation_Failed_language_retry": {
+                                                        "Compose_language_retry_exception": {
                                                             "runAfter": {},
+                                                            "type": "Compose",
+                                                            "description": "The exception of the failed job. Azure Automation repeats the message the runbook throws in parentheses, 'M (M)', so StatusReason got the error twice.",
+                                                            "inputs": "@coalesce(body('Create_group_with_language_retry')?['properties']?['exception'], 'the CreateGroupWithLanguage job did not complete')"
+                                                        },
+                                                        "Compose_language_retry_exception_once": {
+                                                            "runAfter": {
+                                                                "Compose_language_retry_exception": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "type": "Compose",
+                                                            "description": "M in 'M (M)': the first (length - 3) / 2 characters. StatusReason uses it only when the exception is exactly M (M), and the exception as it is otherwise.",
+                                                            "inputs": "@substring(outputs('Compose_language_retry_exception'), 0, max(0, div(sub(length(outputs('Compose_language_retry_exception')), 3), 2)))"
+                                                        },
+                                                        "Update_status_to_Space_Creation_Failed_language_retry": {
+                                                            "runAfter": {
+                                                                "Compose_language_retry_exception_once": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
                                                             "type": "ApiConnection",
                                                             "inputs": {
                                                                 "host": {
@@ -806,7 +826,7 @@
                                                                     "Status": {
                                                                         "Value": "Space Creation Failed"
                                                                     },
-                                                                    "StatusReason": "Failed to create the group with the requested language: @{coalesce(body('Create_group_with_language_retry')?['properties']?['exception'], 'the CreateGroupWithLanguage job did not complete')}",
+                                                                    "StatusReason": "Failed to create the group with the requested language: @{if(equals(outputs('Compose_language_retry_exception'), concat(outputs('Compose_language_retry_exception_once'), ' (', outputs('Compose_language_retry_exception_once'), ')')), outputs('Compose_language_retry_exception_once'), outputs('Compose_language_retry_exception'))}",
                                                                     "Teamify": "@triggerBody()?['Teamify']",
                                                                     "Title": "@triggerBody()?['Title']"
                                                                 },
