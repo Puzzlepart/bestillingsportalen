@@ -206,6 +206,72 @@ Husk å rydde opp etterpå: slett testområdet/-teamet (slett Microsoft 365-grup
 
 Skal løsningen overleveres til kunden, finnes det en [e-postmal for overlevering](./Overlevering-e-postmal.md). Den beskriver hva som er installert, hvordan brukerne bestiller, og har en sjekkliste over det kunden må gjøre før løsningen åpnes for alle.
 
+## Merknad: Forsiden
+
+`deploy.ps1` lager siden `SitePages/Bestillingsportalen.aspx` på bestillingsområdet. Ved ny installasjon blir den forside. Siden har tre rader:
+
+| Rad | Venstre (2/3) | Høyre (1/3) |
+|--|--|--|
+| 1 | Kort introduksjon til Bestillingsportalen | Lenker til bestillingsportalen.no og til GitHub for å melde feil |
+| 2 | Bestillingswebdelen, i hele bredden | |
+| 3 | Siste bestillinger: de ti nyeste bestillingene | Administrasjon: lenker til `Provisioning Requests`, `Provisioning Types` og `Provisioning Request Settings` |
+
+Alle med tilgang til området ser hele siden, også bestillingene og lenkene under Administrasjon. De kan lese listene fra før, så siden viser ikke noe de ikke kunne se.
+
+### Siden lages én gang og overskrives aldri
+
+Skriptet `Source/Scripts/FrontPage.ps1` lager siden fra malen `Source/Templates/FrontPage.xml`. `deploy.ps1` kjører det etter SPFx-pakkene, fordi bestillingswebdelen må finnes i app-katalogen når siden lages. Finnes siden fra før, endrer skriptet ingenting.
+
+Dere kan endre siden som dere vil. Tekst, lenker og webdeler blir stående ved neste oppgradering. Det betyr også at endringer i siden i senere versjoner bare kommer til nye installasjoner.
+
+### Ikke slett visningen «Enkel visning»
+
+Siste bestillinger er SharePoints listewebdel på visningen «Enkel visning» i `Provisioning Requests`. På engelske områder heter den «Simple view». Visningen viser tittel, status, type og opprettet dato for de ti nyeste bestillingene. Den sorterer på ID, som alltid er indeksert, så den virker også i lister med over 5 000 bestillinger. Kolonnenavnene kommer fra listen, og status vises med de engelske verdiene og fargene listen har.
+
+`FrontPage.ps1` lager visningen én gang. Den ligger ikke i listemalen, fordi malen sletter og lager en visning med samme navn på nytt ved hver oppgradering. Da får visningen ny ID, og listewebdelen mister den.
+
+Dere kan gi visningen nytt navn eller endre den. Ikke slett den. Er den slettet, gir `FrontPage.ps1` og `Test-Installation.ps1` en `WARNING`, og ingenting lages på nytt av seg selv. Gjør da ett av dette:
+
+- Velg en annen visning i listewebdelen på siden.
+- Flytt siden til papirkurven og kjør `FrontPage.ps1` på nytt. Skriptet lager da en ny visning og en ny side.
+
+### Når blir siden forside?
+
+- **Ny installasjon:** Siden blir forside.
+- **Oppgradering, eller `deploy.ps1` mot et område som fantes fra før:** Siden blir forside bare hvis forsiden er `Home.aspx`, og `Home.aspx` er slik SharePoint laget den. Det vil si at den bare har webdelene Nyheter, Områdeaktivitet, Hurtigkoblinger og Dokumentbibliotek, og ingen tekst. Ellers står forsiden som før, og oppsummeringen viser en `INFO` med kommandoen for å bytte.
+
+`Home.aspx` blir aldri endret eller slettet. Slik gjør du den nye siden til forside, eller `Home.aspx` til forside igjen:
+
+```powershell
+$site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
+Set-PnPHomePage -RootFolderRelativeUrl SitePages/Bestillingsportalen.aspx -Connection $site
+Set-PnPHomePage -RootFolderRelativeUrl SitePages/Home.aspx -Connection $site
+```
+
+Kjør bare den linjen du trenger av de to siste. `<pnpAppId>` finner du i `parameters.json`.
+
+### Hvis bestillingswebdelen mangler
+
+Siden må ha alle webdelene. Kan ikke malen legge til bestillingswebdelen, flytter skriptet siden til papirkurven og gir en `WARNING`. Det skjer for eksempel ved en ny installasjon med `-SkipSPFxDeploy`, eller når pakken ikke er publisert i app-katalogen. Visningen blir liggende. Neste deploy, eller `FrontPage.ps1` kjørt på nytt, lager siden med samme visning.
+
+Med `-SkipSharepointSite`, med `skipApplySPOTemplate` i parameterfilen, eller når du svarer `n` på spørsmålet om å anvende malen, hopper `deploy.ps1` over forsiden. Oppsummeringen viser den som `SKIPPED`.
+
+### Kjøre skriptet alene
+
+Skriptet trenger PnP.PowerShell. Kjør det først med `-WhatIf` for å se hva det ville gjort:
+
+```powershell
+cd Source/Scripts
+$site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
+./FrontPage.ps1 -SiteConnection $site -IsUpgrade -WhatIf
+```
+
+Kjør samme kommando uten `-WhatIf` for å lage visningen og siden. Med `-IsUpgrade` følger skriptet regelen for eksisterende områder over. Uten `-IsUpgrade` blir siden alltid forside.
+
+### Tekstene
+
+Tekstene står i `Source/Scripts/FrontPage.psd1`, på norsk og engelsk. Områder med andre språk får engelsk. Lenkene til bestillingsportalen.no går til de norske sidene på alle språk, fordi nettstedet bare finnes på norsk.
+
 ## Merknad: Fjernet i 1.3.0
 
 Versjon 1.3.0 fjernet innstillinger, kolonner og én liste som ingen del av løsningen brukte. De fleste styrte bestillingsskjemaet i Power App, som webdelen har erstattet. Nye installasjoner får dem ikke. Eksisterende installasjoner ryddes når de oppgraderes. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).

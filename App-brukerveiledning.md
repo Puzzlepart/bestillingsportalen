@@ -25,6 +25,8 @@ Appen kan være tilgjengelig på to måter:
 - som webdelen **Bestillingsportalen** på en SharePoint-side
 - som den personlige appen **Bestillingsportalen** i Microsoft Teams
 
+Forsiden på Bestillingsportalen-området har webdelen. Der ser du også de siste bestillingene og hvor langt de har kommet, og lenker til mer hjelp på bestillingsportalen.no.
+
 I Teams kan organisasjonen ha flere Bestillingsportalen-instanser. Har du tilgang til flere, velger du instans når appen åpnes. Valget huskes, og du kan senere bruke **Bytt bestillingsportal** i menyen. Har du bare tilgang til én instans, åpnes den direkte.
 
 Får du melding om manglende tilgang eller at Bestillingsportalen ikke finnes, må du kontakte lokal administrator. Appen kan ikke gi deg tilgang på egen hånd.

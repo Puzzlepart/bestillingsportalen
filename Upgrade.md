@@ -216,6 +216,20 @@ Kjør samme kommando uten `-WhatIf` for å fjerne dem. `-Action BeforeTemplate` 
 
 **Svarer du `n` på spørsmålet om malen**, eller bruker du `-Force` eller `-SkipSharepointSite`, anvendes ikke malen. Da endrer skriptet ingen visninger.
 
+## Forsiden: ny side, og `Home.aspx` blir stående
+
+Fra 1.3.0 lager `deploy.ps1` siden `SitePages/Bestillingsportalen.aspx` etter SPFx-pakkene. Ved oppgradering blir den forside bare hvis forsiden er `Home.aspx`, og `Home.aspx` er slik SharePoint laget den: webdelene Nyheter, Områdeaktivitet, Hurtigkoblinger og Dokumentbibliotek, og ingen tekst. Har dere endret `Home.aspx` eller valgt en annen forside, blir forsiden stående. Oppsummeringen viser da en `INFO` med kommandoen for å bytte:
+
+```powershell
+Set-PnPHomePage -RootFolderRelativeUrl SitePages/Bestillingsportalen.aspx
+```
+
+`Home.aspx` blir aldri endret eller slettet. Malen setter heller ikke lenger forsiden tilbake til `Home.aspx` ved hver oppgradering.
+
+Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang og overskrives aldri. Ikke slett visningen: listen «Siste bestillinger» på forsiden bruker den.
+
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Front page`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden) for innholdet, reglene og hvordan du kjører `FrontPage.ps1` alene.
+
 ## Manuell opprydding etter oppgradering: Key Vault og Entra ID-appen
 
 Fra denne versjonen har løsningen **ingen Key Vault, ingen client secret og ingen egen Entra ID-app-registrering**. Sensitivitetsmerker settes app-only med Automation-kontoens managed identity, så ROPC-flyten som krevde en tjenestekonto uten MFA er borte. Se [Sensitivitetsmerker](./Sensitivity-labels.md).
@@ -393,6 +407,7 @@ Skriptet vil:
 6. **Oppdatere runbooks og runtime environment** – `runbooks.bicep` oppretter/oppdaterer PowerShell 7.4-runtime-miljøet (`bestillingsportalen-ps74` med PnP.PowerShell 3.2), og runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres automatisk.
 7. **Installere Logic Apps** – Erstatte alle ti Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
 8. **Publisere SPFx-pakker** – (Med mindre `-SkipSPFxDeploy`) Last opp den ferdig bygde `.sppkg` til tenant app-katalog. Bygges først (`npm install`/`npm run build`) bare når pakka mangler, som i en klone, eller med `-BuildSPFx`
+   - **Forsiden** – `FrontPage.ps1` lager `SitePages/Bestillingsportalen.aspx` hvis den mangler, se [Forsiden](#forsiden-ny-side-og-homeaspx-blir-stående)
 9. **Kjøre post-deploy-skript** – Kjøre skriptene i `Source/Scripts/PostDeploy/` som er nyere enn den installerte versjonen. Fra før 1.3.0 er det `1.3.0.ps1`, se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes)
 10. **Fullføre** – Stemple versjonen og vise deployment summary
 
