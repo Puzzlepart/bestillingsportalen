@@ -1,0 +1,143 @@
+<?xml version="1.0"?>
+<!--
+    The front page of the provisioning site, SitePages/Bestillingsportalen.aspx: an introduction,
+    links to bestillingsportalen.no, the order web part, the most recent requests and links to the
+    lists an administrator uses.
+
+    Not part of Bestillingsportalen.xml. Scripts/FrontPage.ps1 applies it after the SPFx packages
+    are deployed, because the order web part must be in the app catalog when the page is made. The
+    script sets every parameter: the texts in Scripts/FrontPage.psd1 in the site's language, and
+    RecentViewId, the id of the view it made for the list web part.
+
+    Overwrite="false": the page is made once. A page that is already there is left as it is, with
+    the changes made to it on the site.
+
+    The JSON of each web part is in single quotes, so its own quotes need no escaping. The texts
+    must not contain " or \ (FrontPage.ps1 checks that).
+-->
+<pnp:Provisioning xmlns:pnp="http://schemas.dev.office.com/PnP/2021/03/ProvisioningSchema">
+    <pnp:Templates ID="CONTAINER-TEMPLATE-BESTILLINGSPORTALEN-FRONTPAGE">
+        <pnp:ProvisioningTemplate ID="TEMPLATE-BESTILLINGSPORTALEN-FRONTPAGE" Version="1" Scope="RootSite">
+            <pnp:ClientSidePages>
+                <pnp:ClientSidePage PageName="Bestillingsportalen.aspx" Title="{parameter:FrontPageTitle}" Layout="Home" Overwrite="false" Publish="true" PromoteAsNewsArticle="false" PromoteAsTemplate="false">
+                    <pnp:Header Type="None" />
+                    <pnp:Sections>
+                        <!-- Row 1: the introduction (2/3) and the links to bestillingsportalen.no (1/3) -->
+                        <pnp:Section Order="1" Type="TwoColumnLeft">
+                            <pnp:Controls>
+                                <pnp:CanvasControl WebPartType="Text" Order="1" Column="1">
+                                    <pnp:CanvasControlProperties>
+                                        <pnp:CanvasControlProperty Key="Text" Value="{parameter:FrontPageIntro}" />
+                                    </pnp:CanvasControlProperties>
+                                </pnp:CanvasControl>
+                                <pnp:CanvasControl WebPartType="QuickLinks" Order="1" Column="2" JsonControlData='{
+                                    "id": "c70391ea-0b10-4ee9-b2b4-006d3fcad0cd",
+                                    "dataVersion": "2.2",
+                                    "properties": {
+                                        "title": "{parameter:LinksTitle}",
+                                        "items": [
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 1, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 2, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 3, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 4, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 5, "title": "", "description": "", "altText": "" }
+                                        ],
+                                        "isMigrated": true,
+                                        "layoutId": "List",
+                                        "shouldShowThumbnail": true,
+                                        "hideWebPartWhenEmpty": true,
+                                        "dataProviderId": "QuickLinks",
+                                        "listLayoutOptions": { "showDescription": false, "showIcon": true }
+                                    },
+                                    "serverProcessedContent": {
+                                        "searchablePlainTexts": {
+                                            "items[0].title": "{parameter:LinkAbout}",
+                                            "items[1].title": "{parameter:LinkGuide}",
+                                            "items[2].title": "{parameter:LinkDocs}",
+                                            "items[3].title": "{parameter:LinkChangelog}",
+                                            "items[4].title": "{parameter:LinkIssues}"
+                                        },
+                                        "links": {
+                                            "items[0].sourceItem.url": "https://bestillingsportalen.no/om",
+                                            "items[1].sourceItem.url": "https://bestillingsportalen.no/dokumentasjon/app-brukerveiledning",
+                                            "items[2].sourceItem.url": "https://bestillingsportalen.no/dokumentasjon",
+                                            "items[3].sourceItem.url": "https://bestillingsportalen.no/dokumentasjon/endringslogg",
+                                            "items[4].sourceItem.url": "https://github.com/Puzzlepart/bestillingsportalen/issues"
+                                        }
+                                    }
+                                }' />
+                            </pnp:Controls>
+                        </pnp:Section>
+                        <!-- Row 2: the order web part, full width -->
+                        <pnp:Section Order="2" Type="OneColumn">
+                            <pnp:Controls>
+                                <pnp:CanvasControl WebPartType="Custom" ControlId="e88cea29-09a0-4ce4-a38c-e0d74b65f619" Order="1" Column="1" JsonControlData='{
+                                    "id": "e88cea29-09a0-4ce4-a38c-e0d74b65f619",
+                                    "dataVersion": "1.0",
+                                    "properties": {
+                                        "drawerSize": "full",
+                                        "autoOwner": true,
+                                        "expirationDateMode": "date",
+                                        "provisionUrl": "{hosturl}{site}"
+                                    }
+                                }' />
+                            </pnp:Controls>
+                        </pnp:Section>
+                        <!-- Row 3: the most recent requests (2/3) and the links for administrators (1/3) -->
+                        <pnp:Section Order="3" Type="TwoColumnLeft">
+                            <pnp:Controls>
+                                <pnp:CanvasControl WebPartType="List" Order="1" Column="1" JsonControlData='{
+                                    "id": "f92bf067-bc19-489e-a556-7fe95f508720",
+                                    "dataVersion": "1.0",
+                                    "properties": {
+                                        "isDocumentLibrary": false,
+                                        "selectedListId": "{listid:Provisioning Requests}",
+                                        "listTitle": "{parameter:RecentTitle}",
+                                        "selectedListUrl": "{site}/Lists/ProvisioningRequests",
+                                        "webRelativeListUrl": "/Lists/ProvisioningRequests",
+                                        "webpartHeightKey": 4,
+                                        "selectedViewId": "{parameter:RecentViewId}",
+                                        "hideCommandBar": true
+                                    },
+                                    "serverProcessedContent": {
+                                        "searchablePlainTexts": { "listTitle": "{parameter:RecentTitle}" }
+                                    }
+                                }' />
+                                <pnp:CanvasControl WebPartType="QuickLinks" Order="1" Column="2" JsonControlData='{
+                                    "id": "c70391ea-0b10-4ee9-b2b4-006d3fcad0cd",
+                                    "dataVersion": "2.2",
+                                    "properties": {
+                                        "title": "{parameter:AdminTitle}",
+                                        "items": [
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 1, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 2, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 3, "id": 3, "title": "", "description": "", "altText": "" }
+                                        ],
+                                        "isMigrated": true,
+                                        "layoutId": "List",
+                                        "shouldShowThumbnail": true,
+                                        "hideWebPartWhenEmpty": true,
+                                        "dataProviderId": "QuickLinks",
+                                        "listLayoutOptions": { "showDescription": false, "showIcon": true }
+                                    },
+                                    "serverProcessedContent": {
+                                        "searchablePlainTexts": {
+                                            "items[0].title": "{parameter:LinkRequests}",
+                                            "items[1].title": "{parameter:LinkTypes}",
+                                            "items[2].title": "{parameter:LinkSettings}"
+                                        },
+                                        "links": {
+                                            "items[0].sourceItem.url": "{hosturl}{site}/Lists/ProvisioningRequests",
+                                            "items[1].sourceItem.url": "{hosturl}{site}/Lists/ProvisioningTypes",
+                                            "items[2].sourceItem.url": "{hosturl}{site}/Lists/ProvisioningRequestSettings"
+                                        }
+                                    }
+                                }' />
+                            </pnp:Controls>
+                        </pnp:Section>
+                    </pnp:Sections>
+                </pnp:ClientSidePage>
+            </pnp:ClientSidePages>
+        </pnp:ProvisioningTemplate>
+    </pnp:Templates>
+</pnp:Provisioning>

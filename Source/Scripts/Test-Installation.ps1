@@ -191,6 +191,8 @@ $groupUnifiedTemplateId = "62375ab9-6b52-47ed-826b-58e47e0e304b"
 # script has not run, or failed.
 $removedIn130 = Import-PowerShellDataFile (Join-Path (Join-Path $PSScriptRoot "PostDeploy") "1.3.0.psd1")
 $removedIn130Fix = "Run deploy.ps1 -Upgrade, or PostDeploy/1.3.0.ps1 on its own - it saves what it removes first. See 'Oppgradere til 1.3.0' in Upgrade.md."
+# The front page FrontPage.ps1 makes, and the warning it gives when its view is gone
+$frontPage = Import-PowerShellDataFile (Join-Path $PSScriptRoot "FrontPage.psd1")
 $registryKey = "bp_ProvisionUrls"
 
 $automationAccountName = "bestillingsportalen-auto"
@@ -771,6 +773,41 @@ function CheckRemovedIn130 {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "Nothing left of what 1.3.0 removes"
+}
+
+# The front page FrontPage.ps1 makes once (SitePages/Bestillingsportalen.aspx), and the view
+# the list web part on it shows. The view is checked by id, as FrontPage.ps1 does: a view
+# that was only renamed is fine.
+function CheckFrontPage {
+    $name = "SharePoint: front page"
+    if (-not (RequireSiteConnection $name)) { return }
+    $pageUrl = "SitePages/$($frontPage.PageName)"
+    # Asked in Site Pages, as FrontPage.ps1 does, so a timeout is an error and not a page
+    # that does not exist
+    $query = "<View><Query><Where><Eq><FieldRef Name='FileLeafRef'/><Value Type='File'>$($frontPage.PageName)</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
+    if (@(Get-PnPListItem -List 'SitePages' -Query $query -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $null -ne $_ }).Count -eq 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$pageUrl does not exist" -Fix "Run deploy.ps1 (with -Upgrade on an existing installation), or FrontPage.ps1 -IsUpgrade on its own once the SPFx packages are deployed. It makes the page once. See 'Forsiden' in Configuration-guide.md."
+        return
+    }
+    $page = Get-PnPPage -Identity $frontPage.PageName -Connection $script:siteConnection -ErrorAction Stop
+    $current = "$(Get-PnPHomePage -Connection $script:siteConnection)".TrimStart('/')
+    $frontPageText = if ($current -ieq $pageUrl) { "$pageUrl is the front page" } else { "$pageUrl exists, the front page is $current" }
+
+    $listWebPart = "$($frontPage.RequiredWebParts.List)".ToLowerInvariant()
+    $viewsGone = 0
+    foreach ($control in @($page.Controls | Where-Object { "$($_.WebPartId)".Trim('{', '}').ToLowerInvariant() -eq $listWebPart })) {
+        $properties = "$($control.PropertiesJson)" | ConvertFrom-Json
+        $viewId = "$($properties.selectedViewId)".Trim('{', '}')
+        if (-not $viewId) { continue }
+        $list = if ($properties.selectedListId) { Get-PnPList -Identity "$($properties.selectedListId)" -Connection $script:siteConnection -ErrorAction SilentlyContinue }
+        $views = if ($list) { @(Get-PnPView -List $list -Connection $script:siteConnection -ErrorAction Stop) } else { @() }
+        if (-not ($views | Where-Object { "$($_.Id)" -ieq $viewId })) { $viewsGone++ }
+    }
+    if ($viewsGone -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$frontPageText. $($frontPage.ViewGoneMessage)" -Fix "See 'Forsiden' in Configuration-guide.md."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail $frontPageText
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -1997,6 +2034,7 @@ try {
         RunCheck "SharePoint: approver" { CheckApprover }
         RunCheck "SharePoint: classification" { CheckSiteClassification }
         RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
+        RunCheck "SharePoint: front page" { CheckFrontPage }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

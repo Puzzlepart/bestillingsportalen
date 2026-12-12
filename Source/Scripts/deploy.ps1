@@ -341,6 +341,7 @@ $global:uamiPrincipalId = $null
 $global:tenantUrl = $null
 $global:upgrade = $false
 $global:skipApplyTemplate = $false
+$script:requestsSiteCreated = $false # Set by CreateRequestsSharePointSite when this run created the site
 $script:serviceAccountDeferred = $false # Set by ValidateServiceAccount: -SharePointOnly without a service account
 
 # Validates if a parameter in the json file is valid
@@ -694,8 +695,9 @@ function CreateRequestsSharePointSite {
             }
         
             Write-Host "Waiting for site to finish creating..." -ForegroundColor Yellow
-            
+
             Start-sleep -Seconds 60
+            $script:requestsSiteCreated = $true
             Write-Host "Site created`n**BESTILLINGSPORTALEN SITE CREATION COMPLETE**" -ForegroundColor Green
         }
         else {
@@ -1042,6 +1044,42 @@ function ConfigureSharePointSite {
     }
 }
 
+# The front page of the requests site, SitePages/Bestillingsportalen.aspx - see FrontPage.ps1.
+# Runs after DeploySPFxPackages, because the page needs the order web part in the app
+# catalog. The page and the view its list shows are made once and never overwritten, so a
+# page that is already there is only checked. A failure here is recorded and the rest of the
+# deployment goes on.
+#
+# On a site this run did not create - an upgrade, or a deployment over an existing site -
+# the new page becomes the front page only if Home.aspx is still as SharePoint made it.
+function ConfigureFrontPage {
+    $skipReason = if ($SkipSharepointSite) { '-SkipSharepointSite' }
+    elseif ($parameters.skipApplySPOTemplate.Value) { 'skipApplySPOTemplate is set in the parameter file' }
+    elseif ($global:skipApplyTemplate) { 'the site was left as it is (the PnP template was not applied)' }
+    if ($skipReason) {
+        Write-Host "Skipping the front page ($skipReason)" -ForegroundColor Yellow
+        RecordDeployStatus -Component "Front page" -Status 'SKIPPED' -Detail $skipReason
+        return
+    }
+
+    Write-Host "### BESTILLINGSPORTALEN FRONT PAGE ###" -ForegroundColor Yellow
+    try {
+        # The steps before this may leave the default PnP connection on another site
+        ConnectPnP $requestsSiteUrl
+        $frontPageArgs = @{
+            SiteConnection = Get-PnPConnection
+            IsUpgrade      = $global:upgrade -or -not $script:requestsSiteCreated
+            TemplateFolder = Split-Path (Join-Path $packageRootPath $templatePath) -Parent
+        }
+        foreach ($result in @(& (Join-Path $PSScriptRoot 'FrontPage.ps1') @frontPageArgs)) {
+            RecordDeployStatus -Component "Front page: $($result.Component)" -Status $result.Status -Detail $result.Detail
+        }
+    }
+    catch {
+        RecordDeployStatus -Component "Front page" -Status 'FAILED' -Detail "$(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). The rest of the deployment is not affected. Run FrontPage.ps1 -IsUpgrade on its own later - see 'Forsiden' in Configuration-guide.md"
+    }
+}
+
 # Gives the service account its access to the requests site: OWNER and MEMBER of the
 # Microsoft 365 group (owner does not imply member, and the approval Logic App's delegated
 # connections and the Teams welcome message run as this account and need actual access), and site collection
@@ -1163,7 +1201,7 @@ $script:deployReportPrinted = $false
 function RecordDeployStatus {
     param(
         [Parameter(Mandatory = $true)][string]$Component,
-        [Parameter(Mandatory = $true)][ValidateSet('OK', 'FAILED', 'WARNING', 'SKIPPED')][string]$Status,
+        [Parameter(Mandatory = $true)][ValidateSet('OK', 'FAILED', 'WARNING', 'SKIPPED', 'INFO')][string]$Status,
         [string]$Detail = ""
     )
     $script:deployReport += [pscustomobject]@{ Component = $Component; Status = $Status; Detail = $Detail }
@@ -1237,6 +1275,7 @@ function WriteDeploymentReport {
             'FAILED' { 'Red' }
             'WARNING' { 'Yellow' }
             'SKIPPED' { 'DarkGray' }
+            'INFO' { 'Cyan' }
         }
         $line = "  [{0,-7}] {1}" -f $entry.Status, $entry.Component
         if (-not [string]::IsNullOrEmpty($entry.Detail)) { $line += " - $($entry.Detail)" }
@@ -4053,6 +4092,8 @@ if ($SharePointOnly) {
         RecordDeployStatus -Component "SPFx packages" -Status 'SKIPPED'
     }
 
+    ConfigureFrontPage
+
     RegisterProvisionInstance
 
     # Deliberately not stamped: the runbooks and logic apps are not there yet, so the
@@ -4134,6 +4175,8 @@ if ($global:upgrade) {
         Write-Host "Skipping SPFx deployment" -ForegroundColor Yellow
         RecordDeployStatus -Component "SPFx packages" -Status 'SKIPPED'
     }
+
+    ConfigureFrontPage
 
     RegisterProvisionInstance
 
@@ -4260,6 +4303,8 @@ else {
     Write-Host "Skipping SPFx deployment" -ForegroundColor Yellow
     RecordDeployStatus -Component "SPFx packages" -Status 'SKIPPED'
 }
+
+ConfigureFrontPage
 
 RegisterProvisionInstance
 
