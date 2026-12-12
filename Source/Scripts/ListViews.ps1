@@ -259,6 +259,8 @@ function KeepChangedViews($TemplateLists, $Language) {
 
 # Removes the views earlier versions of the template left behind, when nobody has changed them.
 function RemoveLeftoverViews($TemplateLists) {
+    # Old views the menu links to are kept and reported together on one OK line: they do no harm.
+    $keptForMenu = [System.Collections.Generic.List[string]]::new()
     foreach ($templateList in $TemplateLists) {
         try {
             $list = GetList $templateList.Title
@@ -277,7 +279,7 @@ function RemoveLeftoverViews($TemplateLists) {
                 }
                 # The menu links to AllItems.aspx - removing the view there would break the link.
                 if ($view.ServerRelativeUrl -match '/AllItems\.aspx$') {
-                    AddResult $component 'WARNING' "Kept: the menu links to its address ($($view.ServerRelativeUrl)). Check that '$($templateList.ViewTitle)' is the default view, and delete this one by hand if nobody needs it."
+                    $keptForMenu.Add($templateList.Title)
                     continue
                 }
                 if (-not (MadeByTemplateOrSharePoint $view $templateList $listFields)) {
@@ -293,6 +295,9 @@ function RemoveLeftoverViews($TemplateLists) {
         catch {
             AddResult "views in '$($templateList.Title)'" 'FAILED' (FirstLine $_)
         }
+    }
+    if ($keptForMenu.Count -gt 0) {
+        AddResult 'kept for the menu' 'OK' "Kept $($keptForMenu.Count) old view(s) at AllItems.aspx, because the menu links there: $($keptForMenu -join ', '). They do no harm. Delete them by hand if you want one view per list."
     }
 }
 
