@@ -55,7 +55,7 @@ declare interface IProvisionWebPartsStrings {
   DescriptionFieldDescription: string
   DisplayModeFieldDescription: string
   InviteModeFieldDescription: string
-  InviteAccessLevelFieldDescription: string
+  InviteAccessDescription: string
   ShowSpActionsDescription: string
   ShowAccessPreviewFieldDescription: string
   ShowM365GroupRoleSectionFieldDescription: string
@@ -74,10 +74,6 @@ declare interface IProvisionWebPartsStrings {
   InviteModeFieldLabel: string
   InviteModeSingleLabel: string
   InviteModeMultiLabel: string
-  InviteAccessLevelFieldLabel: string
-  InviteAccessLevelOwnerLabel: string
-  InviteAccessLevelMemberLabel: string
-  InviteAccessLevelAnyoneLabel: string
   PerGuestProfileModeFieldLabel: string
   PerGuestRoleModeFieldLabel: string
   FeatureModeDisabledLabel: string

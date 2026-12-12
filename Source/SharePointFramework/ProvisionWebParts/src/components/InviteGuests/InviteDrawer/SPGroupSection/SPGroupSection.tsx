@@ -70,8 +70,7 @@ const renderOption = (option: IGroupOption) => (
 const PERMISSION_OPTIONS: { key: SPPermissionLevel; labelKey: keyof typeof strings }[] = [
   { key: 'Read', labelKey: 'SPPermissionRead' },
   { key: 'Contribute', labelKey: 'SPPermissionContribute' },
-  { key: 'Edit', labelKey: 'SPPermissionEdit' },
-  { key: 'Full Control', labelKey: 'SPPermissionFullControl' }
+  { key: 'Edit', labelKey: 'SPPermissionEdit' }
 ]
 
 const actionLabel = (action: SPGroupActionUI): string => {
