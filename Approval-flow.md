@@ -30,6 +30,8 @@ Rediger listeelementene og endre verdien etter behov:
 
 Når `ProcessProvisionRequest` har opprettet og konfigurert området, sender den et «Område opprettet»-varsel som Teams-kort (`Post_space_created_adaptive_card`) og e-post (`Send_space_created_email`). Mottakeren er den bestillingen ble registrert på vegne av (`RequestedBy`), ellers bestilleren (`Author`). Se [Teams-kortene](#teams-kortene).
 
+Feiler e-posten, prøver Logic Appen opptil fem ganger til, med ett til fem minutter mellom forsøkene. Feiler den fortsatt, står feilen i steget `Space_created_email_failed`, og kjøringen fullføres uten e-post. Området er opprettet uansett.
+
 - **`NotifyApproverOnSpaceCreated`** – Når `true`, sendes samme kort og e-post også til godkjenneren av bestillingen (`Approver`). Nyttig når godkjenneren skal sette opp området etterpå, for eksempel med Prosjektportalens oppsettveiviser. Varselet hoppes over når godkjenneren er den samme som bestilleren, og når bestillingen ble automatisk godkjent og derfor ikke har noen godkjenner. Standardverdien er `false`.
 
 ## Klassifisering i godkjenningen
