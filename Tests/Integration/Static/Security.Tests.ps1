@@ -31,7 +31,7 @@ Describe 'Tenant-detaljer' -Tag Static {
         $guidPattern = '\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b'
         $sourceGuids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($f in $sourceFiles) {
-            if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -gt 5MB) { continue }
+            if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f -Force).Length -gt 5MB) { continue }
             foreach ($m in [regex]::Matches((Get-Content -LiteralPath $f -Raw), $guidPattern)) { $null = $sourceGuids.Add($m.Value) }
         }
         $company = 'puzzle' + 'part'
