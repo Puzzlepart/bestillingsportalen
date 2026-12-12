@@ -9,6 +9,10 @@
 # - Everything a test creates is written to the run's ledger (created.jsonl). Cleanup only
 #   moves things to a recycle bin, and only after the user has approved the list.
 #
+# Functions that return a list return it as one array (return , $list), so an empty list or a
+# list of one stays a list. Call them without @(...) and do not pipe them on: @(Get-BpGroupsByAlias)
+# is a list holding the list, and its Count is always 1. STAT-KIT-10 checks this.
+#
 # PowerShell 7. PnP.PowerShell and the Azure CLI are only needed for the levels that run
 # against a tenant; the functions the Static level uses need neither.
 
@@ -580,7 +584,12 @@ function Save-BpSnapshot {
 
 function Read-BpSnapshot {
     param([Parameter(Mandatory)][string]$Path)
-    return Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+    # Dates stay text, as Get-BpSnapshot read them. Without -DateKind String (PowerShell 7.5),
+    # ConvertFrom-Json turns '2026-12-12T20:54:44+01:00' into a DateTime, and "$value" is then
+    # '12/12/2026 20:54:44'. Compare a snapshot read from a file with one read from a file.
+    $json = Get-Content -LiteralPath $Path -Raw -Encoding utf8
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { return $json | ConvertFrom-Json -AsHashtable -DateKind String }
+    return $json | ConvertFrom-Json -AsHashtable
 }
 
 # What differs between two snapshots, as FEIL (the run left something changed) or INFO

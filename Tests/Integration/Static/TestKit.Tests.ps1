@@ -59,7 +59,7 @@ Describe 'BP.TestKit' -Tag Static {
 
     AfterAll {
         foreach ($f in 'New-BpFakeItem', 'Get-PnPListItem', 'Set-PnPListItem', 'Invoke-PnPGraphMethod', 'Remove-PnPTenantSite', 'Remove-PnPListItem', 'Remove-PnPPage') {
-            Remove-Item -LiteralPath "function:global:$f" -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath "Function:\$f") { Remove-Item -LiteralPath "Function:\$f" }
         }
         Remove-Variable -Name BpFake -Scope Global -ErrorAction SilentlyContinue
     }
@@ -100,7 +100,7 @@ Describe 'BP.TestKit' -Tag Static {
         foreach ($case in $cases) {
             $c = & $validConfig
             foreach ($k in $case.Change.Keys) { $c[$k] = $case.Change[$k] }
-            @(Test-BpTestConfig -Config $c | Where-Object { $_ -like $case.Expect }).Count | Should -Be 1 -Because "$($case.Change | ConvertTo-Json -Compress) skal gi '$($case.Expect)'"
+            @((Test-BpTestConfig -Config $c) | Where-Object { $_ -like $case.Expect }).Count | Should -Be 1 -Because "$($case.Change | ConvertTo-Json -Compress) skal gi '$($case.Expect)'"
         }
 
         { Import-BpTestConfig -Path (Join-Path $TestDrive 'finnes-ikke.psd1') } | Should -Throw -ExpectedMessage '*tests.example.psd1*'
@@ -246,6 +246,21 @@ Describe 'BP.TestKit' -Tag Static {
         $text.Count | Should -Be 5 -Because ($text -join "`n")
     }
 
+    It 'STAT-KIT-11: en dato i et øyeblikksbilde er lik etter lagring' {
+        $snapshot = @{
+            Settings = @{ InstalledDate = '2026-12-12T20:54:44.4832010+01:00' }
+            Lists    = @{}; Columns = @{}; Rows = @{}; Pages = @()
+        }
+        $path = Join-Path ([IO.Path]::GetTempPath()) "bptest-snapshot-$([guid]::NewGuid()).json"
+        try {
+            Save-BpSnapshot -Snapshot $snapshot -Path $path
+            $before = Read-BpSnapshot -Path $path
+            "$($before.Settings.InstalledDate)" | Should -Be '2026-12-12T20:54:44.4832010+01:00'
+            Compare-BpSnapshot -Before $before -After (Read-BpSnapshot -Path $path) | Should -BeNullOrEmpty
+        }
+        finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
+    }
+
     It 'STAT-KIT-08: sjekklisten fra Test-Installation leses' {
         $lines = @(
             '################## POST-INSTALLATION CHECKLIST ###################'
@@ -289,5 +304,30 @@ throw 'skal ikke kjøres'
         Get-Pauses | Should -Be @(1, 2)
         { Get-BpScriptText -Path $script -Function 'Get-Triple' } | Should -Throw -ExpectedMessage '*Get-Triple*'
         { Get-BpScriptText -Path $script -Variable 'finnesIkke' } | Should -Throw -ExpectedMessage '*finnesIkke*'
+    }
+
+    It 'STAT-KIT-10: lister fra testverktøyet pakkes ikke inn en gang til' {
+        # Functions in the module that return a list as one array: return , $list
+        $isFunction = { param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] }
+        $isCommaReturn = { param($a) $a -is [System.Management.Automation.Language.ReturnStatementAst] -and "$($a.Pipeline.Extent.Text)" -match '^\s*,' }
+        $kitAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'BP.TestKit.psm1'), [ref]$null, [ref]$null)
+        $listFunctions = @($kitAst.FindAll($isFunction, $true) | Where-Object { $_.Body.Find($isCommaReturn, $true) } | ForEach-Object Name)
+        $listFunctions | Should -Contain 'Get-BpGroupsByAlias'
+        $listFunctions | Should -Contain 'Restore-BpChanges'
+
+        # @(Get-BpGroupsByAlias ...) and Get-BpGroupsByAlias ... | Where-Object get one item: the whole
+        # list. Then .Count is always 1. Piping straight into Should is fine.
+        $isPipeline = { param($a) $a -is [System.Management.Automation.Language.PipelineAst] }
+        $found = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Include '*.ps1', '*.psm1') {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+            foreach ($p in $ast.FindAll($isPipeline, $true)) {
+                $first = $p.PipelineElements[0]
+                if ($first -isnot [System.Management.Automation.Language.CommandAst] -or $first.GetCommandName() -notin $listFunctions) { continue }
+                $wrapped = $p.Parent.Parent -is [System.Management.Automation.Language.ArrayExpressionAst] -and $p.Parent.Statements.Count -eq 1
+                $piped = @($p.PipelineElements | Select-Object -Skip 1 | Where-Object { $_ -isnot [System.Management.Automation.Language.CommandAst] -or $_.GetCommandName() -ne 'Should' }).Count -gt 0
+                if ($wrapped -or $piped) { "$($file.Name):$($p.Extent.StartLineNumber): $($p.Extent.Text)" }
+            }
+        }
+        $found | Should -BeNullOrEmpty
     }
 }

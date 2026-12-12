@@ -140,6 +140,12 @@ try {
         $failed += $static.FailedCount
         # The Static tests import their own copy of the module: load it again for the report
         Import-Module $kit -Force
+        # The Static tests fake PnP commands as functions. A fake left behind would hide the real
+        # cmdlet from the tenant tests in this process, so remove any that are left
+        foreach ($f in @(Get-ChildItem -Path Function:\ | Where-Object { $_.Name -match '-PnP|^New-BpFake' })) {
+            Write-Warning "Fjerner den falske kommandoen $($f.Name) fra Static før tenant-testene"
+            Remove-Item -LiteralPath "Function:\$($f.Name)"
+        }
     }
 
     if ($tenantTags) {
@@ -147,11 +153,13 @@ try {
         $exclude = @($ExcludeTag)
         if (-not $AllowTenantWide) { $exclude += 'TenantWide' }
         $run = Connect-BpTestTenant
-        $config = $run.Config
+        # Not $config: names in PowerShell ignore case, so $config is the [string]$Config parameter,
+        # and the hashtable would turn into the text 'System.Collections.Hashtable'
+        $cfg = $run.Config
 
         # What the run will do, before anything is changed
         $cases = @($catalog.Cases | Where-Object { -not $_.Planned -and $_.Level -in $include -and -not @($_.Tags | Where-Object { $_ -in $exclude }) })
-        Write-Host "`nKjøring $RunId mot $($config.TenantName) - $($cases.Count) tilfeller, omtrent $(($cases | ForEach-Object { [int]$_.Minutes } | Measure-Object -Sum).Sum) minutter:" -ForegroundColor Yellow
+        Write-Host "`nKjøring $RunId mot $($cfg.TenantName) - $($cases.Count) tilfeller, omtrent $(($cases | ForEach-Object { [int]$_.Minutes } | Measure-Object -Sum).Sum) minutter:" -ForegroundColor Yellow
         foreach ($c in $cases) {
             $flag = if ($c.Tags) { " [$(@($c.Tags) -join ', ')]" } else { '' }
             Write-Host ("  {0,-14} {1}{2}" -f $c.Id, $c.Title, $flag)
@@ -159,8 +167,8 @@ try {
         }
         $disruptive = @($cases | Where-Object { 'Disruptive' -in @($_.Tags) })
         if ($disruptive) { Write-Host "`nDe $($disruptive.Count) Disruptive-tilfellene kjøres til slutt og endrer i noen minutter innstillinger alle bestillinger i installasjonen bruker. Utelat dem med -ExcludeTag Disruptive." -ForegroundColor Yellow }
-        $answer = Read-Host "`nSkriv navnet på tenanten ($($config.TenantName)) for å starte"
-        if ($answer.Trim() -cne $config.TenantName) { Write-Host 'Avbrutt. Ingenting er endret.' -ForegroundColor Yellow; exit 1 }
+        $answer = Read-Host "`nSkriv navnet på tenanten ($($cfg.TenantName)) for å starte"
+        if ($answer.Trim() -cne $cfg.TenantName) { Write-Host 'Avbrutt. Ingenting er endret.' -ForegroundColor Yellow; exit 1 }
         if ($AllowTenantWide -and @($cases | Where-Object { 'TenantWide' -in @($_.Tags) })) {
             Write-Host "`nTenantWide-tilfellene endrer ClassificationList i Entra ID for HELE tenanten i ca. 5 minutter. Alle grupper som lages i tenanten i den tiden, kan få klassene." -ForegroundColor Red
             if ((Read-Host 'Skriv ja for å ta dem med').Trim() -cne 'ja') { Write-Host 'Avbrutt. Ingenting er endret.' -ForegroundColor Yellow; exit 1 }
@@ -181,7 +189,7 @@ try {
         }
         finally {
             try {
-                $restored = @(Restore-BpChanges)
+                $restored = Restore-BpChanges
                 if ($restored.Count) { Write-Host "Satte tilbake $($restored.Count) endring(er)." -ForegroundColor Green }
             }
             catch {
@@ -193,7 +201,7 @@ try {
             $tenant.Tests | ForEach-Object { $allTests.Add($_) }
             $failed += $tenant.FailedCount
         }
-        $notes.Add("Tenant: $($config.TenantName). Opprettet: created.jsonl. Endringer: changes.json.")
+        $notes.Add("Tenant: $($cfg.TenantName). Opprettet: created.jsonl. Endringer: changes.json.")
 
         $cleanupResult = Invoke-BpTestCleanup
         if (-not $cleanupResult.Approved) { $notes.Add("Ikke ryddet ennå: Invoke-BpIntegrationTests.ps1 -Cleanup -RunId $RunId") }

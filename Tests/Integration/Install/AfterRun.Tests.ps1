@@ -13,14 +13,15 @@ Describe 'Etter kjøringen' -Tag Install {
         if (-not (Test-Path -LiteralPath $beforePath)) { Set-ItResult -Skipped -Because 'INST-SNAP-01 tok ikke noe øyeblikksbilde før kjøringen'; return }
 
         $null = Restore-BpChanges
-        $after = Get-BpSnapshot
-        Save-BpSnapshot -Snapshot $after -Path (Join-Path $run.Folder 'snapshot-after.json')
+        # Both snapshots are read back from their files, so a value goes through the same steps
+        $afterPath = Join-Path $run.Folder 'snapshot-after.json'
+        Save-BpSnapshot -Snapshot (Get-BpSnapshot) -Path $afterPath
 
         # What the run made itself is in the ledger, and is left for cleanup
-        $ledger = @(Get-BpLedger -Path $run.LedgerPath)
+        $ledger = Get-BpLedger -Path $run.LedgerPath
         $ignoreRows = @($ledger | Where-Object Kind -eq 'ListItem' | ForEach-Object { "$($_.List)|$($_.Id)" })
         $ignorePages = @($ledger | Where-Object Kind -eq 'Page' | ForEach-Object { Split-Path -Leaf $_.Url })
-        $diff = @(Compare-BpSnapshot -Before (Read-BpSnapshot -Path $beforePath) -After $after -IgnoreRows $ignoreRows -IgnorePages $ignorePages)
+        $diff = Compare-BpSnapshot -Before (Read-BpSnapshot -Path $beforePath) -After (Read-BpSnapshot -Path $afterPath) -IgnoreRows $ignoreRows -IgnorePages $ignorePages
         $diff | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $run.Folder 'snapshot-diff.json') -Encoding utf8
 
         $info = @($diff | Where-Object Severity -eq 'INFO')

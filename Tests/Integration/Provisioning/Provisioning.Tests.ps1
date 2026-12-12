@@ -41,7 +41,7 @@ Describe 'Bestillinger' -Tag Provisioning {
             Write-BpTestFact -CaseId $Order.CaseId -Text "feilet etter ca. $minutes min"
             $minutes | Should -BeLessThan 10 -Because 'Graph avviser klassen med en gang, så bestillingen skal ikke prøve flere kandidater'
             # Nothing is left: no group with the alias, and no site
-            @(Get-BpGroupsByAlias -Alias $Order.Alias).Count | Should -Be 0
+            (Get-BpGroupsByAlias -Alias $Order.Alias).Count | Should -Be 0
             Get-PnPTenantSite -Identity $Order.SiteUrl -Connection (Get-BpConnection) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
         }
     }
@@ -251,18 +251,18 @@ Describe 'Bestillinger' -Tag Provisioning {
         It 'PROV-DTS-01: ugyldig DefaultTeamSettings stopper teambestillingen før gruppen lages' {
             $result = Use-BpSettings -Values ([ordered]@{ DefaultTeamSettings = '{"memberSettings":' }) -ScriptBlock {
                 $order = New-BpTestOrder -CaseId 'PROV-DTS-01' -SpaceTypeInternal 'Microsoft Teams Team'
-                @{ Order = $order; Done = @(Wait-BpTestOrder -Id $order.Id -TimeoutMinutes 10)[0] }
+                @{ Order = $order; Done = (Wait-BpTestOrder -Id $order.Id -TimeoutMinutes 10)[0] }
             }
             $null = Get-Facts $result.Order
             $result.Done.Status | Should -Be 'Space Creation Failed'
             $result.Done.StatusReason | Should -Match 'Invalid DefaultTeamSettings'
-            @(Get-BpGroupsByAlias -Alias $result.Order.Alias).Count | Should -Be 0
+            (Get-BpGroupsByAlias -Alias $result.Order.Alias).Count | Should -Be 0
         }
 
         It 'PROV-APPR-01: godkjenning uten mottaker gir Not Submitted, ikke Rejected' {
             $result = Use-BpSettings -Values ([ordered]@{ ApproverEmail = ''; PostToTeams = 'false' }) -ScriptBlock {
                 $order = New-BpTestOrder -CaseId 'PROV-APPR-01' -SpaceTypeInternal 'Office 365 Group' -Status Submitted
-                @{ Order = $order; Done = @(Wait-BpTestOrder -Id $order.Id -TimeoutMinutes 10 -Until 'Not Submitted', 'Rejected', 'Approved', 'Space Created', 'Space Creation Failed')[0] }
+                @{ Order = $order; Done = (Wait-BpTestOrder -Id $order.Id -TimeoutMinutes 10 -Until 'Not Submitted', 'Rejected', 'Approved', 'Space Created', 'Space Creation Failed')[0] }
             }
             Write-BpTestFact -CaseId 'PROV-APPR-01' -Text "$($result.Done.Status): $($result.Done.Comments)"
             $result.Done.Status | Should -Be 'Not Submitted'
@@ -272,7 +272,7 @@ Describe 'Bestillinger' -Tag Provisioning {
         It 'PROV-F10-02: klasse utenfor ClassificationList uten språkrunbooken' {
             $result = Use-BpSettings -Values ([ordered]@{ EnableGroupLanguageRetry = 'false'; ApplyClassificationToSpace = 'true' }) -ScriptBlock {
                 $order = New-BpTestOrder -CaseId 'PROV-F10-02' -SpaceTypeInternal 'Office 365 Group' -Fields @{ Classification = $unlisted }
-                @{ Order = $order; Done = @(Wait-BpTestOrder -Id $order.Id -TimeoutMinutes 10)[0] }
+                @{ Order = $order; Done = (Wait-BpTestOrder -Id $order.Id -TimeoutMinutes 10)[0] }
             }
             $null = Get-Facts $result.Order
             Assert-FailedFast $result.Order $result.Done

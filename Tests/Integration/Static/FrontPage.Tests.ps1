@@ -11,13 +11,29 @@ Describe 'FrontPage.ps1' -Tag Static {
         $fpListId = '11111111-1111-1111-1111-111111111111'
         $fpViewId = '22222222-2222-2222-2222-222222222222'
 
-        class FpFakeText { [int]$ControlType = 4 }
-        class FpFakeWebPart { [string]$WebPartId; [string]$PropertiesJson = '{}'; [int]$ControlType = 3 }
+        class FpFakeText { [int]$ControlType = 4; $Section; $Column; [int]$Order }
+        class FpFakeWebPart { [string]$WebPartId; [string]$PropertiesJson = '{}'; [int]$ControlType = 3; $Section; $Column; [int]$Order }
         function New-FpWebPart($Id, $Properties = '{}') { $w = [FpFakeWebPart]::new(); $w.WebPartId = $Id; $w.PropertiesJson = $Properties; $w }
-        function New-FpPage($ViewId) {
-            [pscustomobject]@{ Controls = @(
-                    [FpFakeText]::new(), (New-FpWebPart $fpIds.QuickLinks), (New-FpWebPart $fpIds.Order),
-                    (New-FpWebPart $fpIds.List "{`"selectedListId`":`"$fpListId`",`"selectedViewId`":`"$ViewId`"}"), (New-FpWebPart $fpIds.QuickLinks)) }
+        # A page with the layout of a design in FrontPage.psd1 (Layouts), as the template makes it:
+        # '<section type>:<background>:<web parts>' for each section, top to bottom
+        function New-FpPage($ViewId, [int]$Design = $manifest.Design) {
+            $controls = [System.Collections.Generic.List[object]]::new()
+            $sections = "$($manifest.Layouts[$Design])" -split '\|'
+            for ($s = 0; $s -lt $sections.Count; $s++) {
+                $type, $background, $parts = $sections[$s] -split ':'
+                $section = [pscustomobject]@{ Order = $s + 1; Type = $type; ZoneEmphasis = [int]$background }
+                $names = @($parts -split ',')
+                for ($c = 0; $c -lt $names.Count; $c++) {
+                    $control = switch ($names[$c]) {
+                        'Text' { [FpFakeText]::new() }
+                        'List' { New-FpWebPart $fpIds.List "{`"selectedListId`":`"$fpListId`",`"selectedViewId`":`"$ViewId`"}" }
+                        default { New-FpWebPart $fpIds[$_] }
+                    }
+                    $control.Section = $section; $control.Column = [pscustomobject]@{ Order = $c + 1 }; $control.Order = 1
+                    $controls.Add($control)
+                }
+            }
+            [pscustomobject]@{ Controls = $controls.ToArray() }
         }
         function New-FpHome { [pscustomobject]@{ Controls = @($manifest.DefaultHomeWebParts | ForEach-Object { New-FpWebPart $_ }) } }
 
@@ -33,6 +49,7 @@ Describe 'FrontPage.ps1' -Tag Static {
             $fp.PageThrows = 0
             $fp.TemplateOmitsOrder = $false
             $fp.TemplateThrows = $false
+            $fp.PageVersion = '1.0'
         }
 
         function Get-PnPWeb { [CmdletBinding()] param($Includes, $Connection) [pscustomobject]@{ Language = $fp.Lcid } }
@@ -45,7 +62,7 @@ Describe 'FrontPage.ps1' -Tag Static {
         function Get-PnPListItem {
             [CmdletBinding()] param($List, $Query, $Connection, $PageSize)
             $name = [regex]::Match("$Query", "<Value Type='File'>([^<]+)</Value>").Groups[1].Value
-            if ($fp.Pages.ContainsKey($name)) { [pscustomobject]@{ FieldValues = @{ FileLeafRef = $name } } }
+            if ($fp.Pages.ContainsKey($name)) { [pscustomobject]@{ FieldValues = @{ FileLeafRef = $name; _UIVersionString = $fp.PageVersion } } }
         }
         function Get-PnPList { [CmdletBinding()] param($Identity, $Connection) if ("$Identity" -in 'Provisioning Requests', $fpListId) { [pscustomobject]@{ Id = $fpListId; Title = 'Provisioning Requests' } } }
         function Get-PnPView { [CmdletBinding()] param($List, $Connection, $Identity) $fp.Views.ToArray() }
@@ -66,6 +83,8 @@ Describe 'FrontPage.ps1' -Tag Static {
             if ($fp.TemplateThrows) { throw 'Template error X' }
         }
         function Remove-PnPPage { [CmdletBinding()] param($Identity, [switch]$Recycle, [switch]$Force, $Connection) $fp.Calls.Add("Remove-PnPPage $Identity recycle=$Recycle"); $fp.Pages.Remove("$Identity") }
+        function Get-PnPRecycleBinItem { [CmdletBinding()] param([switch]$FirstStage, $Connection) }
+        function Restore-PnPRecycleBinItem { [CmdletBinding()] param($Identity, [switch]$Force, $Connection) $fp.Calls.Add("Restore-PnPRecycleBinItem $Identity") }
         function Get-PnPHomePage { [CmdletBinding()] param($Connection) $fp.Home }
         function Set-PnPHomePage { [CmdletBinding()] param($RootFolderRelativeUrl, $Connection) $fp.Calls.Add("Set-PnPHomePage $RootFolderRelativeUrl"); $fp.Home = $RootFolderRelativeUrl }
 
@@ -154,5 +173,27 @@ Describe 'FrontPage.ps1' -Tag Static {
         $r.Page.Status | Should -Be 'WARNING'
         $r.Page.Detail | Should -Match 'Template error X'
         $r.Calls | Should -Match 'Set-PnPHomePage'
+    }
+
+    It 'STAT-FP-10: en urørt side med eldre design byttes ut, med samme visning' {
+        $fp.Views.Add([pscustomobject]@{ Id = [guid]$fpViewId; Title = 'Enkel visning'; PersonalView = $false })
+        $fp.Pages[$manifest.PageName] = New-FpPage $fpViewId -Design ($manifest.Design - 1)
+        $fp.Home = "SitePages/$($manifest.PageName)"
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $r.Calls | Should -Match "^Remove-PnPPage $([regex]::Escape($manifest.PageName)) recycle=True;Invoke view=$fpViewId "
+        $r.Page.Status | Should -Be 'OK'
+        $r.Page.Detail | Should -Match "^Replaced .*design $($manifest.Design)"
+        $fp.Views.Count | Should -Be 1
+    }
+
+    It 'STAT-FP-11: en endret side med eldre design beholdes, med INFO om -Replace' {
+        $fp.Views.Add([pscustomobject]@{ Id = [guid]$fpViewId; Title = 'Enkel visning'; PersonalView = $false })
+        $fp.Pages[$manifest.PageName] = New-FpPage $fpViewId -Design ($manifest.Design - 1)
+        $fp.PageVersion = '2.0'
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $fp.Calls.Count | Should -Be 0
+        $r.Page.Detail | Should -Match '^Kept'
+        ($r.All | Where-Object Component -eq 'design').Status | Should -Be 'INFO'
+        ($r.All | Where-Object Component -eq 'design').Detail | Should -Match '-Replace'
     }
 }

@@ -78,8 +78,12 @@ Describe 'Tenant-detaljer' -Tag Static {
         $local = Join-Path $root 'tests.local.psd1'
         if (Test-Path -LiteralPath $local) {
             $values = Import-PowerShellDataFile -LiteralPath $local
+            # A value that is also in the example, such as the resource group Bestillingsportalen, is
+            # the solution's own default name and not a detail of the tenant
+            $example = Get-Content -LiteralPath (Join-Path $root 'tests.example.psd1') -Raw -Encoding utf8
             $secrets = @('TenantId', 'TenantName', 'SiteUrl', 'PnPClientId', 'SubscriptionId', 'ResourceGroup', 'HubSiteId') |
-                ForEach-Object { "$($values[$_])".Trim() } | Where-Object { $_.Length -ge 6 }
+                ForEach-Object { "$($values[$_])".Trim() } |
+                Where-Object { $_.Length -ge 6 -and $example.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -lt 0 }
             $found = foreach ($path in $texts.Keys) { foreach ($s in $secrets) { if ($texts[$path].IndexOf($s, [StringComparison]::OrdinalIgnoreCase) -ge 0) { "${path}: en verdi fra tests.local.psd1" } } }
             @($found | Select-Object -Unique) | Should -BeNullOrEmpty
         }

@@ -162,6 +162,24 @@
             Guards   = @('testsettet')
         }
         @{
+            Id       = 'STAT-KIT-10'
+            Level    = 'Static'
+            Title    = 'Lister fra testverktøyet pakkes ikke inn en gang til'
+            Changes  = 'Ingenting'
+            Expected = 'Ingen test eller hjelpefunksjon legger en liste fra BP.TestKit i @(...) eller sender den videre i en pipe. Da blir .Count alltid 1, og en test som venter 0 grupper, feiler.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-11'
+            Level    = 'Static'
+            Title    = 'En dato i et øyeblikksbilde er lik etter lagring'
+            Changes  = 'Ingenting (en midlertidig fil)'
+            Expected = 'En ISO-dato lagres og leses som samme tekst, og to øyeblikksbilder lest fra fil har ingen forskjeller.'
+            Cleanup  = 'Filen slettes'
+            Guards   = @('testsettet')
+        }
+        @{
             Id       = 'STAT-F08-01'
             Level    = 'Static'
             Title    = 'Graph svarer 404 på en ny gruppe to ganger'
@@ -377,6 +395,24 @@
             Expected = 'WARNING med feilen fra malen, og forsiden byttes.'
             Cleanup  = 'Ingen'
             Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-10'
+            Level    = 'Static'
+            Title    = 'En urørt side med eldre design byttes ut'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'En side med eldre design i versjon 1.0 legges i papirkurven og lages på nytt med samme visning. Resultatet er OK og nevner designet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#110')
+        }
+        @{
+            Id       = 'STAT-FP-11'
+            Level    = 'Static'
+            Title    = 'En endret side med eldre design beholdes'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'En side med eldre design som er endret på området (versjon 2.0), står urørt. INFO sier at -Replace bytter den ut.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#110')
         }
 
         # ------------------------------------------------------------------
