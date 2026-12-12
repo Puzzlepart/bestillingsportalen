@@ -468,6 +468,47 @@
                                             "actions": {
                                                 "Check_teams_template": {
                                                     "actions": {
+                                                        "Parse_Teamify_JSON": {
+                                                            "runAfter": {
+                                                                "Wait_for_group_to_teamify": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "type": "ParseJson",
+                                                            "inputs": {
+                                                                "content": "@if(equals(actions('Teamify_Group')?['status'], 'Succeeded'), actions('Teamify_Group')?['outputs']?['body'], actions('Get_existing_team')?['outputs']?['body'])",
+                                                                "schema": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
+                                                                        },
+                                                                        "displayName": {
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
+                                                                        },
+                                                                        "internalId": {
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
+                                                                        },
+                                                                        "webUrl": {
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            "description": "The team that Set_ChannelID_variable and Set_TeamURL_variable read internalId and webUrl from: the response from Teamify_Group, or from Get_existing_team when Teamify_Group failed because the team already existed. When the team already exists, Teamify_Group can also answer 201 with only the settings it sent and null for the rest, so the schema checks only the properties used and allows null."
+                                                        },
                                                         "Set_TeamsTemplateOperation_variable_-_standard": {
                                                             "runAfter": {},
                                                             "type": "SetVariable",
