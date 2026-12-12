@@ -4,10 +4,11 @@
     the page itself, and - by fixed rules - the site's front page.
 
 .DESCRIPTION
-    The page is SitePages/Bestillingsportalen.aspx, made from Templates/FrontPage.xml: an
-    introduction, links to bestillingsportalen.no, the order web part, the most recent
-    requests and links to the lists an administrator uses. The names, the web parts, the
-    view and the texts in each language are in FrontPage.psd1.
+    The page is SitePages/Bestillingsportalen.aspx, made from Templates/FrontPage.xml: a
+    banner, how to order next to the order web part, projects in Prosjektportalen, links to
+    bestillingsportalen.no and to the lists an administrator uses, and the most recent
+    requests. The names, the designs, the web parts, the view and the texts in each language
+    are in FrontPage.psd1.
 
     deploy.ps1 runs the script after the SPFx packages are deployed, because the order web
     part must be in the app catalog when the page is made. In this order:
@@ -20,6 +21,14 @@
                   the changes made to it on the site stay. The script only checks that the
                   view the list web part on the page shows is still in the list (by id, so
                   a view that was only renamed is fine).
+
+                  The one exception is a page in an older design (Layouts in FrontPage.psd1)
+                  that is still at version 1.0: FrontPage.ps1 published it and no one has
+                  edited it since. It is replaced with the design FrontPage.xml makes now, at
+                  the same address and with the same view: it goes to the recycle bin, and
+                  steps 3-5 make it again. If the new page cannot be made, the old one is
+                  restored from the recycle bin. A page that has been edited keeps its
+                  design, with an INFO; -Replace replaces it anyway.
 
     3. View       The view 'Enkel visning' ('Simple view' in English) in 'Provisioning
                   Requests': title, status, type and created, the newest first, 10 rows.
@@ -52,6 +61,11 @@
     only if Home.aspx is the front page and has not been changed. Use it whenever you run
     the script on its own, so a front page the site has chosen stays.
 
+.PARAMETER Replace
+    Replace the page even if it has been edited on the site: it goes to the recycle bin,
+    with the changes made to it, and is made again from FrontPage.xml. The front page is
+    not changed, because the address stays the same.
+
 .PARAMETER TemplateFolder
     The folder with FrontPage.xml. Default: ..\Templates, next to this folder.
 
@@ -66,6 +80,7 @@
 param(
     [Parameter(Mandatory = $true)]$SiteConnection,
     [switch]$IsUpgrade,
+    [switch]$Replace,
     [string]$TemplateFolder = (Join-Path (Split-Path $PSScriptRoot -Parent) 'Templates')
 )
 
@@ -113,14 +128,54 @@ function GetTexts {
 # Whether the page is in Site Pages. An empty answer means it is not there; a timeout or
 # any other error stops the script. Get-PnPPage cannot tell the two apart, and a page
 # taken for missing would be made over a customer's page - or moved to the recycle bin.
-function PageExists([string]$Name) {
+function PageItem([string]$Name) {
     $query = "<View><Query><Where><Eq><FieldRef Name='FileLeafRef'/><Value Type='File'>$Name</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
-    @(Get-PnPListItem -List 'SitePages' -Query $query -Connection $SiteConnection | Where-Object { $null -ne $_ }).Count -gt 0
+    @(Get-PnPListItem -List 'SitePages' -Query $query -Connection $SiteConnection | Where-Object { $null -ne $_ })[0]
+}
+
+function PageExists([string]$Name) {
+    $null -ne (PageItem $Name)
+}
+
+# The version of the page in Site Pages. A page FrontPage.ps1 made and no one has edited
+# is at 1.0: published once. Saving it in the browser makes 1.1, publishing it 2.0.
+function PageVersion([string]$Name) {
+    "$((PageItem $Name).FieldValues['_UIVersionString'])"
+}
+
+# The layout of the page, as in Layouts in FrontPage.psd1: '<section type>:<background>:
+# <web parts>' for each section, top to bottom, the web parts column by column. A web part
+# that is not in RequiredWebParts is given by its id.
+function PageLayout($Page) {
+    $names = @{}
+    foreach ($key in $manifest.RequiredWebParts.Keys) { $names[(NormalizeId $manifest.RequiredWebParts[$key])] = $key }
+    $sections = @($Page.Controls | ForEach-Object { $_.Section } | Sort-Object Order -Unique)
+    @(foreach ($section in $sections) {
+            $controls = @($Page.Controls | Where-Object { $_.Section.Order -eq $section.Order } | Sort-Object { $_.Column.Order }, Order | ForEach-Object {
+                    if (IsText $_) { 'Text' }
+                    else { $id = NormalizeId $_.WebPartId; if ($names.ContainsKey($id)) { $names[$id] } else { $id } }
+                })
+            "$($section.Type):$([int]$section.ZoneEmphasis):$($controls -join ',')"
+        }) -join '|'
+}
+
+# The design of the page by its layout, or nothing for a layout of its own.
+function PageDesign($Page) {
+    $layout = PageLayout $Page
+    @($manifest.Layouts.Keys | Where-Object { $manifest.Layouts[$_] -eq $layout })[0]
 }
 
 # The page, or nothing if it is not there. Errors stop the script.
 function GetPage([string]$Name) {
     if (PageExists $Name) { Get-PnPPage -Identity $Name -Connection $SiteConnection -ErrorAction Stop }
+}
+
+# The ids of the views the list web parts on the page show.
+function PageViewIds($Page) {
+    foreach ($control in @($Page.Controls | Where-Object { (NormalizeId $_.WebPartId) -eq (NormalizeId $manifest.RequiredWebParts.List) })) {
+        $viewId = "$(("$($control.PropertiesJson)" | ConvertFrom-Json).selectedViewId)"
+        if (-not [string]::IsNullOrWhiteSpace($viewId)) { NormalizeId $viewId }
+    }
 }
 
 # The views the list web parts on the page show that are no longer in their list. A web
@@ -197,16 +252,33 @@ if ($language.Missing.Count -gt 0 -or $language.Unsafe.Count -gt 0) {
     return $results
 }
 
-# 2. A page that is there is kept as it is
-$page = GetPage $manifest.PageName
-if ($null -ne $page) {
-    $current = "$(Get-PnPHomePage -Connection $SiteConnection)".TrimStart('/')
-    $frontPageText = if ($current -ieq $pageUrl) { 'it is the front page' } else { "the front page is $current" }
-    AddResult 'page' 'OK' "Kept: $pageUrl exists and is never overwritten ($frontPageText)"
-    if (@(MissingViews $page).Count -gt 0) {
-        AddResult 'view' 'WARNING' $manifest.ViewGoneMessage
+# 2. A page that is there is kept as it is - unless it has an older design and no one has
+#    edited it, or -Replace
+$design = $manifest.Design
+$oldPage = GetPage $manifest.PageName
+$replaceReason = $null
+if ($null -ne $oldPage) {
+    $oldDesign = PageDesign $oldPage
+    $version = PageVersion $manifest.PageName
+    if ($Replace) {
+        $replaceReason = '-Replace'
     }
-    return $results
+    elseif ($null -ne $oldDesign -and $oldDesign -lt $design -and $version -eq '1.0') {
+        $replaceReason = "it has design $oldDesign, and no one has edited it (version 1.0)"
+    }
+    else {
+        $current = "$(Get-PnPHomePage -Connection $SiteConnection)".TrimStart('/')
+        $frontPageText = if ($current -ieq $pageUrl) { 'it is the front page' } else { "the front page is $current" }
+        AddResult 'page' 'OK' "Kept: $pageUrl exists and is never overwritten ($frontPageText)"
+        if ($oldDesign -ne $design) {
+            $what = if ($null -eq $oldDesign) { 'a layout of its own' } else { "design $oldDesign" }
+            AddResult 'design' 'INFO' "$pageUrl keeps $what, because it has been edited on the site (version $version). To get design $design, run FrontPage.ps1 -IsUpgrade -Replace: it moves the page to the recycle bin, with the changes made to it, and makes it again"
+        }
+        if (@(MissingViews $oldPage).Count -gt 0) {
+            AddResult 'view' 'WARNING' $manifest.ViewGoneMessage
+        }
+        return $results
+    }
 }
 
 # 3. The view
@@ -217,8 +289,16 @@ if ($null -eq $list) {
 }
 $viewTitle = $language.Texts.ViewTitle
 $view = $null
-foreach ($candidate in @(Get-PnPView -List $list -Connection $SiteConnection | Where-Object { $_.Title -eq $viewTitle })) {
-    if (-not (Get-PnPProperty -ClientObject $candidate -Property PersonalView -Connection $SiteConnection)) { $view = $candidate; break }
+if ($replaceReason) {
+    # The view the page shows now, also if it has been renamed
+    $shown = @(PageViewIds $oldPage)
+    $view = @(Get-PnPView -List $list -Connection $SiteConnection | Where-Object { (NormalizeId $_.Id) -in $shown })[0]
+    if ($null -ne $view) { $viewTitle = $view.Title }
+}
+if ($null -eq $view) {
+    foreach ($candidate in @(Get-PnPView -List $list -Connection $SiteConnection | Where-Object { $_.Title -eq $viewTitle })) {
+        if (-not (Get-PnPProperty -ClientObject $candidate -Property PersonalView -Connection $SiteConnection)) { $view = $candidate; break }
+    }
 }
 if ($null -ne $view) {
     AddResult 'view' 'OK' "Uses '$viewTitle' ($($view.Id)) in '$($manifest.View.List)', which is there"
@@ -231,12 +311,43 @@ else {
     AddResult 'view' 'INFO' "Would make '$viewTitle' in '$($manifest.View.List)': $($manifest.View.Fields -join ', '), the newest first, $($manifest.View.RowLimit) rows"
 }
 
-# 4. The page
-if (-not $cmdlet.ShouldProcess($pageUrl, 'Make the page from FrontPage.xml')) {
-    AddResult 'page' 'INFO' "Would make $pageUrl from FrontPage.xml, with $($language.Note)"
+# 4. The page. A page that is replaced goes to the recycle bin first, and comes back if the
+#    new one cannot be made.
+$action = if ($replaceReason) { "Replace the page with design $design from FrontPage.xml" } else { 'Make the page from FrontPage.xml' }
+if (-not $cmdlet.ShouldProcess($pageUrl, $action)) {
+    if ($replaceReason) {
+        AddResult 'page' 'INFO' "Would replace $pageUrl with design $design, with $($language.Note), because $($replaceReason): the page would go to the recycle bin and be made again at the same address"
+    }
+    else {
+        AddResult 'page' 'INFO' "Would make $pageUrl from FrontPage.xml, with $($language.Note)"
+    }
     SetFrontPage
     return $results
 }
+$recycled = $null
+if ($replaceReason) {
+    # The id of the page in the recycle bin, to take it back if the new page cannot be made.
+    # Older versions of PnP.PowerShell return no id: then it is the newest item with the
+    # page's name in Site Pages.
+    $removed = Remove-PnPPage -Identity $manifest.PageName -Recycle -Force -Connection $SiteConnection
+    $recycled = if ($removed -and $removed.PSObject.Properties['RecycleBinItemId']) { $removed.RecycleBinItemId }
+    if (-not $recycled) {
+        $recycled = @(Get-PnPRecycleBinItem -FirstStage -Connection $SiteConnection | Where-Object { $_.LeafName -eq $manifest.PageName -and $_.DirName -match '/SitePages$' } | Sort-Object DeletedDate -Descending)[0].Id
+    }
+}
+
+# Takes back the page that was replaced, after the new one is gone. Returns what happened.
+function RestoreOldPage {
+    try {
+        if (-not $recycled) { throw 'its id in the recycle bin was not found' }
+        Restore-PnPRecycleBinItem -Identity $recycled -Force -Connection $SiteConnection | Out-Null
+        'The old page is back from the recycle bin'
+    }
+    catch {
+        "The old page could not be taken back ($(FirstLine $_)): restore $($manifest.PageName) from the site's recycle bin"
+    }
+}
+
 $parameters = @{ RecentViewId = "$($view.Id)" }
 foreach ($key in $language.Texts.Keys) { $parameters[$key] = $language.Texts[$key] }
 $templateError = $null
@@ -250,21 +361,31 @@ catch {
 # 5. The page must have every web part - it is never made again
 $page = GetPage $manifest.PageName
 if ($null -eq $page) {
-    AddResult 'page' 'FAILED' "Not made$(if ($templateError) { ": $templateError" } else { ': the template made no page' }). The view '$viewTitle' stays. Run FrontPage.ps1 -IsUpgrade again"
+    $reason = if ($templateError) { $templateError } else { 'the template made no page' }
+    if ($replaceReason) {
+        AddResult 'page' 'FAILED' "Not replaced: $reason. $(RestoreOldPage)"
+        return $results
+    }
+    AddResult 'page' 'FAILED' "Not made: $reason. The view '$viewTitle' stays. Run FrontPage.ps1 -IsUpgrade again"
     return $results
 }
 $missing = @(MissingWebParts $page)
 if ($missing.Count -gt 0) {
     Remove-PnPPage -Identity $manifest.PageName -Recycle -Force -Connection $SiteConnection | Out-Null
+    if ($replaceReason) {
+        AddResult 'page' 'WARNING' "Not replaced: the new page lacked $($missing -join ', '), so it was moved to the recycle bin. $(RestoreOldPage)$(if ($templateError) { ". The template said: $templateError" })"
+        return $results
+    }
     $orderHint = if ($missing -match '^Order ') { ' The order web part is probably not deployed or published in the app catalog yet.' } else { '' }
     AddResult 'page' 'WARNING' "Not made: the page lacked $($missing -join ', '), so it was moved to the recycle bin.$orderHint Run FrontPage.ps1 -IsUpgrade again to make it, with the view '$viewTitle' that stays$(if ($templateError) { ". The template said: $templateError" })"
     return $results
 }
+$made = if ($replaceReason) { "Replaced $pageUrl with design $design, with $($language.Note), because $replaceReason. The old page is in the recycle bin" } else { "Made $pageUrl with $($language.Note)" }
 if ($templateError) {
-    AddResult 'page' 'WARNING' "Made $pageUrl with $($language.Note), but the template reported: $templateError. Check the page"
+    AddResult 'page' 'WARNING' "$made. The template reported: $templateError. Check the page"
 }
 else {
-    AddResult 'page' 'OK' "Made $pageUrl with $($language.Note)"
+    AddResult 'page' 'OK' $made
 }
 
 # 6. The front page

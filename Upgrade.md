@@ -193,7 +193,7 @@ En visning regnes som uendret når den har de samme kolonnene i samme rekkefølg
 
 Har visningen visningsformatering, totaler eller en annen visningstype, for eksempel tavle, regnes den som endret. En kolonne som er slettet fra listen, teller ikke, fordi SharePoint fjerner den fra visningene også. Visninger dere har laget selv med andre navn, røres ikke. En visning på adressen `AllItems.aspx` fjernes aldri, fordi lenkene i menyen går dit.
 
-**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `List views`. En visning som har fått nytt navn, gir en `WARNING`. En endret visning fra en tidligere versjon av malen blir stående, med `OK` og «Kept». Slett den for hånd hvis ingen bruker den.
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `List views`. En visning som har fått nytt navn, gir en `WARNING`. En endret visning fra en tidligere versjon av malen blir stående, med `OK` og «Kept». Slett den for hånd hvis ingen bruker den. Gamle visninger på `AllItems.aspx` står samlet på én linje med `OK` («kept for the menu»). De gjør ingen skade. Slett dem for hånd hvis dere vil ha én visning per liste.
 
 **Hvis sjekken før malen feiler**, stopper `deploy.ps1` før malen anvendes. Da er ingen visning erstattet. Kjør oppgraderingen på nytt.
 
@@ -226,7 +226,9 @@ Set-PnPHomePage -RootFolderRelativeUrl SitePages/Bestillingsportalen.aspx
 
 `Home.aspx` blir aldri endret eller slettet. Malen setter heller ikke lenger forsiden tilbake til `Home.aspx` ved hver oppgradering.
 
-Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang og overskrives aldri. Ikke slett visningen: listen «Siste bestillinger» på forsiden bruker den.
+Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang. Ikke slett visningen: listen «Siste bestillinger» på forsiden bruker den.
+
+Har området siden fra før i et eldre design, og ingen har redigert den, bytter `deploy.ps1` den ut med det nye designet. Har dere redigert den, blir den stående, og oppsummeringen viser en `INFO` om `FrontPage.ps1 -Replace`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden).
 
 **Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Front page`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden) for innholdet, reglene og hvordan du kjører `FrontPage.ps1` alene.
 

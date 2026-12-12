@@ -468,109 +468,73 @@
                                             "actions": {
                                                 "Check_teams_template": {
                                                     "actions": {
-                                                        "Parse_Teamify_JSON": {
+                                                        "Get_team": {
                                                             "runAfter": {
                                                                 "Wait_for_group_to_teamify": [
                                                                     "Succeeded"
                                                                 ]
                                                             },
+                                                            "type": "Http",
+                                                            "inputs": {
+                                                                "authentication": {
+                                                                    "audience": "https://graph.microsoft.com",
+                                                                    "identity": "[variables('uamiId')]",
+                                                                    "type": "ManagedServiceIdentity"
+                                                                },
+                                                                "method": "GET",
+                                                                "uri": "@{variables('GraphURL')}/teams/@{body('Parse_Group_JSON')?['id']}",
+                                                                "retryPolicy": {
+                                                                    "type": "exponential",
+                                                                    "count": 4,
+                                                                    "interval": "PT20S",
+                                                                    "minimumInterval": "PT20S",
+                                                                    "maximumInterval": "PT2M"
+                                                                }
+                                                            },
+                                                            "description": "Fetches the team after the wait, so that internalId and webUrl are set even when Teamify_Group answered 201 with only the settings it sent (this happens when the team already existed). If this action fails, Parse_Teamify_JSON uses the response from Teamify_Group or Get_existing_team instead."
+                                                        },
+                                                        "Parse_Teamify_JSON": {
+                                                            "runAfter": {
+                                                                "Get_team": [
+                                                                    "Succeeded",
+                                                                    "Failed",
+                                                                    "TimedOut"
+                                                                ]
+                                                            },
                                                             "type": "ParseJson",
                                                             "inputs": {
-                                                                "content": "@body('Teamify_Group')",
+                                                                "content": "@if(equals(actions('Get_team')?['status'], 'Succeeded'), actions('Get_team')?['outputs']?['body'], if(equals(actions('Teamify_Group')?['status'], 'Succeeded'), actions('Teamify_Group')?['outputs']?['body'], actions('Get_existing_team')?['outputs']?['body']))",
                                                                 "schema": {
+                                                                    "type": "object",
                                                                     "properties": {
-                                                                        "@@odata.context": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "description": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "discoverySettings": {},
-                                                                        "displayName": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "funSettings": {
-                                                                            "properties": {
-                                                                                "allowCustomMemes": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowGiphy": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowStickersAndMemes": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "giphyContentRating": {
-                                                                                    "type": "string"
-                                                                                }
-                                                                            },
-                                                                            "type": "object"
-                                                                        },
-                                                                        "guestSettings": {
-                                                                            "properties": {
-                                                                                "allowCreateUpdateChannels": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowDeleteChannels": {
-                                                                                    "type": "boolean"
-                                                                                }
-                                                                            },
-                                                                            "type": "object"
-                                                                        },
                                                                         "id": {
-                                                                            "type": "string"
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
+                                                                        },
+                                                                        "displayName": {
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
                                                                         },
                                                                         "internalId": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "isArchived": {},
-                                                                        "memberSettings": {
-                                                                            "properties": {
-                                                                                "allowAddRemoveApps": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowCreateUpdateChannels": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowCreateUpdateRemoveConnectors": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowCreateUpdateRemoveTabs": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowDeleteChannels": {
-                                                                                    "type": "boolean"
-                                                                                }
-                                                                            },
-                                                                            "type": "object"
-                                                                        },
-                                                                        "messagingSettings": {
-                                                                            "properties": {
-                                                                                "allowChannelMentions": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowOwnerDeleteMessages": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowTeamMentions": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowUserDeleteMessages": {
-                                                                                    "type": "boolean"
-                                                                                },
-                                                                                "allowUserEditMessages": {
-                                                                                    "type": "boolean"
-                                                                                }
-                                                                            },
-                                                                            "type": "object"
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
                                                                         },
                                                                         "webUrl": {
-                                                                            "type": "string"
+                                                                            "type": [
+                                                                                "string",
+                                                                                "null"
+                                                                            ]
                                                                         }
-                                                                    },
-                                                                    "type": "object"
+                                                                    }
                                                                 }
-                                                            }
+                                                            },
+                                                            "description": "The team that Set_ChannelID_variable and Set_TeamURL_variable read internalId and webUrl from: the response from Get_team. If Get_team failed, the response from Teamify_Group, or from Get_existing_team when Teamify_Group failed because the team already existed. Teamify_Group can answer 201 with null for internalId and webUrl when the team already existed, so the schema checks only the properties used and allows null."
                                                         },
                                                         "Set_TeamsTemplateOperation_variable_-_standard": {
                                                             "runAfter": {},
@@ -602,10 +566,30 @@
                                                             },
                                                             "description": "The body is the TeamSettingsBody variable: the built-in team settings, or DefaultTeamSettings from Provisioning Request Settings when that setting is set (see Validate_DefaultTeamSettings)."
                                                         },
-                                                        "Wait_for_group_to_teamify": {
+                                                        "Get_existing_team": {
                                                             "runAfter": {
                                                                 "Teamify_Group": [
-                                                                    "Succeeded"
+                                                                    "Failed",
+                                                                    "TimedOut"
+                                                                ]
+                                                            },
+                                                            "type": "Http",
+                                                            "inputs": {
+                                                                "authentication": {
+                                                                    "audience": "https://graph.microsoft.com",
+                                                                    "identity": "[variables('uamiId')]",
+                                                                    "type": "ManagedServiceIdentity"
+                                                                },
+                                                                "method": "GET",
+                                                                "uri": "@{variables('GraphURL')}/teams/@{body('Parse_Group_JSON')?['id']}"
+                                                            },
+                                                            "description": "Runs only when Teamify_Group failed. The PUT can time out (504) after Graph has created the team, and the automatic retry then gets 409 Team already exists. If the team exists, provisioning goes on; if not, this action fails and the request fails as before."
+                                                        },
+                                                        "Wait_for_group_to_teamify": {
+                                                            "runAfter": {
+                                                                "Get_existing_team": [
+                                                                    "Succeeded",
+                                                                    "Skipped"
                                                                 ]
                                                             },
                                                             "type": "Wait",
@@ -4231,7 +4215,14 @@
                                                     }
                                                 },
                                                 "method": "POST",
-                                                "path": "/Mail"
+                                                "path": "/Mail",
+                                                "retryPolicy": {
+                                                    "type": "exponential",
+                                                    "count": 5,
+                                                    "interval": "PT1M",
+                                                    "minimumInterval": "PT1M",
+                                                    "maximumInterval": "PT5M"
+                                                }
                                             }
                                         }
                                     },
@@ -5675,13 +5666,33 @@
                                     }
                                 },
                                 "method": "POST",
-                                "path": "/Mail"
+                                "path": "/Mail",
+                                "retryPolicy": {
+                                    "type": "exponential",
+                                    "count": 5,
+                                    "interval": "PT1M",
+                                    "minimumInterval": "PT1M",
+                                    "maximumInterval": "PT5M"
+                                }
                             }
+                        },
+                        "Space_created_email_failed": {
+                            "runAfter": {
+                                "Send_space_created_email": [
+                                    "Failed",
+                                    "TimedOut"
+                                ]
+                            },
+                            "description": "The space is created before this email is sent. A failed email after all retries is shown here, and the run is not marked as failed because of it.",
+                            "type": "Compose",
+                            "inputs": "The email to the requester failed after all retries: @{actions('Send_space_created_email')?['code']}"
                         },
                         "Notify_approver_space_created_email": {
                             "runAfter": {
                                 "Send_space_created_email": [
-                                    "Succeeded"
+                                    "Succeeded",
+                                    "Failed",
+                                    "TimedOut"
                                 ]
                             },
                             "description": "With the NotifyApproverOnSpaceCreated setting, the same email also goes to the approver - unless the approver is the requester, or the request was auto-approved and has no approver.",
@@ -5727,7 +5738,14 @@
                                             }
                                         },
                                         "method": "POST",
-                                        "path": "/Mail"
+                                        "path": "/Mail",
+                                        "retryPolicy": {
+                                            "type": "exponential",
+                                            "count": 5,
+                                            "interval": "PT1M",
+                                            "minimumInterval": "PT1M",
+                                            "maximumInterval": "PT5M"
+                                        }
                                     }
                                 }
                             }
