@@ -36,3 +36,8 @@ Source/SharePointFramework/ProvisionWebParts/jest-output/
 # Release-filer (.github/scripts/build-release-assets.sh)
 /release-assets/
 /release-notes.md
+
+# Integrasjonstestene (Tests/Integration): lokalt oppsett med tenant-detaljer og
+# rapportene fra kjøringene. Repoet er offentlig.
+Tests/Integration/tests.local*.psd1
+Tests/Integration/reports/

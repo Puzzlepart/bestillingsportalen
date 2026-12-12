@@ -1,0 +1,831 @@
+# Testkatalogen for integrasjonstestene. Se README.md i samme mappe.
+#
+# Hver rad er ett testtilfelle med en fast ID. Testen har nøyaktig én It som begynner med
+# ID-en og et kolon, i mappen for nivået. Static-testen STAT-CAT-02 sjekker at katalogen og
+# testene stemmer med hverandre.
+#
+# Felt:
+#   Id        Fast ID: STAT-, INST-, PROV-, UPG- eller MAN- og så store bokstaver og tall.
+#   Level     Static, Install, Provisioning, Upgrade eller Manual.
+#   Title     Hva tilfellet tester, kort.
+#   Changes   Hva tilfellet endrer eller lager i tenanten.
+#   Expected  Hva som skal skje.
+#   Cleanup   Hvordan det ryddes.
+#   Guards    Funnene (F<n>) og PR-ene (#<n>) tilfellet sikrer mot.
+#   Tags      Valgfritt. Disruptive: endrer en innstilling alle bestillinger bruker, og
+#             kjøres derfor alene til slutt. TenantWide: endrer hele tenanten, og kjøres
+#             bare med -AllowTenantWide og et skrevet ja.
+#   Minutes   Valgfritt. Omtrent hvor lenge tilfellet tar.
+#   Planned   Valgfritt. $true for tilfeller som ikke er automatisert ennå.
+#   Source    Valgfritt. Hvor tilfellet kommer fra i testrunden for 1.3.0.
+@{
+    # Funn fra testrunden for 1.3.0 som er rettet. Hvert funn må stå i Guards på minst én rad.
+    FixedFindings = @('F2', 'F3', 'F8', 'F9', 'F10', 'F12', 'F14', 'F17', 'F18', 'F21')
+
+    Cases         = @(
+        # ------------------------------------------------------------------
+        # Static: uten tenant. Kjøres i CI på hver PR.
+        # ------------------------------------------------------------------
+        @{
+            Id       = 'STAT-CAT-01'
+            Level    = 'Static'
+            Title    = 'Katalogen er gyldig'
+            Changes  = 'Ingenting'
+            Expected = 'Hver rad har ID, nivå, tittel, hva den endrer, forventet resultat, opprydning og funn eller PR. ID-ene er unike og har prefikset for nivået.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-CAT-02'
+            Level    = 'Static'
+            Title    = 'Katalogen og testene stemmer'
+            Changes  = 'Ingenting'
+            Expected = 'Hver rad som ikke er planlagt, har nøyaktig én It i mappen for nivået. Describe-blokken har nivået og radens ekstra tagger. Hver It begynner med en ID fra katalogen.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-CAT-03'
+            Level    = 'Static'
+            Title    = 'Hvert rettet funn har en test'
+            Changes  = 'Ingenting'
+            Expected = 'Hvert funn i FixedFindings står i Guards på minst én rad.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-SEC-01'
+            Level    = 'Static'
+            Title    = 'Ingen tenant-detaljer i testsettet'
+            Changes  = 'Ingenting'
+            Expected = 'Filene i Tests/Integration har ingen GUID-er som ikke står i Source/, ingen e-postadresser eller SharePoint-adresser utenom contoso og example, og ingen brukerstier. Det lokale oppsettet og rapportene er ikke med.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-SEC-02'
+            Level    = 'Static'
+            Title    = 'Lokalt oppsett og rapporter holdes utenfor git'
+            Changes  = 'Ingenting'
+            Expected = 'git ignorerer tests.local.psd1 og reports/ i Tests/Integration.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-CFG-01'
+            Level    = 'Static'
+            Title    = 'Eksempeloppsettet er komplett og kan ikke kjøres som det er'
+            Changes  = 'Ingenting'
+            Expected = 'tests.example.psd1 har alle nøklene modulen kjenner. IsTestTenant er $false, og plassholderne avvises.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-01'
+            Level    = 'Static'
+            Title    = 'Tenantvakten'
+            Changes  = 'Ingenting'
+            Expected = 'Testene stopper før noe endres når PnP eller Azure CLI er koblet til en annen tenant, et annet område eller et annet abonnement enn i oppsettet, eller når en verdi mangler.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet', 'F1')
+        }
+        @{
+            Id       = 'STAT-KIT-02'
+            Level    = 'Static'
+            Title    = 'Oppsett som ikke kan brukes, avvises'
+            Changes  = 'Ingenting'
+            Expected = 'Oppsettet avvises når IsTestTenant ikke er $true, en verdi mangler, en ID ikke er en GUID, området ligger i en annen tenant eller AzureConfigDir er standardmappen til Azure CLI.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet', 'F1')
+        }
+        @{
+            Id       = 'STAT-KIT-03'
+            Level    = 'Static'
+            Title    = 'Navn på det testene lager'
+            Changes  = 'Ingenting'
+            Expected = 'Tittelen er BPTEST-<kjørings-ID> <test-ID>. Aliaset er bptest<kjørings-ID><test-ID>, bare med små bokstaver og tall.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-04'
+            Level    = 'Static'
+            Title    = 'Innstillinger lagres og settes tilbake'
+            Changes  = 'Ingenting'
+            Expected = 'Den første verdien lagres før endringen, også når innstillingen endres flere ganger. Tilbakestillingen skriver den tilbake én gang. En innstilling som mangler, legges ikke til.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-05'
+            Level    = 'Static'
+            Title    = 'Opprydningen'
+            Changes  = 'Ingenting'
+            Expected = 'Uten ja slettes ingenting. Med ja går grupper, områder, listerader og sider i papirkurven, og ingenting slettes permanent. Bestillingene blir stående.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-06'
+            Level    = 'Static'
+            Title    = 'Rapporten'
+            Changes  = 'Ingenting'
+            Expected = 'Én rad per test i samme form som resultatene fra testrunden for 1.3.0. Loddrett strek og linjeskift ødelegger ikke tabellen. Planlagte tilfeller står i en egen tabell.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-07'
+            Level    = 'Static'
+            Title    = 'Sammenligning av øyeblikksbilder'
+            Changes  = 'Ingenting'
+            Expected = 'En endret innstilling, en fjernet klonerad og et endret prefiks er FEIL. Rader GetTeamsTemplates eier, er INFO. Rader kjøringen laget selv, telles ikke.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-08'
+            Level    = 'Static'
+            Title    = 'Sjekklisten fra Test-Installation leses riktig'
+            Changes  = 'Ingenting'
+            Expected = 'Punktene (status, navn og detalj) og oppsummeringslinjen leses fra utdataene.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-09'
+            Level    = 'Static'
+            Title    = 'Funksjoner hentes ut av et skript uten å kjøre det'
+            Changes  = 'Ingenting'
+            Expected = 'Get-BpScriptText henter de navngitte funksjonene og variablene, og feiler når en av dem mangler.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-F08-01'
+            Level    = 'Static'
+            Title    = 'Graph svarer 404 på en ny gruppe to ganger'
+            Changes  = 'Ingenting'
+            Expected = 'CreateGroupWithLanguage prøver tre ganger, med pause på 5 og 10 sekunder, og skriver en logglinje per nytt forsøk.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F8', '#98')
+            Source   = 'resultater 1.3.0, A3'
+        }
+        @{
+            Id       = 'STAT-F08-02'
+            Level    = 'Static'
+            Title    = 'En annen feil enn 404 prøves ikke på nytt'
+            Changes  = 'Ingenting'
+            Expected = 'Feilen kastes med en gang, uendret og uten pause.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F8', '#98')
+        }
+        @{
+            Id       = 'STAT-F08-03'
+            Level    = 'Static'
+            Title    = '404 som ikke går over'
+            Changes  = 'Ingenting'
+            Expected = 'Seks forsøk og 80 sekunder pause til sammen. Så kastes den opprinnelige feilen.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F8', '#98')
+        }
+        @{
+            Id       = 'STAT-F08-04'
+            Level    = 'Static'
+            Title    = 'Opprydningen tar ikke 404 på en ny gruppe som borte'
+            Changes  = 'Ingenting'
+            Expected = 'En gruppe runbooken ikke har sett slettet, spørres om på nytt til Graph ser den. Da slettes den og fjernes fra papirkurven i Entra ID.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F8', '#98')
+        }
+        @{
+            Id       = 'STAT-F10-01'
+            Level    = 'Static'
+            Title    = 'Test-BadRequest kjenner igjen 400 fra Graph'
+            Changes  = 'Ingenting'
+            Expected = 'Feilteksten fra PnP.PowerShell 3.x med BadRequest og «status code 400» gir true. 404, 403 og andre feil gir false.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F10', '#100')
+        }
+        @{
+            Id       = 'STAT-F10-02'
+            Level    = 'Static'
+            Title    = 'Runbooken stopper ved første BadRequest'
+            Changes  = 'Ingenting'
+            Expected = 'CreateGroupWithLanguage kaller Test-BadRequest når POST /groups feiler, og kaster en feil med Graph-feilen og hint om ClassificationList i stedet for å prøve flere kandidater.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F10', '#100')
+        }
+        @{
+            Id       = 'STAT-F10-03'
+            Level    = 'Static'
+            Title    = 'ProcessProvisionRequest skriver Graph-feilen i StatusReason'
+            Changes  = 'Ingenting'
+            Expected = 'Provision_Group og Clone_team har hvert sitt feilsteg som kjører ved Failed og TimedOut, setter status Space Creation Failed med Graph-feilen og stopper kjøringen.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F10', '#100')
+        }
+        @{
+            Id       = 'STAT-F09-01'
+            Level    = 'Static'
+            Title    = 'Gruppeområde velger mal ut fra internnavnet'
+            Changes  = 'Ingenting'
+            Expected = 'Initialize_WebTemplate_variable leser SpaceTypeInternal. Ingen Logic App sammenligner verdien i SpaceType med et internnavn.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F9', '#99')
+        }
+        @{
+            Id       = 'STAT-F12-01'
+            Level    = 'Static'
+            Title    = 'GetTeamsTemplates har ingen felles variabel i sletteløkken'
+            Changes  = 'Ingenting'
+            Expected = 'Variabelen TeamsTemplateExists finnes ikke. Hver runde i sletteløkken har sitt eget filter (Find_teams_template_in_Graph) og setter ingen variabel.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F12', '#101')
+        }
+        @{
+            Id       = 'STAT-F03-01'
+            Level    = 'Static'
+            Title    = 'GetTeamsTemplates sletter bare egne rader'
+            Changes  = 'Ingenting'
+            Expected = 'En rad slettes bare når AdminCenterTemplate er true, Graph ikke har malen, svaret fra Graph har maler og svaret ikke er delt i sider.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F3', '#101')
+        }
+        @{
+            Id       = 'STAT-F02-01'
+            Level    = 'Static'
+            Title    = 'Malen legger ikke inn Teams-maler'
+            Changes  = 'Ingenting'
+            Expected = 'Teams Templates.xml har ingen DataRows, så en deploy legger ikke tilbake maler synkroniseringen har slettet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F2', '#101')
+        }
+        @{
+            Id       = 'STAT-SYNC-01'
+            Level    = 'Static'
+            Title    = 'GetSiteTemplates beholder PnP-rader'
+            Changes  = 'Ingenting'
+            Expected = 'En rad slettes bare når den har SiteTemplateId. Sletteløkken bruker en felles variabel og kjører derfor én runde om gangen.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#84', 'F12')
+        }
+        @{
+            Id       = 'STAT-F14-01'
+            Level    = 'Static'
+            Title    = 'Test-Installation leser æøå fra az'
+            Changes  = 'Ingenting'
+            Expected = 'ConvertAzText gir «Åpen» både fra UTF-8 og fra cp1252. cp1252-delen hoppes over på maskiner med en annen ANSI-kodetabell.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F14', '#102')
+        }
+        @{
+            Id       = 'STAT-F17-01'
+            Level    = 'Static'
+            Title    = 'Partgruppen får eiergruppen som eier'
+            Changes  = 'Ingenting'
+            Expected = 'PartiesProvisioningService setter eieren med CSOM og leser den tilbake, og kaller ikke setUserAsOwner. Jest-testen groupOwnerCsom.test.ts finnes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F17', '#103')
+        }
+        @{
+            Id       = 'STAT-F21-01'
+            Level    = 'Static'
+            Title    = 'Listen på forsiden er middels høy, og siden har ikke kommentarer'
+            Changes  = 'Ingenting'
+            Expected = 'I FrontPage.xml har listewebdelen webpartHeightKey 2 og skjult kommandolinje, og siden har EnableComments="false".'
+            Cleanup  = 'Ingen'
+            Guards   = @('F21', '#105')
+        }
+        @{
+            Id       = 'STAT-FP-01'
+            Level    = 'Static'
+            Title    = 'Forsiden ved ny installasjon'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'FrontPage.ps1 lager visningen (10 rader, sider), så siden, og gjør den til forside. Alle resultater er OK.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-02'
+            Level    = 'Static'
+            Title    = 'Oppgradering med endret Home.aspx'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Forsiden byttes ikke. Resultatet er INFO med kommandoen som bytter den.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-03'
+            Level    = 'Static'
+            Title    = 'Oppgradering med urørt Home.aspx og visningen fra før'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Den eksisterende visningen brukes, og forsiden byttes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-04'
+            Level    = 'Static'
+            Title    = 'Bestillingswebdelen mangler på den nye siden'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Siden legges i papirkurven, og forsiden byttes ikke. WARNING nevner Order (0 of 1) og FrontPage.ps1 -IsUpgrade. Visningen blir liggende.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-05'
+            Level    = 'Static'
+            Title    = 'FrontPage.ps1 -WhatIf'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Ingenting endres. Visning, side og forside gir hver sin INFO.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-06'
+            Level    = 'Static'
+            Title    = 'Siden finnes, men visningen er slettet'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Ingenting endres. Siden er Kept, og visningen gir WARNING med FrontPage.ps1 -IsUpgrade.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-07'
+            Level    = 'Static'
+            Title    = 'Get-PnPPage feiler én gang'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Kundens side røres ikke: ingen sletting, ingen mal og ingen ny forside.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-08'
+            Level    = 'Static'
+            Title    = 'Område på et språk uten egne tekster'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Visningen heter «Simple view», og resultatet sier at tekstene for LCID 1033 er brukt.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-09'
+            Level    = 'Static'
+            Title    = 'Malen kaster en feil, men siden er hel'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'WARNING med feilen fra malen, og forsiden byttes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+
+        # ------------------------------------------------------------------
+        # Install: leser bare.
+        # ------------------------------------------------------------------
+        @{
+            Id       = 'INST-TI-01'
+            Level    = 'Install'
+            Title    = 'Test-Installation melder ingen MISSING'
+            Changes  = 'Ingenting. Test-Installation.ps1 leser bare.'
+            Expected = 'Exit-koden er 0, og sjekklisten har 0 MISSING.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#91', 'F14')
+            Minutes  = 3
+            Source   = 'testplan 1.3.0, oppgave 1 og 3'
+        }
+        @{
+            Id       = 'INST-SNAP-01'
+            Level    = 'Install'
+            Title    = 'Øyeblikksbilde før kjøringen'
+            Changes  = 'Ingenting. Bildet lagres i rapportmappen.'
+            Expected = 'Innstillinger, lister, kolonner og radene i Provisioning Types, Site Templates og Teams Templates er lest. De åtte listene installasjonen skal ha, finnes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#94')
+            Minutes  = 1
+            Source   = 'kartlegg.ps1'
+        }
+        @{
+            Id       = 'INST-SNAP-02'
+            Level    = 'Install'
+            Title    = 'Kjøringen etterlater installasjonen som den var'
+            Changes  = 'Ingenting. Setter tilbake det kjøringen ikke har satt tilbake ennå, og leser så på nytt.'
+            Expected = 'Innstillinger, lister, kolonner, typer, Site Templates, Teams Templates og sider er som før kjøringen. Bare rader GetTeamsTemplates eier, kan ha endret seg (INFO). Det kjøringen laget selv, telles ikke.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+            Minutes  = 1
+            Source   = 'sammenlign.py'
+        }
+
+        # ------------------------------------------------------------------
+        # Provisioning: bestillinger med automatisk godkjenning. Mens de kjører, er
+        # SiteClassifications, DefaultTeamSettings, UseNamingConventions og
+        # ApplyClassificationToSpace satt for hele bestillingsportalen.
+        # ------------------------------------------------------------------
+        @{
+            Id       = 'PROV-GROUP-01'
+            Level    = 'Provisioning'
+            Title    = 'Microsoft 365-gruppe med klasse, ApplyClassificationToSpace = false'
+            Changes  = 'Lager en privat Microsoft 365-gruppe med område.'
+            Expected = 'Space Created. Gruppen er privat og har ingen klasse; klassen står bare på bestillingen. Området har DefaultLCID og DefaultTimeZone.'
+            Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager. Bestillingen blir stående.'
+            Guards   = @('F8', '#98', '#93', '#88')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, B1 og F8'
+        }
+        @{
+            Id       = 'PROV-GROUP-02'
+            Level    = 'Provisioning'
+            Title    = 'Gruppe uten språk og tidssone'
+            Changes  = 'Lager en privat Microsoft 365-gruppe med område.'
+            Expected = 'Space Created. Området får DefaultLCID og DefaultTimeZone.'
+            Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager.'
+            Guards   = @('#88')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, B4'
+        }
+        @{
+            Id       = 'PROV-TEAM-01'
+            Level    = 'Provisioning'
+            Title    = 'Team uten mal får DefaultTeamSettings'
+            Changes  = 'Lager et privat team.'
+            Expected = 'Space Created. Teamet har allowCreateUpdateChannels = false og allowGiphy = false fra DefaultTeamSettings.'
+            Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager.'
+            Guards   = @('#85', 'F8')
+            Minutes  = 10
+            Source   = 'testplan 1.3.0, B1'
+        }
+        @{
+            Id       = 'PROV-TEAM-02'
+            Level    = 'Provisioning'
+            Title    = 'Team fra en mal i Teams admin center'
+            Changes  = 'Lager et privat team fra malen AdminCenterTemplateId.'
+            Expected = 'Space Created. Teamet har kanalene fra malen, og DefaultTeamSettings gjelder over malen.'
+            Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager.'
+            Guards   = @('#85', '#89')
+            Minutes  = 10
+            Source   = 'testplan 1.3.0, B2'
+        }
+        @{
+            Id       = 'PROV-SITE-01'
+            Level    = 'Provisioning'
+            Title    = 'Gruppeområde blir teamområde uten gruppe'
+            Changes  = 'Lager et område uten gruppe.'
+            Expected = 'Space Created, og området har malen STS#3.'
+            Cleanup  = 'Området legges i papirkurven.'
+            Guards   = @('F9', '#99')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, F9'
+        }
+        @{
+            Id       = 'PROV-HUB-01'
+            Level    = 'Provisioning'
+            Title    = 'Gruppe koblet til en hub'
+            Changes  = 'Lager en privat Microsoft 365-gruppe med område, koblet til huben HubSiteId. Hoppes over når HubSiteId ikke er satt.'
+            Expected = 'Space Created uten «Cannot get site» i StatusReason, og området er koblet til huben.'
+            Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager.'
+            Guards   = @('#86')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, W1'
+        }
+        @{
+            Id       = 'PROV-NAME-01'
+            Level    = 'Provisioning'
+            Title    = 'Navnekonvensjon med prefiks og suffiks'
+            Changes  = 'Lager en privat Microsoft 365-gruppe med område.'
+            Expected = 'Space Created, og gruppenavnet er prefiks + tittel + suffiks fra bestillingen.'
+            Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager.'
+            Guards   = @('#89')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, W1 og W2'
+        }
+        @{
+            Id       = 'PROV-CHAR-01'
+            Level    = 'Provisioning'
+            Title    = 'Spesialtegn i tittel og beskrivelse'
+            Changes  = 'Lager en privat Microsoft 365-gruppe med område.'
+            Expected = 'Space Created med anførselstegn, bakstrek, linjeskift og æøå. Gruppenavnet er likt tittelen.'
+            Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager.'
+            Guards   = @('#92', '#93')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, «Det som er mest sannsynlig å gå galt» punkt 4'
+        }
+        @{
+            Id       = 'PROV-CLASS-01'
+            Level    = 'Provisioning'
+            Title    = 'Kommunikasjonsområde får klassen'
+            Changes  = 'Lager et kommunikasjonsområde. ApplyClassificationToSpace er true mens det lages.'
+            Expected = 'Space Created, og området har klassen fra bestillingen.'
+            Cleanup  = 'Området legges i papirkurven.'
+            Guards   = @('#93')
+            Minutes  = 3
+            Source   = 'testplan 1.3.0, B7'
+        }
+        @{
+            Id       = 'PROV-CLASS-02'
+            Level    = 'Provisioning'
+            Title    = 'Område uten gruppe får klasse med Å'
+            Changes  = 'Lager et område uten gruppe. ApplyClassificationToSpace er true mens det lages.'
+            Expected = 'Space Created, og området har klassen med Å.'
+            Cleanup  = 'Området legges i papirkurven.'
+            Guards   = @('#93', 'F9')
+            Minutes  = 3
+            Source   = 'testplan 1.3.0, B5'
+        }
+        @{
+            Id       = 'PROV-F10-01'
+            Level    = 'Provisioning'
+            Title    = 'Gruppe med klasse som ikke står i ClassificationList'
+            Changes  = 'Bestiller en gruppe som skal feile. ApplyClassificationToSpace og EnableGroupLanguageRetry er true.'
+            Expected = 'Space Creation Failed innen få minutter. StatusReason har Graph-feilen og hintet om ClassificationList, med klassen én gang. Ingen gruppe og ingen område er igjen.'
+            Cleanup  = 'Ingenting skal være igjen. Ellers slettes gruppen eller området.'
+            Guards   = @('F10', '#100', 'F8')
+            Minutes  = 3
+            Source   = 'resultater 1.3.0, F10 punkt 1'
+        }
+        @{
+            Id       = 'PROV-F10-03'
+            Level    = 'Provisioning'
+            Title    = 'Kloning med klasse som ikke står i ClassificationList'
+            Changes  = 'Bestiller en kloning av teamet fra PROV-TEAM-01, som skal feile.'
+            Expected = 'Space Creation Failed innen få minutter, med «Failed to clone the team» i StatusReason. Ingen gruppe er igjen.'
+            Cleanup  = 'Ingenting skal være igjen. Ellers slettes gruppen.'
+            Guards   = @('F10', '#100')
+            Minutes  = 3
+            Source   = 'resultater 1.3.0, F10 punkt 4'
+        }
+        @{
+            Id       = 'PROV-SYNC-01'
+            Level    = 'Provisioning'
+            Title    = 'GetTeamsTemplates to ganger'
+            Changes  = 'Legger inn en klonerad og en rad for en mal som ikke finnes, gir malen AdminCenterTemplateId et prefiks, og kjører GetTeamsTemplates. Synkroniseringen sletter også andre rader for maler Teams ikke har lenger.'
+            Expected = 'Kjøring 1 sletter nøyaktig radene med AdminCenterTemplate = true som Graph ikke har. Kloneraden og prefikset blir stående. Kjøring 2 sletter ingenting.'
+            Cleanup  = 'Kloneraden legges i papirkurven, og prefikset settes tilbake.'
+            Guards   = @('F12', 'F3', '#101')
+            Minutes  = 5
+            Source   = 'resultater 1.3.0, F12 og S3'
+        }
+        @{
+            Id       = 'PROV-SYNC-02'
+            Level    = 'Provisioning'
+            Title    = 'GetSiteTemplates beholder en PnP-rad'
+            Changes  = 'Legger inn en rad uten SiteTemplateId i Site Templates, og kjører GetSiteTemplates.'
+            Expected = 'Raden finnes etter kjøringen.'
+            Cleanup  = 'Raden legges i papirkurven.'
+            Guards   = @('#84')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, S1'
+        }
+        @{
+            Id       = 'PROV-SYNC-03'
+            Level    = 'Provisioning'
+            Title    = 'SyncGroupSettings og SiteClassifications'
+            Changes  = 'Kjører SyncGroupSettings.'
+            Expected = 'Med tom ClassificationList i Entra ID står SiteClassifications urørt. Har listen verdier, får SiteClassifications de samme.'
+            Cleanup  = 'SiteClassifications settes tilbake.'
+            Guards   = @('#93')
+            Minutes  = 3
+            Source   = 'testplan 1.3.0, S2'
+        }
+        @{
+            Id       = 'PROV-DTS-01'
+            Level    = 'Provisioning'
+            Title    = 'Ugyldig DefaultTeamSettings'
+            Changes  = 'Setter DefaultTeamSettings til ugyldig JSON i ca. 2 minutter. Alle teambestillinger feiler så lenge.'
+            Expected = 'Teambestillingen får Space Creation Failed med «Invalid DefaultTeamSettings» i StatusReason, før gruppen lages.'
+            Cleanup  = 'Innstillingen settes tilbake med en gang.'
+            Guards   = @('#85')
+            Tags     = @('Disruptive')
+            Minutes  = 2
+            Source   = 'testplan 1.3.0, B3'
+        }
+        @{
+            Id       = 'PROV-APPR-01'
+            Level    = 'Provisioning'
+            Title    = 'Godkjenning uten mottaker'
+            Changes  = 'Tømmer ApproverEmail og setter PostToTeams til false i ca. 2 minutter. Bestillinger som venter på godkjenning så lenge, blir Not Submitted.'
+            Expected = 'Bestillingen blir Not Submitted, ikke Rejected. Comments begynner med «Godkjenningen kunne ikke sendes».'
+            Cleanup  = 'Innstillingene settes tilbake med en gang. Bestillingen blir stående som Not Submitted.'
+            Guards   = @('#87')
+            Tags     = @('Disruptive')
+            Minutes  = 2
+            Source   = 'testplan 1.3.0, A4'
+        }
+        @{
+            Id       = 'PROV-F10-02'
+            Level    = 'Provisioning'
+            Title    = 'Klasse utenfor ClassificationList uten runbooken'
+            Changes  = 'Setter EnableGroupLanguageRetry til false i ca. 2 minutter. Grupper som bestilles så lenge, lages uten språkrunbooken.'
+            Expected = 'Space Creation Failed med «Failed to create the Microsoft 365 group», Graph-feilen og hintet om ClassificationList.'
+            Cleanup  = 'Innstillingen settes tilbake med en gang.'
+            Guards   = @('F10', '#100')
+            Tags     = @('Disruptive')
+            Minutes  = 2
+            Source   = 'resultater 1.3.0, F10 punkt 3'
+        }
+        @{
+            Id       = 'PROV-TW-01'
+            Level    = 'Provisioning'
+            Title    = 'Klasse som står i ClassificationList'
+            Changes  = 'Legger klassene fra Classifications til ClassificationList i Entra ID for hele tenanten i ca. 5 minutter, og lager en gruppe.'
+            Expected = 'Space Created, og gruppen har klassen med Å.'
+            Cleanup  = 'ClassificationList settes tilbake i finally. Gruppen slettes og kan gjenopprettes i 30 dager.'
+            Guards   = @('#93', 'F10')
+            Tags     = @('TenantWide')
+            Minutes  = 5
+            Source   = 'testplan 1.3.0, B6a'
+        }
+        @{
+            Id       = 'PROV-TW-02'
+            Level    = 'Provisioning'
+            Title    = 'Klasse utenfor en ClassificationList med verdier'
+            Changes  = 'Bestiller en gruppe som skal feile, mens ClassificationList har verdier.'
+            Expected = 'Space Creation Failed innen få minutter, med Graph-feilen og hintet om ClassificationList.'
+            Cleanup  = 'Ingenting skal være igjen. Ellers slettes gruppen.'
+            Guards   = @('F10', '#100')
+            Tags     = @('TenantWide')
+            Minutes  = 3
+            Source   = 'testplan 1.3.0, B6b'
+        }
+        @{
+            Id       = 'PROV-TW-03'
+            Level    = 'Provisioning'
+            Title    = 'Test-Installation med like klasselister og æøå'
+            Changes  = 'Kjører Test-Installation.ps1 mens ClassificationList og SiteClassifications er like og ApplyClassificationToSpace er true.'
+            Expected = 'Punktet for klassifisering er OK, ikke MISSING. Å leses riktig fra Azure CLI.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F14', '#102')
+            Tags     = @('TenantWide')
+            Minutes  = 3
+            Source   = 'resultater 1.3.0, F14 (ikke testet da)'
+        }
+
+        # ------------------------------------------------------------------
+        # Upgrade og Manual: planlagt, ikke automatisert ennå.
+        # ------------------------------------------------------------------
+        @{
+            Id       = 'UPG-PEND-01'
+            Level    = 'Upgrade'
+            Title    = 'Bestilling som venter på godkjenning gjennom oppgraderingen'
+            Changes  = 'Installerer forrige release og oppgraderer.'
+            Expected = 'Bestillingen kan godkjennes etter oppgraderingen og blir Space Created.'
+            Cleanup  = 'Gruppen slettes.'
+            Guards   = @('#94')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, A0'
+        }
+        @{
+            Id       = 'UPG-POST-01'
+            Level    = 'Upgrade'
+            Title    = 'Opprydningsskriptet ved oppgradering'
+            Changes  = 'Oppgraderer to ganger.'
+            Expected = 'Første gang fjernes det PostDeploy-filen lister, etter sikkerhetskopi. Andre gang finnes ingenting å fjerne, og ingenting feiler.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#94')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, oppgave 2 og 3'
+        }
+        @{
+            Id       = 'UPG-KEEP-01'
+            Level    = 'Upgrade'
+            Title    = 'Egne verdier beholdes'
+            Changes  = 'Oppgraderer en installasjon med egne verdier.'
+            Expected = 'DefaultLCID, DefaultTimeZone, SiteClassifications, prefiks og suffiks på Teams-maler og PnP-rader i Site Templates er som før. Øyeblikksbildene før og etter er like utenom det oppgraderingen skal endre.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#94', '#84')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, oppgave 3 steg 4'
+        }
+        @{
+            Id       = 'UPG-VIEW-01'
+            Level    = 'Upgrade'
+            Title    = 'Listevisninger ved oppgradering fra 1.2.0'
+            Changes  = 'Oppgraderer fra 1.2.0.'
+            Expected = 'Hver liste har én standardvisning med malens tittel. F20 er ikke rettet ennå.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#97', 'F20')
+            Planned  = $true
+            Source   = 'resultater 1.3.0, F20'
+        }
+        @{
+            Id       = 'MAN-APPR-01'
+            Level    = 'Manual'
+            Title    = 'Godkjenning med Teams-kort'
+            Changes  = 'Bestiller med PostToTeams = true.'
+            Expected = 'Kortet viser klasse og ekstern deling, tegn er escapet, og godkjenning med kommentar gir Space Created og svarkort.'
+            Cleanup  = 'Gruppen slettes.'
+            Guards   = @('#87', '#90', '#92', '#93')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, A1'
+        }
+        @{
+            Id       = 'MAN-APPR-02'
+            Level    = 'Manual'
+            Title    = 'Avvisning i Teams krever begrunnelse'
+            Changes  = 'Bestiller med PostToTeams = true og HideSiteClassifications = true.'
+            Expected = 'Kortet har ingen klasse, krever begrunnelse ved avvisning, og avvisningen gir Rejected med begrunnelsen i Comments.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#92', '#93')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, A2'
+        }
+        @{
+            Id       = 'MAN-APPR-03'
+            Level    = 'Manual'
+            Title    = 'Godkjenning i e-post'
+            Changes  = 'Bestiller med PostToTeams = false.'
+            Expected = 'E-posten går til ApproverEmail med klasse og ekstern deling, og godkjenning gir Space Created.'
+            Cleanup  = 'Gruppen slettes.'
+            Guards   = @('#87', '#90', '#94')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, A3'
+        }
+        @{
+            Id       = 'MAN-WP-01'
+            Level    = 'Manual'
+            Title    = 'Webdelen: hub, prefiks og klassefelt'
+            Changes  = 'Bestiller i webdelen.'
+            Expected = 'Klassefeltet er obligatorisk, språk og tidssone vises med navn, prefikset vises, og området kobles til huben.'
+            Cleanup  = 'Gruppen slettes.'
+            Guards   = @('#86', '#89', '#93')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, W1'
+        }
+        @{
+            Id       = 'MAN-WP-02'
+            Level    = 'Manual'
+            Title    = 'Webdelen: Teams-mal med prefiks'
+            Changes  = 'Bestiller i webdelen med en mal fra Teams admin center.'
+            Expected = 'Navnet får malens prefiks, og teamet lages fra malen.'
+            Cleanup  = 'Gruppen slettes.'
+            Guards   = @('#89', 'F15', 'F16')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, W2'
+        }
+        @{
+            Id       = 'MAN-WP-03'
+            Level    = 'Manual'
+            Title    = 'Webdelen: språk og tidssone'
+            Changes  = 'Endrer DefaultLCID og DefaultTimeZone, og bestiller i webdelen.'
+            Expected = 'Skjemaet viser de nye verdiene som låste felt, og området får dem. Med allowRegionalChoice kan feltene endres.'
+            Cleanup  = 'Innstillingene settes tilbake, og området slettes.'
+            Guards   = @('#88')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, W3'
+        }
+        @{
+            Id       = 'MAN-PART-01'
+            Level    = 'Manual'
+            Title    = 'Samarbeidsparter: eier av partgruppen'
+            Changes  = 'Oppretter en part med Ny part.'
+            Expected = 'Partgruppen eies av eiergruppen, ikke av den som opprettet den.'
+            Cleanup  = 'Parten slettes.'
+            Guards   = @('F17', '#103')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, oppgave 9 punkt 2.2'
+        }
+        @{
+            Id       = 'MAN-PART-02'
+            Level    = 'Manual'
+            Title    = 'Samarbeidsparter: en avbrutt part kan fullføres'
+            Changes  = 'Avbryter Ny part mens biblioteket lages, og kjører Ny part på nytt med samme navn, type og kode.'
+            Expected = 'Parten fullføres: riktig tittel, egne tillatelser, Bidra og menylenke. Samme navn med en annen type stoppes.'
+            Cleanup  = 'Parten slettes.'
+            Guards   = @('F18', '#103')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, oppgave 9 punkt 2.14'
+        }
+        @{
+            Id       = 'MAN-PART-03'
+            Level    = 'Manual'
+            Title    = 'Samarbeidsparter: resten av testplanen'
+            Changes  = 'Oppretter og endrer parter.'
+            Expected = 'Punktene 2.1–2.27 i testplanen for Samarbeidsparter.'
+            Cleanup  = 'Partene slettes.'
+            Guards   = @('#58', 'F19')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, oppgave 9'
+        }
+        @{
+            Id       = 'MAN-GUEST-01'
+            Level    = 'Manual'
+            Title    = 'Gjester og medlem uten eierrett'
+            Changes  = 'Inviterer testkontoer som gjester.'
+            Expected = 'Punktene 2.8, 2.17 og 3.x i testplanen for Samarbeidsparter.'
+            Cleanup  = 'Gjestene fjernes.'
+            Guards   = @('#58')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, oppgave 9 steg 2 og 3'
+        }
+        @{
+            Id       = 'MAN-TEAMS-01'
+            Level    = 'Manual'
+            Title    = 'Kortene og bestillingsskjemaet i Teams-klientene'
+            Changes  = 'Ingenting nytt.'
+            Expected = 'Kortene er lesbare i PC, nett og mobil, i lyst, mørkt og høykontrast tema. Bestillingsskjemaet i Teams-appen laster den nye koden.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#92')
+            Planned  = $true
+            Source   = 'testplan 1.3.0, oppgave 10'
+        }
+    )
+}
