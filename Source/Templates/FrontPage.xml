@@ -97,7 +97,7 @@
                                         "webRelativeListUrl": "/Lists/ProvisioningRequests",
                                         "webpartHeightKey": 4,
                                         "selectedViewId": "{parameter:RecentViewId}",
-                                        "hideCommandBar": false
+                                        "hideCommandBar": true
                                     },
                                     "serverProcessedContent": {
                                         "searchablePlainTexts": { "listTitle": "{parameter:RecentTitle}" }

@@ -226,7 +226,7 @@ Dere kan endre siden som dere vil. Tekst, lenker og webdeler blir stående ved n
 
 ### Ikke slett visningen «Enkel visning»
 
-Siste bestillinger er SharePoints listewebdel på visningen «Enkel visning» i `Provisioning Requests`. På engelske områder heter den «Simple view». Visningen viser tittel, status, type og opprettet dato for de ti nyeste bestillingene. Den sorterer på ID, som alltid er indeksert, så den virker også i lister med over 5 000 bestillinger. Kolonnenavnene kommer fra listen, og status vises med de engelske verdiene og fargene listen har.
+Siste bestillinger er SharePoints listewebdel på visningen «Enkel visning» i `Provisioning Requests`. På engelske områder heter den «Simple view». Visningen viser tittel, status, type og opprettet dato for de ti nyeste bestillingene. Den sorterer på ID, som alltid er indeksert, så den virker også i lister med over 5 000 bestillinger. Kolonnenavnene kommer fra listen, og status vises med de engelske verdiene og fargene listen har. Kommandolinjen i webdelen er skjult, så brukerne ikke lager bestillinger rett i listen uten bestillingsskjemaet.
 
 `FrontPage.ps1` lager visningen én gang. Den ligger ikke i listemalen, fordi malen sletter og lager en visning med samme navn på nytt ved hver oppgradering. Da får visningen ny ID, og listewebdelen mister den.
 
