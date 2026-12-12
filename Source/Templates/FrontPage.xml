@@ -19,7 +19,7 @@
     <pnp:Templates ID="CONTAINER-TEMPLATE-BESTILLINGSPORTALEN-FRONTPAGE">
         <pnp:ProvisioningTemplate ID="TEMPLATE-BESTILLINGSPORTALEN-FRONTPAGE" Version="1" Scope="RootSite">
             <pnp:ClientSidePages>
-                <pnp:ClientSidePage PageName="Bestillingsportalen.aspx" Title="{parameter:FrontPageTitle}" Layout="Home" Overwrite="false" Publish="true" PromoteAsNewsArticle="false" PromoteAsTemplate="false">
+                <pnp:ClientSidePage PageName="Bestillingsportalen.aspx" Title="{parameter:FrontPageTitle}" Layout="Home" Overwrite="false" Publish="true" PromoteAsNewsArticle="false" PromoteAsTemplate="false" EnableComments="false">
                     <pnp:Header Type="None" />
                     <pnp:Sections>
                         <!-- Row 1: the introduction (2/3) and the links to bestillingsportalen.no (1/3) -->
@@ -95,7 +95,7 @@
                                         "listTitle": "{parameter:RecentTitle}",
                                         "selectedListUrl": "{site}/Lists/ProvisioningRequests",
                                         "webRelativeListUrl": "/Lists/ProvisioningRequests",
-                                        "webpartHeightKey": 4,
+                                        "webpartHeightKey": 2,
                                         "selectedViewId": "{parameter:RecentViewId}",
                                         "hideCommandBar": true
                                     },
