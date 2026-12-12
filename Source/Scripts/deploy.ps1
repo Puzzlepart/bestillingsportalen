@@ -1064,7 +1064,7 @@ function ConfigureFrontPage {
 
     Write-Host "### BESTILLINGSPORTALEN FRONT PAGE ###" -ForegroundColor Yellow
     try {
-        # DeploySPFxPackages leaves the default PnP connection on the -admin site
+        # The steps before this may leave the default PnP connection on another site
         ConnectPnP $requestsSiteUrl
         $frontPageArgs = @{
             SiteConnection = Get-PnPConnection
@@ -1076,7 +1076,7 @@ function ConfigureFrontPage {
         }
     }
     catch {
-        RecordDeployStatus -Component "Front page" -Status 'FAILED' -Detail "$(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). The rest of the deployment is not affected. Run FrontPage.ps1 on its own later - see 'Forsiden' in Configuration-guide.md"
+        RecordDeployStatus -Component "Front page" -Status 'FAILED' -Detail "$(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). The rest of the deployment is not affected. Run FrontPage.ps1 -IsUpgrade on its own later - see 'Forsiden' in Configuration-guide.md"
     }
 }
 
@@ -1204,7 +1204,7 @@ function RecordDeployStatus {
         [Parameter(Mandatory = $true)][ValidateSet('OK', 'FAILED', 'WARNING', 'SKIPPED', 'INFO')][string]$Status,
         [string]$Detail = ""
     )
-    $script:deployReport +=[pscustomobject]@{ Component = $Component; Status = $Status; Detail = $Detail }
+    $script:deployReport += [pscustomobject]@{ Component = $Component; Status = $Status; Detail = $Detail }
 }
 
 # Records the result of the preceding az CLI call. Native commands do not throw on

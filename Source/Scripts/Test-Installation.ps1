@@ -782,11 +782,14 @@ function CheckFrontPage {
     $name = "SharePoint: front page"
     if (-not (RequireSiteConnection $name)) { return }
     $pageUrl = "SitePages/$($frontPage.PageName)"
-    $page = Get-PnPPage -Identity $frontPage.PageName -Connection $script:siteConnection -ErrorAction SilentlyContinue
-    if ($null -eq $page) {
-        RecordCheck -Name $name -Status WARNING -Detail "$pageUrl does not exist" -Fix "Run deploy.ps1 (with -Upgrade on an existing installation), or FrontPage.ps1 on its own once the SPFx packages are deployed. It makes the page once. See 'Forsiden' in Configuration-guide.md."
+    # Asked in Site Pages, as FrontPage.ps1 does, so a timeout is an error and not a page
+    # that does not exist
+    $query = "<View><Query><Where><Eq><FieldRef Name='FileLeafRef'/><Value Type='File'>$($frontPage.PageName)</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
+    if (@(Get-PnPListItem -List 'SitePages' -Query $query -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $null -ne $_ }).Count -eq 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$pageUrl does not exist" -Fix "Run deploy.ps1 (with -Upgrade on an existing installation), or FrontPage.ps1 -IsUpgrade on its own once the SPFx packages are deployed. It makes the page once. See 'Forsiden' in Configuration-guide.md."
         return
     }
+    $page = Get-PnPPage -Identity $frontPage.PageName -Connection $script:siteConnection -ErrorAction Stop
     $current = "$(Get-PnPHomePage -Connection $script:siteConnection)".TrimStart('/')
     $frontPageText = if ($current -ieq $pageUrl) { "$pageUrl is the front page" } else { "$pageUrl exists, the front page is $current" }
 

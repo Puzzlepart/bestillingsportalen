@@ -53,7 +53,7 @@ Planlagt som **1.3.0**.
   - **Ny installasjon:** Siden blir forside.
   - **Oppgradering:** Siden blir forside bare hvis forsiden er `Home.aspx`, og `Home.aspx` bare har SharePoints fire standard-webdeler og ingen tekst. Det samme gjelder `deploy.ps1` mot et område som fantes fra før. Ellers står forsiden som før, og oppsummeringen viser kommandoen for å bytte som `INFO`. `Home.aspx` blir aldri endret eller slettet.
   - **Hovedmalen setter ikke lenger forsiden:** `Objects/WebSettings.xml` er fjernet. Før satte hver oppgradering forsiden tilbake til `Home.aspx`.
-  - **Uten bestillingswebdelen** lages ikke siden. Det gjelder for eksempel en ny installasjon med `-SkipSPFxDeploy`. Skriptet flytter da siden til papirkurven og gir en `WARNING`, og neste deploy lager den.
+  - **Uten bestillingswebdelen** lages ikke siden. Det gjelder for eksempel en ny installasjon med `-SkipSPFxDeploy`. Skriptet flytter da siden til papirkurven og gir en `WARNING`. Når pakken er publisert, lager `FrontPage.ps1 -IsUpgrade` eller neste deploy siden.
   - **`Test-Installation.ps1`** har den nye sjekken «SharePoint: front page». Den gir `WARNING` når siden mangler, eller når visningen listen på siden bruker, er slettet.
   - **Tekstene** finnes på norsk og engelsk. Andre språk får engelsk. Lenkene til bestillingsportalen.no går til de norske sidene, fordi nettstedet bare finnes på norsk.
   - **Mer informasjon:** Se [Forsiden](./Configuration-guide.md#merknad-forsiden) og [Oppgradere: Forsiden](./Upgrade.md#forsiden-ny-side-og-homeaspx-blir-stående).

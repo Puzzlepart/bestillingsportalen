@@ -49,7 +49,8 @@
 
 .PARAMETER IsUpgrade
     The site was there before this deployment. The new page then becomes the front page
-    only if Home.aspx is the front page and has not been changed.
+    only if Home.aspx is the front page and has not been changed. Use it whenever you run
+    the script on its own, so a front page the site has chosen stays.
 
 .PARAMETER TemplateFolder
     The folder with FrontPage.xml. Default: ..\Templates, next to this folder.
@@ -109,8 +110,17 @@ function GetTexts {
     [pscustomobject]@{ Texts = $texts; Note = $note; Missing = $missing; Unsafe = $unsafe }
 }
 
+# Whether the page is in Site Pages. An empty answer means it is not there; a timeout or
+# any other error stops the script. Get-PnPPage cannot tell the two apart, and a page
+# taken for missing would be made over a customer's page - or moved to the recycle bin.
+function PageExists([string]$Name) {
+    $query = "<View><Query><Where><Eq><FieldRef Name='FileLeafRef'/><Value Type='File'>$Name</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
+    @(Get-PnPListItem -List 'SitePages' -Query $query -Connection $SiteConnection | Where-Object { $null -ne $_ }).Count -gt 0
+}
+
+# The page, or nothing if it is not there. Errors stop the script.
 function GetPage([string]$Name) {
-    Get-PnPPage -Identity $Name -Connection $SiteConnection -ErrorAction SilentlyContinue
+    if (PageExists $Name) { Get-PnPPage -Identity $Name -Connection $SiteConnection -ErrorAction Stop }
 }
 
 # The views the list web parts on the page show that are no longer in their list. A web
@@ -141,9 +151,10 @@ function MissingWebParts($Page) {
     }
 }
 
-# Home.aspx as SharePoint made it: exactly its four web parts, and no text.
+# Home.aspx as SharePoint made it: exactly its four web parts, and no text. A Home.aspx
+# that cannot be read counts as changed, so the front page is left as it is.
 function HomeIsUntouched {
-    $homePage = GetPage 'Home.aspx'
+    $homePage = try { GetPage 'Home.aspx' } catch { $null }
     if ($null -eq $homePage) { return $false }
     if (@($homePage.Controls | Where-Object { IsText $_ }).Count -gt 0) { return $false }
     $found = @($homePage.Controls | ForEach-Object { NormalizeId $_.WebPartId } | Where-Object { $_ } | Sort-Object -Unique)
@@ -160,7 +171,7 @@ function SetFrontPage {
     $command = "Set-PnPHomePage -RootFolderRelativeUrl $pageUrl"
     if ($IsUpgrade) {
         $reason = if ($current -ine 'SitePages/Home.aspx') { "the front page is $current, not SitePages/Home.aspx" }
-        elseif (-not (HomeIsUntouched)) { 'Home.aspx has been changed: it has other web parts than SharePoint gave it, or text' }
+        elseif (-not (HomeIsUntouched)) { 'Home.aspx is not as SharePoint made it: it has other web parts, or text, or could not be read' }
         if ($reason) {
             AddResult 'front page' 'INFO' "Left as $current, because $reason. To make $pageUrl the front page, connect to the site and run: $command"
             return
@@ -182,7 +193,7 @@ if ($language.Missing.Count -gt 0 -or $language.Unsafe.Count -gt 0) {
     $problems = @()
     if ($language.Missing.Count -gt 0) { $problems += "missing: $($language.Missing -join ', ')" }
     if ($language.Unsafe.Count -gt 0) { $problems += "contain "" or \: $($language.Unsafe -join ', ')" }
-    AddResult 'texts' 'FAILED' "Nothing was made. Fix $($language.Note) in FrontPage.psd1 ($($problems -join '; ')) and run FrontPage.ps1 again"
+    AddResult 'texts' 'FAILED' "Nothing was made. Fix $($language.Note) in FrontPage.psd1 ($($problems -join '; ')) and run FrontPage.ps1 -IsUpgrade again"
     return $results
 }
 
@@ -201,7 +212,7 @@ if ($null -ne $page) {
 # 3. The view
 $list = Get-PnPList -Identity $manifest.View.List -Connection $SiteConnection -ErrorAction SilentlyContinue
 if ($null -eq $list) {
-    AddResult 'view' 'FAILED' "The list '$($manifest.View.List)' is not on the site, so neither the view nor the page was made. Apply the PnP template (deploy.ps1) and run FrontPage.ps1 again"
+    AddResult 'view' 'FAILED' "The list '$($manifest.View.List)' is not on the site, so neither the view nor the page was made. Apply the PnP template (deploy.ps1) and run FrontPage.ps1 -IsUpgrade again"
     return $results
 }
 $viewTitle = $language.Texts.ViewTitle
@@ -239,14 +250,14 @@ catch {
 # 5. The page must have every web part - it is never made again
 $page = GetPage $manifest.PageName
 if ($null -eq $page) {
-    AddResult 'page' 'FAILED' "Not made$(if ($templateError) { ": $templateError" } else { ': the template made no page' }). The view '$viewTitle' stays. Run FrontPage.ps1 again"
+    AddResult 'page' 'FAILED' "Not made$(if ($templateError) { ": $templateError" } else { ': the template made no page' }). The view '$viewTitle' stays. Run FrontPage.ps1 -IsUpgrade again"
     return $results
 }
 $missing = @(MissingWebParts $page)
 if ($missing.Count -gt 0) {
     Remove-PnPPage -Identity $manifest.PageName -Recycle -Force -Connection $SiteConnection | Out-Null
     $orderHint = if ($missing -match '^Order ') { ' The order web part is probably not deployed or published in the app catalog yet.' } else { '' }
-    AddResult 'page' 'WARNING' "Not made: the page lacked $($missing -join ', '), so it was moved to the recycle bin.$orderHint The next deploy, or FrontPage.ps1 run again, makes it, with the view '$viewTitle' that stays$(if ($templateError) { ". The template said: $templateError" })"
+    AddResult 'page' 'WARNING' "Not made: the page lacked $($missing -join ', '), so it was moved to the recycle bin.$orderHint Run FrontPage.ps1 -IsUpgrade again to make it, with the view '$viewTitle' that stays$(if ($templateError) { ". The template said: $templateError" })"
     return $results
 }
 if ($templateError) {

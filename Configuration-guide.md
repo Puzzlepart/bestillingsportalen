@@ -233,7 +233,7 @@ Siste bestillinger er SharePoints listewebdel på visningen «Enkel visning» i 
 Dere kan gi visningen nytt navn eller endre den. Ikke slett den. Er den slettet, gir `FrontPage.ps1` og `Test-Installation.ps1` en `WARNING`, og ingenting lages på nytt av seg selv. Gjør da ett av dette:
 
 - Velg en annen visning i listewebdelen på siden.
-- Flytt siden til papirkurven og kjør `FrontPage.ps1` på nytt. Skriptet lager da en ny visning og en ny side.
+- Flytt siden til papirkurven og kjør `FrontPage.ps1 -IsUpgrade` på nytt. Skriptet lager da en ny visning og en ny side.
 
 ### Når blir siden forside?
 
@@ -252,9 +252,9 @@ Kjør bare den linjen du trenger av de to siste. `<pnpAppId>` finner du i `param
 
 ### Hvis bestillingswebdelen mangler
 
-Siden må ha alle webdelene. Kan ikke malen legge til bestillingswebdelen, flytter skriptet siden til papirkurven og gir en `WARNING`. Det skjer for eksempel ved en ny installasjon med `-SkipSPFxDeploy`, eller når pakken ikke er publisert i app-katalogen. Visningen blir liggende. Neste deploy, eller `FrontPage.ps1` kjørt på nytt, lager siden med samme visning.
+Siden må ha alle webdelene. Kan ikke malen legge til bestillingswebdelen, flytter skriptet siden til papirkurven og gir en `WARNING`. Det skjer for eksempel ved en ny installasjon med `-SkipSPFxDeploy`, eller når pakken ikke er publisert i app-katalogen. Visningen blir liggende. Når pakken er publisert, lager `FrontPage.ps1 -IsUpgrade` siden med samme visning. Det gjør også neste `deploy.ps1`, så sant den ikke hopper over forsiden.
 
-Med `-SkipSharepointSite`, med `skipApplySPOTemplate` i parameterfilen, eller når du svarer `n` på spørsmålet om å anvende malen, hopper `deploy.ps1` over forsiden. Oppsummeringen viser den som `SKIPPED`.
+`deploy.ps1` hopper over forsiden med `-SkipSharepointSite`, med `skipApplySPOTemplate` i parameterfilen, med `-Force` mot et område som finnes fra før, og når du svarer `n` på spørsmålet om å anvende malen. Oppsummeringen viser den som `SKIPPED`.
 
 ### Kjøre skriptet alene
 
@@ -266,7 +266,7 @@ $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsp
 ./FrontPage.ps1 -SiteConnection $site -IsUpgrade -WhatIf
 ```
 
-Kjør samme kommando uten `-WhatIf` for å lage visningen og siden. Med `-IsUpgrade` følger skriptet regelen for eksisterende områder over. Uten `-IsUpgrade` blir siden alltid forside.
+Kjør samme kommando uten `-WhatIf` for å lage visningen og siden. Bruk alltid `-IsUpgrade` når du kjører skriptet alene. Da følger skriptet regelen for eksisterende områder over, og en forside dere har valgt, blir stående. Uten `-IsUpgrade` blir siden forside uansett.
 
 ### Tekstene
 
