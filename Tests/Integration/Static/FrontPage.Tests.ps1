@@ -1,0 +1,158 @@
+# FrontPage.ps1 against fake PnP commands: the cases from the test round for 1.3.0, where
+# the script must never touch a customer's page, and must say what to do when it stops.
+
+Describe 'FrontPage.ps1' -Tag Static {
+    BeforeAll {
+        $root = Split-Path -Parent $PSScriptRoot
+        $scripts = Join-Path $root '..' '..' 'Source' 'Scripts'
+        $frontPage = (Resolve-Path (Join-Path $scripts 'FrontPage.ps1')).Path
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $scripts 'FrontPage.psd1')
+        $fpIds = $manifest.RequiredWebParts
+        $fpListId = '11111111-1111-1111-1111-111111111111'
+        $fpViewId = '22222222-2222-2222-2222-222222222222'
+
+        class FpFakeText { [int]$ControlType = 4 }
+        class FpFakeWebPart { [string]$WebPartId; [string]$PropertiesJson = '{}'; [int]$ControlType = 3 }
+        function New-FpWebPart($Id, $Properties = '{}') { $w = [FpFakeWebPart]::new(); $w.WebPartId = $Id; $w.PropertiesJson = $Properties; $w }
+        function New-FpPage($ViewId) {
+            [pscustomobject]@{ Controls = @(
+                    [FpFakeText]::new(), (New-FpWebPart $fpIds.QuickLinks), (New-FpWebPart $fpIds.Order),
+                    (New-FpWebPart $fpIds.List "{`"selectedListId`":`"$fpListId`",`"selectedViewId`":`"$ViewId`"}"), (New-FpWebPart $fpIds.QuickLinks)) }
+        }
+        function New-FpHome { [pscustomobject]@{ Controls = @($manifest.DefaultHomeWebParts | ForEach-Object { New-FpWebPart $_ }) } }
+
+        # The site as the fakes see it, and what they were asked to do
+        $fp = @{}
+        function Reset-Fp {
+            $fp.Clear()
+            $fp.Lcid = 1044
+            $fp.Pages = @{ 'Home.aspx' = (New-FpHome) }
+            $fp.Views = [System.Collections.Generic.List[object]]::new()
+            $fp.Home = 'SitePages/Home.aspx'
+            $fp.Calls = [System.Collections.Generic.List[string]]::new()
+            $fp.PageThrows = 0
+            $fp.TemplateOmitsOrder = $false
+            $fp.TemplateThrows = $false
+        }
+
+        function Get-PnPWeb { [CmdletBinding()] param($Includes, $Connection) [pscustomobject]@{ Language = $fp.Lcid } }
+        function Get-PnPPage {
+            [CmdletBinding()] param($Identity, $Connection)
+            if ($fp.PageThrows -gt 0) { $fp.PageThrows--; Write-Error 'The operation has timed out'; return }
+            if ($fp.Pages.ContainsKey("$Identity")) { return $fp.Pages["$Identity"] }
+            Write-Error "Page '$Identity' does not exist"
+        }
+        function Get-PnPListItem {
+            [CmdletBinding()] param($List, $Query, $Connection, $PageSize)
+            $name = [regex]::Match("$Query", "<Value Type='File'>([^<]+)</Value>").Groups[1].Value
+            if ($fp.Pages.ContainsKey($name)) { [pscustomobject]@{ FieldValues = @{ FileLeafRef = $name } } }
+        }
+        function Get-PnPList { [CmdletBinding()] param($Identity, $Connection) if ("$Identity" -in 'Provisioning Requests', $fpListId) { [pscustomobject]@{ Id = $fpListId; Title = 'Provisioning Requests' } } }
+        function Get-PnPView { [CmdletBinding()] param($List, $Connection, $Identity) $fp.Views.ToArray() }
+        function Get-PnPProperty { [CmdletBinding()] param($ClientObject, $Property, $Connection) $ClientObject.$Property }
+        function Add-PnPView {
+            [CmdletBinding()] param($List, $Title, $Fields, $Query, $RowLimit, [switch]$Paged, $Connection)
+            $v = [pscustomobject]@{ Id = [guid]::NewGuid(); Title = $Title; PersonalView = $false }
+            $fp.Views.Add($v); $fp.Calls.Add("Add-PnPView $Title rows=$RowLimit paged=$Paged"); $v
+        }
+        function Invoke-PnPSiteTemplate {
+            [CmdletBinding()] param($Path, $Parameters, $Connection)
+            $fp.Calls.Add("Invoke view=$($Parameters.RecentViewId) title=$($Parameters.FrontPageTitle)")
+            if (-not $fp.Pages.ContainsKey($manifest.PageName)) {
+                $p = New-FpPage $Parameters.RecentViewId
+                if ($fp.TemplateOmitsOrder) { $p.Controls = @($p.Controls | Where-Object { "$($_.WebPartId)" -ne $fpIds.Order }) }
+                $fp.Pages[$manifest.PageName] = $p
+            }
+            if ($fp.TemplateThrows) { throw 'Template error X' }
+        }
+        function Remove-PnPPage { [CmdletBinding()] param($Identity, [switch]$Recycle, [switch]$Force, $Connection) $fp.Calls.Add("Remove-PnPPage $Identity recycle=$Recycle"); $fp.Pages.Remove("$Identity") }
+        function Get-PnPHomePage { [CmdletBinding()] param($Connection) $fp.Home }
+        function Set-PnPHomePage { [CmdletBinding()] param($RootFolderRelativeUrl, $Connection) $fp.Calls.Add("Set-PnPHomePage $RootFolderRelativeUrl"); $fp.Home = $RootFolderRelativeUrl }
+
+        function Invoke-FrontPage([hashtable]$Arguments = @{}) {
+            $results = @(& $frontPage -SiteConnection 'CONN' @Arguments 6>$null 3>$null)
+            return [pscustomobject]@{
+                All   = $results
+                View  = $results | Where-Object Component -eq 'view'
+                Page  = $results | Where-Object Component -eq 'page'
+                Front = $results | Where-Object Component -eq 'front page'
+                Calls = ($fp.Calls -join ';')
+            }
+        }
+    }
+
+    BeforeEach { Reset-Fp }
+
+    It 'STAT-FP-01: ny installasjon lager visning, side og forside' {
+        $r = Invoke-FrontPage
+        $r.Calls | Should -Match "^Add-PnPView Enkel visning rows=10 paged=True;Invoke view=[0-9a-f-]{36} title=Bestillingsportalen;Set-PnPHomePage SitePages/$([regex]::Escape($manifest.PageName))$"
+        $r.All.Count | Should -Be 3
+        @($r.All | Where-Object Status -ne 'OK') | Should -BeNullOrEmpty
+    }
+
+    It 'STAT-FP-02: oppgradering med endret Home.aspx bytter ikke forside' {
+        $fp.Pages['Home.aspx'].Controls += [FpFakeText]::new()
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $r.Calls | Should -Not -Match 'Set-PnPHomePage'
+        $r.Front.Status | Should -Be 'INFO'
+        $r.Front.Detail | Should -Match "Set-PnPHomePage -RootFolderRelativeUrl SitePages/$([regex]::Escape($manifest.PageName))"
+    }
+
+    It 'STAT-FP-03: oppgradering med urørt Home.aspx bruker visningen som finnes' {
+        $fp.Views.Add([pscustomobject]@{ Id = [guid]$fpViewId; Title = 'Enkel visning'; PersonalView = $false })
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $r.Calls | Should -Match "^Invoke view=$fpViewId title=Bestillingsportalen;Set-PnPHomePage"
+        $fp.Views.Count | Should -Be 1
+    }
+
+    It 'STAT-FP-04: side uten bestillingswebdelen legges i papirkurven' {
+        $fp.TemplateOmitsOrder = $true
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $r.Calls | Should -Match "Remove-PnPPage $([regex]::Escape($manifest.PageName)) recycle=True"
+        $r.Calls | Should -Not -Match 'Set-PnPHomePage'
+        $r.Page.Status | Should -Be 'WARNING'
+        $r.Page.Detail | Should -Match 'Order \(0 of 1\)'
+        $r.Page.Detail | Should -Match 'FrontPage\.ps1 -IsUpgrade'
+        $fp.Views.Count | Should -Be 1
+    }
+
+    It 'STAT-FP-05: -WhatIf endrer ingenting' {
+        $r = Invoke-FrontPage @{ IsUpgrade = $true; WhatIf = $true }
+        $fp.Calls.Count | Should -Be 0
+        @($r.All | Where-Object Status -eq 'INFO').Count | Should -Be 3
+    }
+
+    It 'STAT-FP-06: siden finnes, men visningen er borte' {
+        $fp.Pages[$manifest.PageName] = New-FpPage ([guid]::NewGuid())
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $fp.Calls.Count | Should -Be 0
+        $r.Page.Detail | Should -Match '^Kept'
+        $r.View.Status | Should -Be 'WARNING'
+        $r.View.Detail | Should -Match 'FrontPage\.ps1 -IsUpgrade'
+    }
+
+    It 'STAT-FP-07: en feil fra Get-PnPPage rører ikke kundens side' {
+        $page = New-FpPage ([guid]::NewGuid())
+        $page.Controls = @($page.Controls | Select-Object -SkipLast 1)
+        $fp.Pages[$manifest.PageName] = $page
+        $fp.PageThrows = 1
+        try { $null = Invoke-FrontPage @{ IsUpgrade = $true } } catch { }
+        $fp.Calls | Should -Not -Match 'Remove-PnPPage|Invoke|Set-PnPHomePage'
+        $fp.Pages.ContainsKey($manifest.PageName) | Should -BeTrue
+    }
+
+    It 'STAT-FP-08: et språk uten egne tekster får de engelske' {
+        $fp.Lcid = 1053
+        $r = Invoke-FrontPage
+        $r.Calls | Should -Match 'Add-PnPView Simple view'
+        $r.Page.Detail | Should -Match "LCID 1033: FrontPage\.psd1 has none for the site's LCID 1053"
+    }
+
+    It 'STAT-FP-09: en feil fra malen gir WARNING når siden er hel' {
+        $fp.TemplateThrows = $true
+        $r = Invoke-FrontPage
+        $r.Page.Status | Should -Be 'WARNING'
+        $r.Page.Detail | Should -Match 'Template error X'
+        $r.Calls | Should -Match 'Set-PnPHomePage'
+    }
+}
