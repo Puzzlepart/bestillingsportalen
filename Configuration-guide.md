@@ -208,21 +208,32 @@ Skal løsningen overleveres til kunden, finnes det en [e-postmal for overleverin
 
 ## Merknad: Forsiden
 
-`deploy.ps1` lager siden `SitePages/Bestillingsportalen.aspx` på bestillingsområdet. Ved ny installasjon blir den forside. Siden har tre rader:
+`deploy.ps1` lager siden `SitePages/Bestillingsportalen.aspx` på bestillingsområdet. Ved ny installasjon blir den forside. Siden har fire rader:
 
-| Rad | Venstre (2/3) | Høyre (1/3) |
+| Rad | Bakgrunn | Innhold |
 |--|--|--|
-| 1 | Kort introduksjon til Bestillingsportalen | Lenker til bestillingsportalen.no og til GitHub for å melde feil |
-| 2 | Bestillingswebdelen, i hele bredden | |
-| 3 | Siste bestillinger: de ti nyeste bestillingene | Administrasjon: lenker til `Provisioning Requests`, `Provisioning Types` og `Provisioning Request Settings` |
+| 1 | Temafargen | Banner med navnet Bestillingsportalen og hva du kan bestille |
+| 2 | Ingen | «Slik bestiller du» til venstre og bestillingsknappen til høyre |
+| 3 | Lys temafarge | Tre kolonner: «Prosjekter i Prosjektportalen», lenker til bestillingsportalen.no og GitHub, og «Administrasjon» med lenker til `Provisioning Requests`, `Provisioning Types` og `Provisioning Request Settings` |
+| 4 | Ingen | Siste bestillinger: de nyeste bestillingene |
+
+Hver lenke har sitt eget ikon. Avsnittet om Prosjektportalen ber brukerne velge typen Prosjektområde, og det har ingen lenke: adressen til Prosjektportalen er ulik i hver tenant.
+
+Bestillingsknappen står på rad uten bakgrunn. Bestillingswebdelen støtter ikke seksjonsbakgrunn, så på en farget rad tegner SharePoint den på et hvitt felt.
 
 Alle med tilgang til området ser hele siden, også bestillingene og lenkene under Administrasjon. De kan lese listene fra før, så siden viser ikke noe de ikke kunne se.
 
-### Siden lages én gang og overskrives aldri
+### Siden lages én gang, og endringene deres blir stående
 
 Skriptet `Source/Scripts/FrontPage.ps1` lager siden fra malen `Source/Templates/FrontPage.xml`. `deploy.ps1` kjører det etter SPFx-pakkene, fordi bestillingswebdelen må finnes i app-katalogen når siden lages. Finnes siden fra før, endrer skriptet ingenting.
 
-Dere kan endre siden som dere vil. Tekst, lenker og webdeler blir stående ved neste oppgradering. Det betyr også at endringer i siden i senere versjoner bare kommer til nye installasjoner.
+Dere kan endre siden som dere vil. Tekst, lenker og webdeler blir stående ved neste oppgradering.
+
+Unntaket er en side i et eldre design som ingen har redigert. Får siden nytt design i en ny versjon av Bestillingsportalen, bytter `deploy.ps1` den ut hvis siden fortsatt har versjon 1.0. Det betyr at ingen har redigert den etter at skriptet publiserte den. Den gamle siden går til papirkurven, og den nye får samme adresse og samme visning. Kan ikke skriptet lage den nye siden, henter det den gamle tilbake fra papirkurven.
+
+Har dere redigert siden, blir den stående. Oppsummeringen viser da en `INFO` om at det finnes et nytt design. Vil dere ha det, kjør `FrontPage.ps1 -IsUpgrade -Replace`, se [Kjøre skriptet alene](#kjøre-skriptet-alene).
+
+Versjonen øker når noen lagrer siden i nettleseren. Endrer dere tekst eller lenker med et skript, kan siden fortsatt ha versjon 1.0. Da bytter neste deploy den ut.
 
 ### Ikke slett visningen «Enkel visning»
 
@@ -267,6 +278,12 @@ $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsp
 ```
 
 Kjør samme kommando uten `-WhatIf` for å lage visningen og siden. Bruk alltid `-IsUpgrade` når du kjører skriptet alene. Da følger skriptet regelen for eksisterende områder over, og en forside dere har valgt, blir stående. Uten `-IsUpgrade` blir siden forside uansett.
+
+Vil dere ha det nye designet på en side dere har redigert, legg til `-Replace`. Siden går til papirkurven med endringene deres, og skriptet lager den på nytt med samme adresse og visning. Forsiden endres ikke.
+
+```powershell
+./FrontPage.ps1 -SiteConnection $site -IsUpgrade -Replace -WhatIf
+```
 
 ### Tekstene
 

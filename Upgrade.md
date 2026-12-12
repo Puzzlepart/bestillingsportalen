@@ -226,7 +226,9 @@ Set-PnPHomePage -RootFolderRelativeUrl SitePages/Bestillingsportalen.aspx
 
 `Home.aspx` blir aldri endret eller slettet. Malen setter heller ikke lenger forsiden tilbake til `Home.aspx` ved hver oppgradering.
 
-Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang og overskrives aldri. Ikke slett visningen: listen «Siste bestillinger» på forsiden bruker den.
+Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang. Ikke slett visningen: listen «Siste bestillinger» på forsiden bruker den.
+
+Har området siden fra før i et eldre design, og ingen har redigert den, bytter `deploy.ps1` den ut med det nye designet. Har dere redigert den, blir den stående, og oppsummeringen viser en `INFO` om `FrontPage.ps1 -Replace`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden).
 
 **Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Front page`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden) for innholdet, reglene og hvordan du kjører `FrontPage.ps1` alene.
 
