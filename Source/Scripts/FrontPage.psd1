@@ -42,6 +42,11 @@
         RowLimit = 10
     }
 
+    # FrontPage.ps1 and Test-Installation.ps1 warn with this when the page is there, but the
+    # view its list web part shows is no longer in the list. The view is checked by id, so
+    # a view that was only renamed is fine. Nothing is made again by itself.
+    ViewGoneMessage     = 'The view the list on the front page uses is gone. Choose another view in the web part, or move the page to the recycle bin and run FrontPage.ps1 again.'
+
     # The texts on the page, by the site's language (LCID). They go into the web parts'
     # JSON, so they must not contain " or \. FrontPageIntro is the HTML of the text web part.
     Languages           = @{
