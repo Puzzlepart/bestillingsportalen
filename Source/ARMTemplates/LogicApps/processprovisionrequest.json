@@ -468,15 +468,42 @@
                                             "actions": {
                                                 "Check_teams_template": {
                                                     "actions": {
-                                                        "Parse_Teamify_JSON": {
+                                                        "Get_team": {
                                                             "runAfter": {
                                                                 "Wait_for_group_to_teamify": [
                                                                     "Succeeded"
                                                                 ]
                                                             },
+                                                            "type": "Http",
+                                                            "inputs": {
+                                                                "authentication": {
+                                                                    "audience": "https://graph.microsoft.com",
+                                                                    "identity": "[variables('uamiId')]",
+                                                                    "type": "ManagedServiceIdentity"
+                                                                },
+                                                                "method": "GET",
+                                                                "uri": "@{variables('GraphURL')}/teams/@{body('Parse_Group_JSON')?['id']}",
+                                                                "retryPolicy": {
+                                                                    "type": "exponential",
+                                                                    "count": 4,
+                                                                    "interval": "PT20S",
+                                                                    "minimumInterval": "PT20S",
+                                                                    "maximumInterval": "PT2M"
+                                                                }
+                                                            },
+                                                            "description": "Fetches the team after the wait, so that internalId and webUrl are set even when Teamify_Group answered 201 with only the settings it sent (this happens when the team already existed). If this action fails, Parse_Teamify_JSON uses the response from Teamify_Group or Get_existing_team instead."
+                                                        },
+                                                        "Parse_Teamify_JSON": {
+                                                            "runAfter": {
+                                                                "Get_team": [
+                                                                    "Succeeded",
+                                                                    "Failed",
+                                                                    "TimedOut"
+                                                                ]
+                                                            },
                                                             "type": "ParseJson",
                                                             "inputs": {
-                                                                "content": "@if(equals(actions('Teamify_Group')?['status'], 'Succeeded'), actions('Teamify_Group')?['outputs']?['body'], actions('Get_existing_team')?['outputs']?['body'])",
+                                                                "content": "@if(equals(actions('Get_team')?['status'], 'Succeeded'), actions('Get_team')?['outputs']?['body'], if(equals(actions('Teamify_Group')?['status'], 'Succeeded'), actions('Teamify_Group')?['outputs']?['body'], actions('Get_existing_team')?['outputs']?['body']))",
                                                                 "schema": {
                                                                     "type": "object",
                                                                     "properties": {
@@ -507,7 +534,7 @@
                                                                     }
                                                                 }
                                                             },
-                                                            "description": "The team that Set_ChannelID_variable and Set_TeamURL_variable read internalId and webUrl from: the response from Teamify_Group, or from Get_existing_team when Teamify_Group failed because the team already existed. When the team already exists, Teamify_Group can also answer 201 with only the settings it sent and null for the rest, so the schema checks only the properties used and allows null."
+                                                            "description": "The team that Set_ChannelID_variable and Set_TeamURL_variable read internalId and webUrl from: the response from Get_team. If Get_team failed, the response from Teamify_Group, or from Get_existing_team when Teamify_Group failed because the team already existed. Teamify_Group can answer 201 with null for internalId and webUrl when the team already existed, so the schema checks only the properties used and allows null."
                                                         },
                                                         "Set_TeamsTemplateOperation_variable_-_standard": {
                                                             "runAfter": {},
