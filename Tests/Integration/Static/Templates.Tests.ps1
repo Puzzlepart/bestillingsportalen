@@ -40,4 +40,35 @@ Describe 'Maler og webdeler' -Tag Static {
         Test-Path -LiteralPath $jest | Should -BeTrue
         (Get-Content -LiteralPath $jest -Raw) | Should -Match '\bbuildSetGroupOwnerXml\b'
     }
+
+    It 'STAT-F24-01: tekst fra bestillingen escapes før den settes inn i JSON i Logic Appene' {
+        # A Logic App that builds JSON as text with @{...} must escape what the person who ordered
+        # typed: a " or a \ or a line break in the title or description makes the JSON invalid.
+        # The escaping is the replace chain the Teams cards use: '\' to '\\' and '"' to '\"' first.
+        $fields = "\['(?:body/)?(?:Title|Description|SpaceDisplayName|Comments|Purpose)'\]"
+        $interpolation = '@\{((?:[^{}]|\{[^{}]*\})*)\}'
+        $checked = 0
+        $found = foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'ARMTemplates' 'LogicApps') -Filter '*.json') {
+            $strings = [System.Collections.Generic.List[string]]::new()
+            $walk = {
+                param($node)
+                if ($node -is [string]) { $strings.Add($node) }
+                elseif ($node -is [System.Collections.IDictionary]) { foreach ($value in $node.Values) { & $walk $value } }
+                elseif ($node -is [System.Collections.IEnumerable]) { foreach ($value in $node) { & $walk $value } }
+            }
+            & $walk (Get-Content -LiteralPath $file.FullName -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable)
+            foreach ($text in $strings) {
+                if ($text.TrimStart() -notmatch '^[\[{]') { continue }
+                foreach ($m in [regex]::Matches($text, $interpolation)) {
+                    $expression = $m.Groups[1].Value
+                    if ($expression -notmatch $fields) { continue }
+                    $checked++
+                    $escaped = $expression.Contains("'\', '\\'") -and $expression.Contains("'`"', '\`"'")
+                    if (-not $escaped) { "$($file.Name): @{$($expression.Substring(0, [Math]::Min(100, $expression.Length)))" }
+                }
+            }
+        }
+        $checked | Should -BeGreaterThan 10 -Because 'testen må finne feltene i kortene og i gruppe- og områdedataene'
+        $found | Should -BeNullOrEmpty
+    }
 }

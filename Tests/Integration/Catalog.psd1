@@ -20,7 +20,7 @@
 #   Source    Valgfritt. Hvor tilfellet kommer fra i testrunden for 1.3.0.
 @{
     # Funn fra testrunden for 1.3.0 som er rettet. Hvert funn må stå i Guards på minst én rad.
-    FixedFindings = @('F2', 'F3', 'F8', 'F9', 'F10', 'F12', 'F14', 'F17', 'F18', 'F21')
+    FixedFindings = @('F2', 'F3', 'F8', 'F9', 'F10', 'F12', 'F14', 'F17', 'F18', 'F21', 'F24')
 
     Cases         = @(
         # ------------------------------------------------------------------
@@ -316,6 +316,15 @@
             Guards   = @('F21', '#105')
         }
         @{
+            Id       = 'STAT-F24-01'
+            Level    = 'Static'
+            Title    = 'Tekst fra bestillingen escapes i JSON i Logic Appene'
+            Changes  = 'Ingenting'
+            Expected = 'Ingen Logic App setter tittel, beskrivelse eller kommentar fra bestillingen inn i JSON-tekst med @{...} uten replace-kjeden som escaper bakstrek og anførselstegn.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F24', '#113')
+        }
+        @{
             Id       = 'STAT-FP-01'
             Level    = 'Static'
             Title    = 'Forsiden ved ny installasjon'
@@ -541,7 +550,7 @@
             Changes  = 'Lager en privat Microsoft 365-gruppe med område.'
             Expected = 'Space Created med anførselstegn, bakstrek, linjeskift og æøå. Gruppenavnet er likt tittelen.'
             Cleanup  = 'Gruppen slettes og kan gjenopprettes i 30 dager.'
-            Guards   = @('#92', '#93')
+            Guards   = @('#92', '#93', 'F24')
             Minutes  = 5
             Source   = 'testplan 1.3.0, «Det som er mest sannsynlig å gå galt» punkt 4'
         }
