@@ -75,6 +75,7 @@ i en tenant.
 | ARM templates are valid JSON | `*.json` under `Source/ARMTemplates/` | At hver fil er gyldig JSON, uten kommentarer og uten komma etter siste element |
 | PnP templates are valid XML | `*.xml` under `Source/Templates/` | At hver fil er gyldig XML |
 | PowerShell scripts parse | `*.ps1` i hele repoet | At hvert skript parser i PowerShell 7. Skriptene kjøres ikke, og PSScriptAnalyzer-reglene sjekkes ikke |
+| Integration tests (Static) | `Tests/` eller `Source/` | `Static`-nivået i integrasjonstestene: regresjonstester for rettede feil, kjørt uten tenant. Se [Integrasjonstester før release](#integrasjonstester-før-release) |
 
 En jobb som ikke gjelder endringene i PR-en, hoppes over og regnes som bestått. Endrer PR-en selve
 workflowen, kjører alle jobbene. Feil vises med fil og linje i loggen og som merknad på linjen i PR-en.
@@ -86,6 +87,24 @@ JSON-, XML- og PowerShell-sjekken kan du kjøre lokalt før du pusher. Du trenge
 ./.github/scripts/check-syntax.ps1                    # alle tre
 ./.github/scripts/check-syntax.ps1 -Check PowerShell  # bare én av dem
 ```
+
+## Integrasjonstester før release
+
+Integrasjonstestene ligger i [`Tests/Integration/`](Tests/Integration/README.md). De gjentar kontrollene
+fra testrunden for 1.3.0, så en ny release ikke ødelegger noe som virket før. Hver rettet feil har en
+test med fast ID i [`Catalog.psd1`](Tests/Integration/Catalog.psd1).
+
+- `Static` kjøres i CI på hver PR og trenger ingen tenant.
+- `Install` og `Provisioning` kjøres mot en testtenant før release. Du starter dem selv, og skriptet
+  spør før det endrer noe.
+
+```powershell
+./Tests/Integration/Invoke-BpIntegrationTests.ps1                          # Static
+./Tests/Integration/Invoke-BpIntegrationTests.ps1 -Tag Static, Provisioning # også mot testtenanten
+```
+
+Kjør aldri testene mot en kundetenant. Tenant-detaljer hører hjemme i `tests.local.psd1`, som git
+ignorerer. Rettes en feil, legger du til en rad i katalogen og en test med samme ID.
 
 ## Dokumentasjon som PDF
 
