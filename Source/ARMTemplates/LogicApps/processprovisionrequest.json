@@ -602,10 +602,30 @@
                                                             },
                                                             "description": "The body is the TeamSettingsBody variable: the built-in team settings, or DefaultTeamSettings from Provisioning Request Settings when that setting is set (see Validate_DefaultTeamSettings)."
                                                         },
-                                                        "Wait_for_group_to_teamify": {
+                                                        "Get_existing_team": {
                                                             "runAfter": {
                                                                 "Teamify_Group": [
-                                                                    "Succeeded"
+                                                                    "Failed",
+                                                                    "TimedOut"
+                                                                ]
+                                                            },
+                                                            "type": "Http",
+                                                            "inputs": {
+                                                                "authentication": {
+                                                                    "audience": "https://graph.microsoft.com",
+                                                                    "identity": "[variables('uamiId')]",
+                                                                    "type": "ManagedServiceIdentity"
+                                                                },
+                                                                "method": "GET",
+                                                                "uri": "@{variables('GraphURL')}/teams/@{body('Parse_Group_JSON')?['id']}"
+                                                            },
+                                                            "description": "Runs only when Teamify_Group failed. The PUT can time out (504) after Graph has created the team, and the automatic retry then gets 409 Team already exists. If the team exists, provisioning goes on; if not, this action fails and the request fails as before."
+                                                        },
+                                                        "Wait_for_group_to_teamify": {
+                                                            "runAfter": {
+                                                                "Get_existing_team": [
+                                                                    "Succeeded",
+                                                                    "Skipped"
                                                                 ]
                                                             },
                                                             "type": "Wait",
@@ -4231,7 +4251,14 @@
                                                     }
                                                 },
                                                 "method": "POST",
-                                                "path": "/Mail"
+                                                "path": "/Mail",
+                                                "retryPolicy": {
+                                                    "type": "exponential",
+                                                    "count": 5,
+                                                    "interval": "PT1M",
+                                                    "minimumInterval": "PT1M",
+                                                    "maximumInterval": "PT5M"
+                                                }
                                             }
                                         }
                                     },
@@ -5675,13 +5702,33 @@
                                     }
                                 },
                                 "method": "POST",
-                                "path": "/Mail"
+                                "path": "/Mail",
+                                "retryPolicy": {
+                                    "type": "exponential",
+                                    "count": 5,
+                                    "interval": "PT1M",
+                                    "minimumInterval": "PT1M",
+                                    "maximumInterval": "PT5M"
+                                }
                             }
+                        },
+                        "Space_created_email_failed": {
+                            "runAfter": {
+                                "Send_space_created_email": [
+                                    "Failed",
+                                    "TimedOut"
+                                ]
+                            },
+                            "description": "The space is created before this email is sent. A failed email after all retries is shown here, and the run is not marked as failed because of it.",
+                            "type": "Compose",
+                            "inputs": "The email to the requester failed after all retries: @{actions('Send_space_created_email')?['code']}"
                         },
                         "Notify_approver_space_created_email": {
                             "runAfter": {
                                 "Send_space_created_email": [
-                                    "Succeeded"
+                                    "Succeeded",
+                                    "Failed",
+                                    "TimedOut"
                                 ]
                             },
                             "description": "With the NotifyApproverOnSpaceCreated setting, the same email also goes to the approver - unless the approver is the requester, or the request was auto-approved and has no approver.",
@@ -5727,7 +5774,14 @@
                                             }
                                         },
                                         "method": "POST",
-                                        "path": "/Mail"
+                                        "path": "/Mail",
+                                        "retryPolicy": {
+                                            "type": "exponential",
+                                            "count": 5,
+                                            "interval": "PT1M",
+                                            "minimumInterval": "PT1M",
+                                            "maximumInterval": "PT5M"
+                                        }
                                     }
                                 }
                             }
