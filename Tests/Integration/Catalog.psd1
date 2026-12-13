@@ -289,6 +289,15 @@
             Guards   = @('#115')
         }
         @{
+            Id       = 'STAT-NAV-02'
+            Level    = 'Static'
+            Title    = 'Alle listene står i venstremenyen'
+            Changes  = 'Ingenting'
+            Expected = 'Hver liste som @.xml tar med, også Guest Requests, har OnQuickLaunch="true".'
+            Cleanup  = 'Ingen'
+            Guards   = @('#116')
+        }
+        @{
             Id       = 'STAT-SYNC-01'
             Level    = 'Static'
             Title    = 'GetSiteTemplates beholder PnP-rader'

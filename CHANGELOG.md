@@ -70,6 +70,7 @@ Planlagt som **1.3.0**.
 
 ### Forbedringer
 
+- **Guest Requests i venstremenyen**: Listen over gjesteforespørsler står nå i venstremenyen på bestillingsområdet, sammen med de andre listene.
 - **Ingen toppmeny på bestillingsområdet**: Toppmenyen hadde de samme listene som venstremenyen, i tillegg til Områdeinnhold. Malen tømmer den nå i stedet for å legge inn lenkene, også ved oppgradering. Listene står i venstremenyen, og forsiden lenker til dem administratorene bruker. Områdeinnhold finner du under Innstillinger (tannhjulet). Malen fjerner alle lenker i toppmenyen hver gang den anvendes, slik den gjorde før. Legg derfor egne lenker i venstremenyen.
 - **Gjesteinvitasjonen viser parter og faste roller for seg**: Gruppevalget viser navnene uten prefikset «<områdetittel> – ». På områder med parter fra Samarbeidsparter deles listen i «Faste roller», «Samarbeidsparter» med typen ved navnet, og «Andre grupper». De faste rollene settes i den nye egenskapen `fixedRoleGroups`. Uten parter og faste roller er listen som før, men med korte navn.
 - **`Test-Installation.ps1 -SkipTeamsApp`**: Installasjoner kjørt med `deploy.ps1 -SkipTeamsApp` fikk `WARNING` for Teams-appen ved hver kjøring, enten om at appen manglet eller om at appkatalogen ikke kunne leses. Med den nye bryteren `-SkipTeamsApp` står Teams-appen som `SKIPPED` i stedet. Se [Teams-appen](./Deployment-guide.md#teams-appen).
