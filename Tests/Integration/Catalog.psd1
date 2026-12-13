@@ -286,7 +286,7 @@
             Changes  = 'Ingenting'
             Expected = 'Navigation.xml er med i hovedmalen, tømmer toppmenyen (RemoveExistingNodes) og legger ingen lenker der. Venstremenyen røres ikke.'
             Cleanup  = 'Ingen'
-            Guards   = @('#114')
+            Guards   = @('#115')
         }
         @{
             Id       = 'STAT-SYNC-01'
