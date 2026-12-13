@@ -114,7 +114,8 @@ Bruk oppgraderingsmodus når du vil:
    - Liste-skjema og feltdefinisjoner (legger til nye lister som `Guest Requests`, nye felter osv.)
    - Views og forms. Standardvisningen i hver liste lages på nytt, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
    - Web parts og side-layouts
-   - **Navigasjon beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egendefinerte nav-lenker bevares
+   - **Venstremenyen beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egne lenker i venstremenyen blir stående
+   - **Toppmenyen tømmes:** Bestillingsområdet har ingen toppmeny fra 1.3.0. Malen fjerner alle lenker i toppmenyen hver gang den anvendes, også lenker dere har lagt inn selv. Legg egne lenker i venstremenyen
 
 2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering

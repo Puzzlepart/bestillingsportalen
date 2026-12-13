@@ -280,6 +280,15 @@
             Guards   = @('F2', '#101')
         }
         @{
+            Id       = 'STAT-NAV-01'
+            Level    = 'Static'
+            Title    = 'Bestillingsområdet har ingen toppmeny'
+            Changes  = 'Ingenting'
+            Expected = 'Navigation.xml er med i hovedmalen, tømmer toppmenyen (RemoveExistingNodes) og legger ingen lenker der. Venstremenyen røres ikke.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#114')
+        }
+        @{
             Id       = 'STAT-SYNC-01'
             Level    = 'Static'
             Title    = 'GetSiteTemplates beholder PnP-rader'

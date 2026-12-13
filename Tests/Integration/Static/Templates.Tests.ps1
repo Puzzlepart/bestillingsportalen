@@ -13,6 +13,15 @@ Describe 'Maler og webdeler' -Tag Static {
         $text | Should -Not -Match '<pnp:DataRows?\b'
     }
 
+    It 'STAT-NAV-01: malen tømmer toppmenyen og legger ingen lenker der' {
+        $main = Get-Content -LiteralPath (Join-Path $source 'Templates' 'Bestillingsportalen.xml') -Raw -Encoding utf8
+        $main | Should -Match 'href="Objects/Navigation\.xml"' -Because 'uten navigasjonen i malen blir lenkene fra eldre versjoner stående i toppmenyen'
+        $text = Get-Content -LiteralPath (Join-Path $source 'Templates' 'Objects' 'Navigation.xml') -Raw -Encoding utf8
+        $text | Should -Match '<pnp:GlobalNavigation NavigationType="Structural">\s*(<!--.*?-->\s*)?<pnp:StructuralNavigation RemoveExistingNodes="true"\s*/>'
+        $text | Should -Not -Match '<pnp:NavigationNode\b'
+        $text | Should -Not -Match '<pnp:CurrentNavigation\b' -Because 'venstremenyen lages av listene (OnQuickLaunch), og malen skal ikke røre den'
+    }
+
     It 'STAT-F21-01: forsiden har middels høy liste uten kommandolinje, og ingen kommentarer' {
         $path = Join-Path $source 'Templates' 'FrontPage.xml'
         [xml]$xml = Get-Content -LiteralPath $path -Raw -Encoding utf8
