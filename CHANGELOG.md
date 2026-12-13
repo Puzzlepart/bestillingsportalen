@@ -60,6 +60,13 @@ Planlagt som **1.3.0**.
   - **`Test-Installation.ps1`** har den nye sjekken «SharePoint: front page». Den gir `WARNING` når siden mangler, eller når visningen listen på siden bruker, er slettet.
   - **Tekstene** finnes på norsk og engelsk. Andre språk får engelsk. Lenkene til bestillingsportalen.no går til de norske sidene, fordi nettstedet bare finnes på norsk.
   - **Mer informasjon:** Se [Forsiden](./Configuration-guide.md#merknad-forsiden) og [Oppgradere: Forsiden](./Upgrade.md#forsiden-ny-side-og-homeaspx-blir-stående).
+- **Bestillergruppen: én gruppe for dem som bestiller**: `deploy.ps1` lager SharePoint-gruppen `Bestillingsportalen-bestillere` på bestillingsområdet (`Bestillingsportalen Requesters` på engelske områder). Administratorene legger brukerne inn i gruppen i stedet for å gi tillatelser på hver liste.
+  - **Tillatelser:** Gruppen har Lese på området og Bidra på `Provisioning Requests` og `Guest Requests`. Det er det bestillingsskjemaet og gjesteinvitasjonen trenger. Arver en av listene fra området, får den egne tillatelser med en kopi av områdets, så ingen mister tilgang.
+  - **Eier:** Eiergruppen til området eier gruppen, så bare eierne kan endre hvem som er med.
+  - **Forsiden** har teksten «Hvem kan bestille?» under lenkene for administratorer, med en lenke til medlemslisten for gruppen. Forsiden har derfor design 3. En urørt forside i design 2 byttes ut ved oppgradering.
+  - **Oppgradering:** Skriptet legger bare til det som mangler, og fjerner aldri noe. Tilgangene dere har gitt brukerne fra før, blir stående. Gruppen lages ikke når malen ikke anvendes (`n`, `-Force` eller `-SkipSharepointSite`).
+  - **`Test-Installation.ps1`** har den nye sjekken «SharePoint: group for the people who order». Den gir `WARNING` når gruppen mangler eller ikke har tillatelsene.
+  - **Mer informasjon:** Se [Steg 2](./Configuration-guide.md#steg-2-gi-brukerne-tilgang-til-å-bestille) og [Oppgradere: Bestillergruppen](./Upgrade.md#bestillergruppen-én-gruppe-for-dem-som-bestiller).
 
 ### Forbedringer
 

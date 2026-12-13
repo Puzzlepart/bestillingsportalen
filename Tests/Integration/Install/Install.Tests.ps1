@@ -22,6 +22,29 @@ Describe 'Installasjonen' -Tag Install {
         $ti.ExitCode | Should -Be 0
     }
 
+    It 'INST-GRP-01: bestillergruppen har Lese på området og Bidra på bestillinger og gjesteforespørsler' {
+        # deploy.ps1 makes the group (EnsureRequestersGroup), with the name in FrontPage.psd1
+        $connection = Get-BpConnection
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot '..' '..' '..' 'Source' 'Scripts' 'FrontPage.psd1')
+        $names = @($manifest.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+        $group = @(Get-PnPGroup -Connection $connection) | Where-Object { $names -contains "$($_.Title)" } | Select-Object -First 1
+        $group | Should -Not -BeNullOrEmpty -Because "deploy.ps1 lager gruppen $($names -join ' eller ')"
+        $kinds = [ordered]@{}
+        foreach ($target in @(@{ Label = 'området'; Securable = (Get-PnPWeb -Connection $connection) }, @{ Label = 'Provisioning Requests'; Securable = (Get-PnPList -Identity 'Provisioning Requests' -Connection $connection) }, @{ Label = 'Guest Requests'; Securable = (Get-PnPList -Identity 'Guest Requests' -Connection $connection) })) {
+            $kinds[$target.Label] = @()
+            $assignments = Get-PnPProperty -ClientObject $target.Securable -Property RoleAssignments -Connection $connection
+            foreach ($assignment in $assignments) {
+                Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -Connection $connection | Out-Null
+                if ($assignment.Member.Id -eq $group.Id) { $kinds[$target.Label] = @($assignment.RoleDefinitionBindings | ForEach-Object { "$($_.RoleTypeKind)" }) }
+            }
+        }
+        Write-BpTestFact -CaseId 'INST-GRP-01' -Text ("'$($group.Title)': " + (($kinds.Keys | ForEach-Object { "$_ $($kinds[$_] -join '+')" }) -join ', '))
+        $kinds['området'] | Should -Contain 'Reader'
+        $kinds['Provisioning Requests'] | Should -Contain 'Contributor'
+        $kinds['Guest Requests'] | Should -Contain 'Contributor'
+        @($kinds.Values | ForEach-Object { $_ } | Where-Object { $_ -in 'Editor', 'WebDesigner', 'Administrator' }) | Should -BeNullOrEmpty -Because 'bestillerne skal ikke kunne administrere listene'
+    }
+
     It 'INST-SNAP-01: øyeblikksbilde av innstillinger, lister og konfigurasjonsrader' {
         $snapshot = Get-BpSnapshot
         Save-BpSnapshot -Snapshot $snapshot -Path (Join-Path $run.Folder 'snapshot-before.json')

@@ -50,9 +50,13 @@ Describe 'FrontPage.ps1' -Tag Static {
             $fp.TemplateOmitsOrder = $false
             $fp.TemplateThrows = $false
             $fp.PageVersion = '1.0'
+            $fp.WebUrl = 'https://contoso.sharepoint.com/sites/bestillingsportalen'
+            $fp.Groups = @([pscustomobject]@{ Id = 7; Title = 'Bestillingsportalen-bestillere' })
+            $fp.RequestersText = $null
         }
 
-        function Get-PnPWeb { [CmdletBinding()] param($Includes, $Connection) [pscustomobject]@{ Language = $fp.Lcid } }
+        function Get-PnPWeb { [CmdletBinding()] param($Includes, $Connection) [pscustomobject]@{ Language = $fp.Lcid; Url = $fp.WebUrl } }
+        function Get-PnPGroup { [CmdletBinding()] param($Connection) $fp.Groups }
         function Get-PnPPage {
             [CmdletBinding()] param($Identity, $Connection)
             if ($fp.PageThrows -gt 0) { $fp.PageThrows--; Write-Error 'The operation has timed out'; return }
@@ -75,6 +79,7 @@ Describe 'FrontPage.ps1' -Tag Static {
         function Invoke-PnPSiteTemplate {
             [CmdletBinding()] param($Path, $Parameters, $Connection)
             $fp.Calls.Add("Invoke view=$($Parameters.RecentViewId) title=$($Parameters.FrontPageTitle)")
+            $fp.RequestersText = $Parameters.RequestersText
             if (-not $fp.Pages.ContainsKey($manifest.PageName)) {
                 $p = New-FpPage $Parameters.RecentViewId
                 if ($fp.TemplateOmitsOrder) { $p.Controls = @($p.Controls | Where-Object { "$($_.WebPartId)" -ne $fpIds.Order }) }
@@ -195,5 +200,20 @@ Describe 'FrontPage.ps1' -Tag Static {
         $r.Page.Detail | Should -Match '^Kept'
         ($r.All | Where-Object Component -eq 'design').Status | Should -Be 'INFO'
         ($r.All | Where-Object Component -eq 'design').Detail | Should -Match '-Replace'
+    }
+
+    It 'STAT-FP-12: teksten om hvem som kan bestille, lenker til bestillergruppen' {
+        $r = Invoke-FrontPage
+        $fp.RequestersText | Should -Match "<a href='https://contoso\.sharepoint\.com/sites/bestillingsportalen/_layouts/15/people\.aspx\?MembershipGroupId=7'>Bestillingsportalen-bestillere</a>"
+        $fp.RequestersText | Should -Not -Match '\[group\]|["\\]'
+        @($r.All | Where-Object Status -ne 'OK') | Should -BeNullOrEmpty
+    }
+
+    It 'STAT-FP-13: uten bestillergruppen lenker teksten til tillatelsene, med INFO' {
+        $fp.Groups = @([pscustomobject]@{ Id = 3; Title = 'Bestillingsportalen-eiere' })
+        $r = Invoke-FrontPage
+        $fp.RequestersText | Should -Match "<a href='https://contoso\.sharepoint\.com/sites/bestillingsportalen/_layouts/15/user\.aspx'>Bestillingsportalen-bestillere</a>"
+        ($r.All | Where-Object Component -eq 'requesters group').Status | Should -Be 'INFO'
+        $r.Page.Status | Should -Be 'OK'
     }
 }

@@ -1,15 +1,16 @@
 <?xml version="1.0"?>
 <!--
-    The front page of the provisioning site, SitePages/Bestillingsportalen.aspx, design 2: a banner
+    The front page of the provisioning site, SitePages/Bestillingsportalen.aspx, design 3: a banner
     in the theme colour, how to order next to the order web part, a row on a soft background with
-    projects in Prosjektportalen, links to bestillingsportalen.no and links to the lists an
-    administrator uses, and the most recent requests. Each link has its own icon (thumbnailType 2
+    projects in Prosjektportalen, links to bestillingsportalen.no, and links to the lists an
+    administrator uses with a text under them on who can order, and the most recent requests. Each link has its own icon (thumbnailType 2
     with fabricReactIcon; type 3 shows a globe).
 
     Not part of Bestillingsportalen.xml. Scripts/FrontPage.ps1 applies it after the SPFx packages
     are deployed, because the order web part must be in the app catalog when the page is made. The
     script sets every parameter: the texts in Scripts/FrontPage.psd1 in the site's language, and
-    RecentViewId, the id of the view it made for the list web part.
+    RecentViewId, the id of the view it made for the list web part. In RequestersText the script
+    has put a link to the group for the people who order (RequestersGroup) where [group] was.
 
     Overwrite="false": the page is made once. A page that is already there is left as it is, with
     the changes made to it on the site - unless it has an older design and no one has edited it:
@@ -58,7 +59,8 @@
                             </pnp:Controls>
                         </pnp:Section>
                         <!-- Row 3, soft background: projects in Prosjektportalen, the links to
-                             bestillingsportalen.no and the links for administrators, a third each -->
+                             bestillingsportalen.no, and the links for administrators with the text on
+                             who can order under them, a third each -->
                         <pnp:Section Order="3" Type="ThreeColumn" BackgroundEmphasis="Soft">
                             <pnp:Controls>
                                 <pnp:CanvasControl WebPartType="Text" Order="1" Column="1">
@@ -132,6 +134,11 @@
                                         }
                                     }
                                 }' />
+                                <pnp:CanvasControl WebPartType="Text" Order="2" Column="3">
+                                    <pnp:CanvasControlProperties>
+                                        <pnp:CanvasControlProperty Key="Text" Value="{parameter:RequestersText}" />
+                                    </pnp:CanvasControlProperties>
+                                </pnp:CanvasControl>
                             </pnp:Controls>
                         </pnp:Section>
                         <!-- Row 4: the most recent requests, full width -->
