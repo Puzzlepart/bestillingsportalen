@@ -22,6 +22,17 @@ Describe 'Maler og webdeler' -Tag Static {
         $text | Should -Not -Match '<pnp:CurrentNavigation\b' -Because 'venstremenyen lages av listene (OnQuickLaunch), og malen skal ikke røre den'
     }
 
+    It 'STAT-NAV-02: alle listene i malen står i venstremenyen, også Guest Requests' {
+        $index = Get-Content -LiteralPath (Join-Path $source 'Templates' 'Objects' 'Lists' '@.xml') -Raw -Encoding utf8
+        $files = @([regex]::Matches($index, 'href="Objects/Lists/([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+        $files | Should -Contain 'Guest Requests.xml'
+        foreach ($file in $files) {
+            # The files are fragments without the namespace declaration, so they are read as text
+            $text = Get-Content -LiteralPath (Join-Path $source 'Templates' 'Objects' 'Lists' $file) -Raw -Encoding utf8
+            $text | Should -Match '<pnp:ListInstance\b[^>]*\bOnQuickLaunch="true"' -Because "$file skal stå i venstremenyen"
+        }
+    }
+
     It 'STAT-F21-01: forsiden har middels høy liste uten kommandolinje, og ingen kommentarer' {
         $path = Join-Path $source 'Templates' 'FrontPage.xml'
         [xml]$xml = Get-Content -LiteralPath $path -Raw -Encoding utf8
