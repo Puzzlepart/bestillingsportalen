@@ -2,9 +2,7 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
-## Uutgitt
-
-Planlagt som **1.3.0**.
+## 1.3.0 - 13.12.2026
 
 ### Viktig før oppgradering
 
