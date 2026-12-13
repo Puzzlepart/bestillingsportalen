@@ -66,21 +66,46 @@ Kjør `Test-Installation.ps1` før den første bestillingen (se [Steg 7](#steg-7
 
 Se [Når godkjenningen ikke kan sendes](./Approval-flow.md#når-godkjenningen-ikke-kan-sendes).
 
-## Steg 2: Dele SharePoint-området
+## Steg 2: Gi brukerne tilgang til å bestille
 
-Før Bestillingsportalen kan rulles ut, må SharePoint-området deles med alle brukerne som skal sende inn bestillinger.
+Legg brukerne som skal bestille, inn i gruppen **Bestillingsportalen-bestillere** på bestillingsområdet. På engelske områder heter gruppen **Bestillingsportalen Requesters**. `deploy.ps1` lager gruppen og gir den tillatelsene brukerne trenger:
+
+| Hvor | Tillatelse |
+|--|--|
+| Bestillingsområdet | Lese |
+| `Provisioning Requests` | Bidra |
+| `Guest Requests` | Bidra |
+
+Slik legger du inn brukerne:
+
+1. Åpne forsiden av bestillingsområdet.
+2. Klikk gruppenavnet under **Hvem kan bestille?**, nederst i kolonnen Administrasjon.
+3. Klikk **Ny** og legg inn brukerne. Du kan også legge inn en gruppe fra Entra ID, for eksempel en gruppe med alle ansatte.
+
+Eierne av området eier gruppen. Bare de kan endre hvem som er med.
+
+Ikke gi brukerne Rediger på området eller listene. Rediger gir også rett til å endre og slette listene.
 
 > Administratorer som skal se kjørehistorikken til godkjenningen, trenger ikke lenger tilgang til en flyt i Power Automate. De trenger rollen **Reader** (se) eller **Logic App Operator** (se og kjøre på nytt) på ressursgruppen, og finner kjøringene under `ProcessApprovalRequest` i Azure-portalen.
 
-Stegene nedenfor deler SharePoint-området med sluttbrukere, slik at de får tilgang til å opprette/redigere bestillinger uten å endre backend-innstillinger i Bestillingsportalen.
+### Slik lager `deploy.ps1` gruppen
 
-1. Gå til SharePoint-området opprettet under installasjonen.
-2. Klikk `Settings` _(tannhjulet)_ oppe til høyre.
-3. Klikk `Site permissions`.
-4. Klikk `Advanced Permissions settings`.
-5. Klikk `Grant Permission` i toppmenyen og søk etter brukernavnet eller e-postadressen du vil dele området med, ELLER velg en gruppe med brukerne.
-6. Klikk `Show Options` og velg `Visitors`-gruppen under `Permission level` (dette gir brukerne lesetilgang til området i første omgang).
-7. Gå til `Provisioning Requests`-listen og [følg disse stegene](https://support.office.com/en-gb/article/customize-permissions-for-a-sharepoint-list-or-library-02d770f3-59eb-4910-a608-5f84cc297782) for å bryte arv av tilganger. Gi `Visitors`-gruppen `Edit`-rettigheter (dette sikrer at brukerne kan opprette bestillinger).
+`deploy.ps1` sjekker gruppen hver gang malen anvendes på området, også ved oppgradering. Finnes gruppen, legger skriptet bare til tillatelser som mangler. Det fjerner aldri noe. Arver en av listene tillatelsene fra området, får den egne tillatelser med en kopi av områdets, så ingen mister tilgang. Resultatet står i oppsummeringen på linjen `Requesters group`.
+
+Gruppen lages ikke med `-SkipSharepointSite`, med `-Force` mot et område som finnes, eller når du svarer `n` på spørsmålet om å anvende malen. Da lar skriptet området være urørt, og oppsummeringen viser `SKIPPED`. `Test-Installation.ps1` sier fra med en `WARNING` under «SharePoint: group for the people who order» når gruppen mangler eller ikke har tillatelsene.
+
+Har dere gitt brukerne tilgang på en annen måte, for eksempel Rediger til gruppen Besøkende på `Provisioning Requests`, blir den tilgangen stående. Flytt brukerne inn i bestillergruppen, og fjern den gamle tilgangen selv.
+
+### Lage gruppen for hånd
+
+Kan ikke `deploy.ps1` lage gruppen, kan du gjøre det selv:
+
+1. Gå til bestillingsområdet og klikk **Innstillinger** (tannhjulet) > **Områdetillatelser** > **Avanserte innstillinger for tillatelser**.
+2. Klikk **Opprett gruppe**. Gi den navnet `Bestillingsportalen-bestillere`, la eiergruppen til området eie den, og gi den tillatelsen **Lese**.
+3. Åpne listen `Provisioning Requests` og gå til **Listeinnstillinger** > **Tillatelser for denne listen**. Klikk **Stopp arv av tillatelser**, og gi gruppen **Bidra**.
+4. Gjør det samme på listen `Guest Requests`.
+
+Bruk navnet over, slik at lenken på forsiden og sjekklisten finner gruppen.
 
 ## Steg 3: Kjøre/konfigurere støttende Logic Apps
 
@@ -146,7 +171,7 @@ Menyvalget «Innstillinger» øverst i webdelen vises for alle som standard. Sli
 
 Da vises menyvalget bare for områdeadministratorer på området der siden ligger.
 
-Innstillingsskjermen viser bare innstillingene. Endringer gjør du i `Provisioning Request Settings`-listen. Å skjule menyen er ikke tilgangskontroll: alle som kan bestille, har lesetilgang til området og kan lese listen (se [Steg 2](#steg-2-dele-sharepoint-området)).
+Innstillingsskjermen viser bare innstillingene. Endringer gjør du i `Provisioning Request Settings`-listen. Å skjule menyen er ikke tilgangskontroll: alle som kan bestille, har lesetilgang til området og kan lese listen (se [Steg 2](#steg-2-gi-brukerne-tilgang-til-å-bestille)).
 
 ## Steg 6 (valgfritt): Slå av godkjenningen
 
@@ -214,7 +239,7 @@ Skal løsningen overleveres til kunden, finnes det en [e-postmal for overleverin
 |--|--|--|
 | 1 | Temafargen | Banner med navnet Bestillingsportalen og hva du kan bestille |
 | 2 | Ingen | «Slik bestiller du» til venstre og bestillingsknappen til høyre |
-| 3 | Lys temafarge | Tre kolonner: «Prosjekter i Prosjektportalen», lenker til bestillingsportalen.no og GitHub, og «Administrasjon» med lenker til `Provisioning Requests`, `Provisioning Types` og `Provisioning Request Settings` |
+| 3 | Lys temafarge | Tre kolonner: «Prosjekter i Prosjektportalen», lenker til bestillingsportalen.no og GitHub, og «Administrasjon» med lenker til `Provisioning Requests`, `Provisioning Types` og `Provisioning Request Settings`. Under lenkene står «Hvem kan bestille?» med en lenke til bestillergruppen |
 | 4 | Ingen | Siste bestillinger: de nyeste bestillingene |
 
 Hver lenke har sitt eget ikon. Avsnittet om Prosjektportalen ber brukerne velge typen Prosjektområde, og det har ingen lenke: adressen til Prosjektportalen er ulik i hver tenant.
@@ -222,6 +247,8 @@ Hver lenke har sitt eget ikon. Avsnittet om Prosjektportalen ber brukerne velge 
 Bestillingsknappen står på rad uten bakgrunn. Bestillingswebdelen støtter ikke seksjonsbakgrunn, så på en farget rad tegner SharePoint den på et hvitt felt.
 
 Alle med tilgang til området ser hele siden, også bestillingene og lenkene under Administrasjon. De kan lese listene fra før, så siden viser ikke noe de ikke kunne se.
+
+Lenken under «Hvem kan bestille?» går til medlemslisten for bestillergruppen, se [Steg 2](#steg-2-gi-brukerne-tilgang-til-å-bestille). Finnes ikke gruppen når siden lages, går lenken til tillatelsene for området, og oppsummeringen viser en `INFO`.
 
 ### Siden lages én gang, og endringene deres blir stående
 

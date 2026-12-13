@@ -423,6 +423,24 @@
             Cleanup  = 'Ingen'
             Guards   = @('#110')
         }
+        @{
+            Id       = 'STAT-FP-12'
+            Level    = 'Static'
+            Title    = 'Teksten om hvem som kan bestille, lenker til bestillergruppen'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'RequestersText får en lenke til medlemssiden for gruppen Bestillingsportalen-bestillere. Teksten har ingen [group] og ingen " eller \ igjen.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#110')
+        }
+        @{
+            Id       = 'STAT-FP-13'
+            Level    = 'Static'
+            Title    = 'Uten bestillergruppen lenker teksten til tillatelsene'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Når gruppen ikke finnes, lenker teksten til user.aspx, med INFO. Siden lages likevel.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#110')
+        }
 
         # ------------------------------------------------------------------
         # Install: leser bare.
@@ -437,6 +455,15 @@
             Guards   = @('#91', 'F14')
             Minutes  = 3
             Source   = 'testplan 1.3.0, oppgave 1 og 3'
+        }
+        @{
+            Id       = 'INST-GRP-01'
+            Level    = 'Install'
+            Title    = 'Bestillergruppen har riktige tillatelser'
+            Changes  = 'Ingenting. Leser bare.'
+            Expected = 'Gruppen Bestillingsportalen-bestillere finnes og har Lese på området og Bidra på Provisioning Requests og Guest Requests, men ikke Rediger eller mer.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#110')
         }
         @{
             Id       = 'INST-SNAP-01'

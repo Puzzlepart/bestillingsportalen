@@ -12,10 +12,11 @@
     # 1.0 - published once by FrontPage.ps1 and never edited - gets the new design at the next
     # deploy. A page that has been edited keeps its design until FrontPage.ps1 -Replace.
     # When FrontPage.xml gets a new layout, add it here with the next number.
-    Design              = 2
+    Design              = 3
     Layouts             = @{
         1 = 'TwoColumnLeft:0:Text,QuickLinks|OneColumn:0:Order|TwoColumnLeft:0:List,QuickLinks'
         2 = 'OneColumn:3:Text|TwoColumnLeft:0:Text,Order|ThreeColumn:2:Text,QuickLinks,QuickLinks|OneColumn:0:List'
+        3 = 'OneColumn:3:Text|TwoColumnLeft:0:Text,Order|ThreeColumn:2:Text,QuickLinks,QuickLinks,Text|OneColumn:0:List'
     }
 
     # A site in another language gets the English texts. bestillingsportalen.no is only in
@@ -23,15 +24,15 @@
     FallbackLanguage    = 1033
 
     # The web parts the page must have, by component id, and how many of each. Text is a
-    # text web part: the banner, how to order and the text about Prosjektportalen. A web
-    # part the template could not add - most often the order web part, before its package
-    # is deployed and published in the app catalog - leaves the page with fewer.
+    # text web part: the banner, how to order, the text about Prosjektportalen and who can
+    # order. A web part the template could not add - most often the order web part, before
+    # its package is deployed and published in the app catalog - leaves the page with fewer.
     RequiredWebParts    = @{
         Order      = 'e88cea29-09a0-4ce4-a38c-e0d74b65f619'
         List       = 'f92bf067-bc19-489e-a556-7fe95f508720'
         QuickLinks = 'c70391ea-0b10-4ee9-b2b4-006d3fcad0cd'
     }
-    RequiredCounts      = @{ Text = 3; Order = 1; List = 1; QuickLinks = 2 }
+    RequiredCounts      = @{ Text = 4; Order = 1; List = 1; QuickLinks = 2 }
 
     # The web parts on SharePoint's own Home.aspx of a new group site: News, Site activity,
     # Quick links and Document library. On an upgrade the new page becomes the front page
@@ -61,8 +62,11 @@
     ViewGoneMessage     = 'The view the list on the front page uses is gone. Choose another view in the web part, or move the page to the recycle bin and run FrontPage.ps1 -IsUpgrade again.'
 
     # The texts on the page, by the site's language (LCID). They go into the web parts'
-    # JSON, so they must not contain " or \. FrontPageBanner, FrontPageIntro and ProjectsText
-    # are the HTML of the text web parts. The type Prosjektområde has that name on every
+    # JSON, so they must not contain " or \. FrontPageBanner, FrontPageIntro, ProjectsText and
+    # RequestersText are the HTML of the text web parts. In RequestersText, FrontPage.ps1 puts
+    # a link to the group for the people who order where [group] is. RequestersGroup is the
+    # name of that group: deploy.ps1 makes it, with RequestersGroupDescription (see
+    # EnsureRequestersGroup in deploy.ps1). The type Prosjektområde has that name on every
     # site, also in English.
     Languages           = @{
         1044 = @{
@@ -82,6 +86,9 @@
             LinkTypes      = 'Typer'
             LinkSettings   = 'Innstillinger'
             RecentTitle    = 'Siste bestillinger'
+            RequestersText = '<h4>Hvem kan bestille?</h4><p>Legg inn dem som skal kunne bestille, i gruppen [group]. Da kan de sende inn bestillinger og gjesteinvitasjoner. Du kan også legge inn en gruppe fra Entra ID, for eksempel alle ansatte.</p>'
+            RequestersGroup = 'Bestillingsportalen-bestillere'
+            RequestersGroupDescription = 'De som kan bestille i Bestillingsportalen. Gruppen har lesetilgang til området og kan legge inn bestillinger og gjesteinvitasjoner.'
         }
         1033 = @{
             ViewTitle      = 'Simple view'
@@ -100,6 +107,9 @@
             LinkTypes      = 'Provisioning types'
             LinkSettings   = 'Settings'
             RecentTitle    = 'Recent requests'
+            RequestersText = '<h4>Who can order?</h4><p>Add the people who should be able to order to the group [group]. They can then send requests and guest invitations. You can also add a group from Entra ID, such as all employees.</p>'
+            RequestersGroup = 'Bestillingsportalen Requesters'
+            RequestersGroupDescription = 'The people who can order in Bestillingsportalen. The group can read the site and add requests and guest invitations.'
         }
     }
 }

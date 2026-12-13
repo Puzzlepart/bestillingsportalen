@@ -232,6 +232,14 @@ Har området siden fra før i et eldre design, og ingen har redigert den, bytter
 
 **Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Front page`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden) for innholdet, reglene og hvordan du kjører `FrontPage.ps1` alene.
 
+## Bestillergruppen: én gruppe for dem som bestiller
+
+Fra 1.3.0 lager `deploy.ps1` SharePoint-gruppen `Bestillingsportalen-bestillere` på bestillingsområdet. Gruppen har Lese på området og Bidra på `Provisioning Requests` og `Guest Requests`. Forsiden lenker til den under «Hvem kan bestille?».
+
+Tilgangene dere har gitt brukerne fra før, blir stående. Skriptet legger ingen inn i gruppen. Etter oppgraderingen kan dere legge brukerne inn i gruppen og fjerne de gamle tilgangene. Se [Steg 2](./Configuration-guide.md#steg-2-gi-brukerne-tilgang-til-å-bestille).
+
+Gruppen lages bare når du svarer `y` på spørsmålet om å anvende malen. Resultatet står på linjen `Requesters group` i oppsummeringen.
+
 ## Manuell opprydding etter oppgradering: Key Vault og Entra ID-appen
 
 Fra denne versjonen har løsningen **ingen Key Vault, ingen client secret og ingen egen Entra ID-app-registrering**. Sensitivitetsmerker settes app-only med Automation-kontoens managed identity, så ROPC-flyten som krevde en tjenestekonto uten MFA er borte. Se [Sensitivitetsmerker](./Sensitivity-labels.md).
