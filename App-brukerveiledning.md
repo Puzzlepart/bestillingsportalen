@@ -25,6 +25,8 @@ Appen kan være tilgjengelig på to måter:
 - som webdelen **Bestillingsportalen** på en SharePoint-side
 - som den personlige appen **Bestillingsportalen** i Microsoft Teams
 
+Siden Bestillingsportalen på Bestillingsportalen-området har webdelen, og den er som regel forsiden på området. Der ser du også de siste bestillingene og hvor langt de har kommet, og lenker til mer hjelp på bestillingsportalen.no.
+
 I Teams kan organisasjonen ha flere Bestillingsportalen-instanser. Har du tilgang til flere, velger du instans når appen åpnes. Valget huskes, og du kan senere bruke **Bytt bestillingsportal** i menyen. Har du bare tilgang til én instans, åpnes den direkte.
 
 Får du melding om manglende tilgang eller at Bestillingsportalen ikke finnes, må du kontakte lokal administrator. Appen kan ikke gi deg tilgang på egen hånd.
@@ -119,7 +121,7 @@ Statuslisten oppdateres ikke nødvendigvis umiddelbart. Bakgrunnsprosessene lese
 
 | Status                | Betydning                                                                                                                   |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Not Submitted         | Bestillingen er ikke sendt til godkjenning.                                                                                 |
+| Not Submitted         | Bestillingen er ikke sendt til godkjenning. Har du sendt den inn, kunne godkjenningen ikke sendes. Kontakt administrator.   |
 | Submitted             | Bestillingen er sendt inn og venter på videre behandling.                                                                   |
 | Pending Approval      | Bestillingen venter på en godkjenner.                                                                                       |
 | Approved              | Bestillingen er godkjent og venter på provisjonering.                                                                       |
@@ -134,7 +136,7 @@ Godkjenning utføres ikke inne i Bestillingsportalen-appen. Godkjenneren svarer 
 
 ## Invitere eksterne gjester
 
-Webdelen **Gjesteinvitasjon** kan plasseres på SharePoint-områder der organisasjonen tillater selvbetjent gjesteinvitasjon. Tilgang kan være begrenset til områdeeiere, til eiere og medlemmer, eller til alle med områdetilgang.
+Webdelen **Gjesteinvitasjon** kan plasseres på SharePoint-områder der organisasjonen tillater selvbetjent gjesteinvitasjon. Bare eiere av området kan invitere gjester. Andre brukere av området ser en melding om det i webdelen.
 
 ![Gjesteinvitasjon](./Images/Gjesteinvitasjonswebdel.png)
 
@@ -252,7 +254,7 @@ Biblioteker som er merket «kan ikke deles», kan ikke gis til parter. Hvilke bi
 
 Webdelen stopper ved steget som feilet, og viser feilmeldingen fra SharePoint. Velg **Prøv igjen**. Steg som allerede er gjort, hoppes over.
 
-Lukker du panelet før alle stegene er ferdige, kan du opprette parten på nytt med samme navn og kode. Webdelen fortsetter der den stoppet.
+Lukker du panelet før alle stegene er ferdige, kan du opprette parten på nytt med samme navn, type og kode. Veiviseren sier da fra at parten finnes fra før, og **Opprett part** fortsetter der den stoppet.
 
 ## Viktige avgrensninger
 

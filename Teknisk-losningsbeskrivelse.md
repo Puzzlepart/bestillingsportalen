@@ -27,18 +27,19 @@ graph TD
     P --> R(Azure Automation: AddGuestToSite) --> M
 ```
 
-Gjesteinvitasjonsflyten i detalj — hver invitasjon kan i tillegg til selve tenant-invitasjonen gi gjesten rollen **Gjest** (gjestemedlemskap i M365-gruppen, standardmodellen for eksterne i Microsoft 365 — gir tilgang til team, område, Planner osv.) og/eller medlemskap i en valgfri SharePoint-brukergruppe på selve siten. Eksterne kan aldri bli eiere — webdelen tilbyr ikke valget, og `AddGuestToSite`-runbooken avviser verdien. Er installasjonsparameteren `guestEntraGroup` konfigurert, legges hver gjest i tillegg inn i en felles Entra ID-gruppe for gjester — slik at organisasjonen kan gi alle gjester grunntilgang (f.eks. lesetilgang på hub-området og app-katalogen) ett sted. Uavhengig av dette registreres alltid **bestilleren som gjestens sponsor** i Entra ID, slik at det er dokumentert hvem i organisasjonen som står bak hver eksterne bruker:
+Gjesteinvitasjonsflyten i detalj — hver invitasjon kan i tillegg til selve tenant-invitasjonen gi gjesten rollen **Gjest** (gjestemedlemskap i M365-gruppen, standardmodellen for eksterne i Microsoft 365 — gir tilgang til team, område, Planner osv.) og/eller medlemskap i en valgfri SharePoint-brukergruppe på selve siten. Eksterne kan aldri bli eiere — webdelen tilbyr ikke valget, og `AddGuestToSite`-runbooken avviser verdien. Gjester kan heller ikke få Full kontroll eller legges i grupper med rett til å administrere tillatelser. Bare eiere av et område kan invitere gjester til det: runbooken leser forespørselen selv og kontrollerer at den som opprettet den, eier målområdet. Kontrollen kjøres før gjesten inviteres, og på nytt når tilgangen gis (se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden)). Er installasjonsparameteren `guestEntraGroup` konfigurert, legges hver gjest i tillegg inn i en felles Entra ID-gruppe for gjester — slik at organisasjonen kan gi alle gjester grunntilgang (f.eks. lesetilgang på hub-området og app-katalogen) ett sted. Uavhengig av dette registreres alltid **bestilleren som gjestens sponsor** i Entra ID, slik at det er dokumentert hvem i organisasjonen som står bak hver eksterne bruker. Bestilleren er den som opprettet forespørselen (`Author`):
 
 ``` mermaid
 graph TD
     A(InviteGuests SPFx-webdel) --> | Read M365 group status + SP groups | A2(Gjeldende SP-site)
     A --> | Write item per guest with M365GroupRole, SPGroupAction, SPGroupName, SPPermissionLevel | B[("Guest Requests SharePoint-liste")]
     B --> |"When an item is created (1 min poll)"| C(ProcessGuestRequest Logic App)
-    C --> | Workflow action | D(ProcessGuests Logic App)
+    C --> |"First: authorizeOnly (reads the item, creator must own the site)"| G
+    C --> | Workflow action, only when authorized | D(ProcessGuests Logic App)
     D --> E(Microsoft Graph /invitations API) --> F(Guest user in Entra ID)
     D --> |"POST /users/{id}/sponsors/$ref (bestilleren som sponsor)"| F
     D --> | Status, GuestId, InviteRedeemUrl | B
-    C --> | After successful invite, with guest + group params | G(AddGuestToSite runbook)
+    C --> | After successful invite: grant, all checks repeated | G(AddGuestToSite runbook)
     G --> | Managed Identity | H(PnP PowerShell)
     H --> | Add-PnPMicrosoft365GroupMember | I2(M365-gruppen på siten)
     H --> | Add-PnPGroupMember / New-PnPGroup | J2(SP-brukergruppe på siten)
@@ -62,8 +63,8 @@ Installasjonen utføres i sin helhet fra en administrators arbeidsstasjon med `d
 | Komponent | Beskrivelse |
 |--|--|
 | SharePoint-område | Et gruppetilknyttet Team Site (navn fra `requestsSiteName` i `parameters.json`) som utgjør backend for løsningen. Tjenestekontoen settes som eier og site collection-administrator. |
-| Lister og biblioteker | PnP-provisjoneringsmal (`Bestillingsportalen.xml`) oppretter listene `Provisioning Requests`, `Guest Requests`, `Provisioning Request Settings`, `Provisioning Types`, `Site Templates`, `Teams Templates`, `Hub Sites`, `Business Units`, `IP Labels`, `Retention Labels`, `Time Zones`, `Locales` samt dokumentbiblioteket `PnP Templates`. Se [Datalagre](./Data-stores.md) for full beskrivelse. |
-| Standardinnhold | Listeelementer (innstillinger, områdetyper, Teams-maler, tidssoner, språk) seedes av `<pnp:DataRows>`-blokker i PnP-malen (`Source/Templates/Objects/Lists/*.xml`) med `UpdateBehavior="Skip"`: eksisterende elementer røres aldri, manglende standardelementer legges til ved re-apply. Bilder og ikoner lastes opp til `SiteAssets`. |
+| Lister og biblioteker | PnP-provisjoneringsmal (`Bestillingsportalen.xml`) oppretter listene `Provisioning Requests`, `Guest Requests`, `Provisioning Request Settings`, `Provisioning Types`, `Site Templates`, `Teams Templates`, `Hub Sites`, `IP Labels`, `Retention Labels`, `Time Zones`, `Locales` samt dokumentbiblioteket `PnP Templates`. Se [Datalagre](./Data-stores.md) for full beskrivelse. |
+| Standardinnhold | Listeelementer (innstillinger, områdetyper, tidssoner, språk) seedes av `<pnp:DataRows>`-blokker i PnP-malen (`Source/Templates/Objects/Lists/*.xml`) med `UpdateBehavior="Skip"`: eksisterende elementer røres aldri, manglende standardelementer legges til ved re-apply. `Teams Templates` seedes ikke, men fylles av Logic Appen `GetTeamsTemplates` fra Microsoft Graph. Bilder og ikoner lastes opp til `SiteAssets`. |
 | SPFx-pakke i app-katalogen | `deploy.ps1` publiserer SPFx-løsningene under `Source/SharePointFramework/` tenant-wide i tenantens App Catalog (`Add-PnPApp -Overwrite -Publish`). Installasjonspakken har dem ferdig bygd; en klone av repoet bygger dem (npm) ved første kjøring. Per i dag gjelder dette `bp-provision-web-parts.sppkg`, som inneholder bestillings-webdelen (`ProjectProvision`, også Teams-appen) og `InviteGuests`-webdelen. Kan hoppes over med `-SkipSPFxDeploy`. |
 
 ### 2.2 Microsoft Entra ID
@@ -93,7 +94,7 @@ Dette avviker fra [Microsofts CAF-abbreviasjonsliste](https://learn.microsoft.co
 
 ### 2.4 Godkjenning
 
-Godkjenningen kjøres av Logic Appen **`ProcessApprovalRequest`**, som deployes av `deploy.ps1` sammen med de andre Logic Appene. Den trigges når en bestilling i `Provisioning Requests`-listen får status `Submitted`, og setter status `Approved` eller `Rejected`, som `ProcessProvisionRequest` plukker opp. Den støtter godkjenning via godkjennings-e-post med Approve/Reject-knapper (Office 365 Outlook-connectoren) eller adaptive cards i en Teams-kanal, og kan slås av med `EnableAutoApproval`. Den bruker de delegerte API-tilkoblingene for SharePoint, Outlook og Teams, og kjører dermed som tjenestekontoen. Se [Godkjenningsflyt](./Approval-flow.md).
+Godkjenningen kjøres av Logic Appen **`ProcessApprovalRequest`**, som deployes av `deploy.ps1` sammen med de andre Logic Appene. Den trigges når en bestilling i `Provisioning Requests`-listen får status `Submitted`, og setter status `Approved` eller `Rejected`. En godkjent bestilling blir også godkjent i listen (innholdsgodkjenning). `ProcessProvisionRequest` provisjonerer bare bestillinger som har status `Approved` og er godkjent i listen. Den støtter godkjenning via godkjennings-e-post med Approve/Reject-knapper (Office 365 Outlook-connectoren) eller adaptive cards i en Teams-kanal, og kan slås av med `EnableAutoApproval`. Den bruker de delegerte API-tilkoblingene for SharePoint, Outlook og Teams, og kjører dermed som tjenestekontoen. Se [Godkjenningsflyt](./Approval-flow.md).
 
 Før versjon 1.2.0 lå godkjenningen i Power Automate-flyten `Provisioning Request Approval`, som ble importert manuelt i tjenestekontoens Power Platform-miljø. Løsningen har ingen Power Platform-komponenter fra 1.2.0.
 
@@ -182,7 +183,7 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 | API | Tillatelse | Type |
 |--|--|--|
 | Microsoft Graph | `Group.ReadWrite.All` | Application |
-| Microsoft Graph | `User.Read.All` (kreves av `AddGuestToSite` for å slå opp gjestebrukere) | Application |
+| Microsoft Graph | `User.Read.All` (kreves av `AddGuestToSite` for å slå opp gjestebrukere og den som opprettet forespørselen) | Application |
 | SharePoint (Office 365 SharePoint Online) | `Sites.FullControl.All` («Have full control of all site collections») | Application |
 
 ### 4.3 Tjenestekontoen
@@ -197,10 +198,10 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 
 | Hvem | Tilgang | Kommentar |
 |--|--|--|
-| Sluttbrukere (bestillere) | Lesetilgang (`Visitors`) til Bestillingsportalen-området, samt `Edit` på `Provisioning Requests`-listen (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
-| Brukere av `InviteGuests`-webdelen | Skrivetilgang til `Guest Requests`-listen på Bestillingsportalen-området. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). |
+| Sluttbrukere (bestillere) | Medlem av SharePoint-gruppen `Bestillingsportalen-bestillere`, som `deploy.ps1` lager. Gruppen har Lese på Bestillingsportalen-området og Bidra på `Provisioning Requests` og `Guest Requests` (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
+| Brukere av `InviteGuests`-webdelen | Bidra på `Guest Requests`-listen på Bestillingsportalen-området. Listen har elementnivåtillatelser: brukerne kan bare endre og slette egne elementer. Bestillergruppen har Bidra der. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). Tilgangen gir ikke rett til å invitere gjester til områder brukeren ikke eier: `AddGuestToSite` kontrollerer hver forespørsel. |
 | Godkjennere | Mottar godkjennings-e-post eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
-| Administratorer av løsningen | Medlemskap i administratorgruppen (`AdminGroupId` i innstillingslisten); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Innstillingsskjermen i appen vises kun for medlemmer av denne gruppen. |
+| Administratorer av løsningen | Full kontroll på Bestillingsportalen-området (eierne av området); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Knappen «Innstillinger» i bestillingsskjemaet og Teams-konfigurasjonen i Teams-appen vises bare for dem. Innstillingen `AdminGroupId` ble fjernet i 1.3.0. |
 
 ## 5. Hemmeligheter – livssyklus
 

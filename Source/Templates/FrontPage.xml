@@ -1,0 +1,171 @@
+<?xml version="1.0"?>
+<!--
+    The front page of the provisioning site, SitePages/Bestillingsportalen.aspx, design 3: a banner
+    in the theme colour, how to order next to the order web part, a row on a soft background with
+    projects in Prosjektportalen, links to bestillingsportalen.no, and links to the lists an
+    administrator uses with a text under them on who can order, and the most recent requests. Each link has its own icon (thumbnailType 2
+    with fabricReactIcon; type 3 shows a globe).
+
+    Not part of Bestillingsportalen.xml. Scripts/FrontPage.ps1 applies it after the SPFx packages
+    are deployed, because the order web part must be in the app catalog when the page is made. The
+    script sets every parameter: the texts in Scripts/FrontPage.psd1 in the site's language, and
+    RecentViewId, the id of the view it made for the list web part. In RequestersText the script
+    has put a link to the group for the people who order (RequestersGroup) where [group] was.
+
+    Overwrite="false": the page is made once. A page that is already there is left as it is, with
+    the changes made to it on the site - unless it has an older design and no one has edited it:
+    then FrontPage.ps1 replaces it. A change to the sections or web parts here needs a new entry
+    in Layouts in FrontPage.psd1, with Design set to it.
+
+    The JSON of each web part is in single quotes, so its own quotes need no escaping. The texts
+    must not contain " or \ (FrontPage.ps1 checks that).
+-->
+<pnp:Provisioning xmlns:pnp="http://schemas.dev.office.com/PnP/2021/03/ProvisioningSchema">
+    <pnp:Templates ID="CONTAINER-TEMPLATE-BESTILLINGSPORTALEN-FRONTPAGE">
+        <pnp:ProvisioningTemplate ID="TEMPLATE-BESTILLINGSPORTALEN-FRONTPAGE" Version="1" Scope="RootSite">
+            <pnp:ClientSidePages>
+                <pnp:ClientSidePage PageName="Bestillingsportalen.aspx" Title="{parameter:FrontPageTitle}" Layout="Home" Overwrite="false" Publish="true" PromoteAsNewsArticle="false" PromoteAsTemplate="false" EnableComments="false">
+                    <pnp:Header Type="None" />
+                    <pnp:Sections>
+                        <!-- Row 1, strong background (the theme colour): the banner -->
+                        <pnp:Section Order="1" Type="OneColumn" BackgroundEmphasis="Strong">
+                            <pnp:Controls>
+                                <pnp:CanvasControl WebPartType="Text" Order="1" Column="1">
+                                    <pnp:CanvasControlProperties>
+                                        <pnp:CanvasControlProperty Key="Text" Value="{parameter:FrontPageBanner}" />
+                                    </pnp:CanvasControlProperties>
+                                </pnp:CanvasControl>
+                            </pnp:Controls>
+                        </pnp:Section>
+                        <!-- Row 2: how to order (2/3) and the order web part (1/3). No background: the order web
+                             part does not support section backgrounds, so SharePoint would draw it on white. -->
+                        <pnp:Section Order="2" Type="TwoColumnLeft">
+                            <pnp:Controls>
+                                <pnp:CanvasControl WebPartType="Text" Order="1" Column="1">
+                                    <pnp:CanvasControlProperties>
+                                        <pnp:CanvasControlProperty Key="Text" Value="{parameter:FrontPageIntro}" />
+                                    </pnp:CanvasControlProperties>
+                                </pnp:CanvasControl>
+                                <pnp:CanvasControl WebPartType="Custom" ControlId="e88cea29-09a0-4ce4-a38c-e0d74b65f619" Order="1" Column="2" JsonControlData='{
+                                    "id": "e88cea29-09a0-4ce4-a38c-e0d74b65f619",
+                                    "dataVersion": "1.0",
+                                    "properties": {
+                                        "drawerSize": "full",
+                                        "autoOwner": true,
+                                        "expirationDateMode": "date",
+                                        "provisionUrl": "{hosturl}{site}"
+                                    }
+                                }' />
+                            </pnp:Controls>
+                        </pnp:Section>
+                        <!-- Row 3, soft background: projects in Prosjektportalen, the links to
+                             bestillingsportalen.no, and the links for administrators with the text on
+                             who can order under them, a third each -->
+                        <pnp:Section Order="3" Type="ThreeColumn" BackgroundEmphasis="Soft">
+                            <pnp:Controls>
+                                <pnp:CanvasControl WebPartType="Text" Order="1" Column="1">
+                                    <pnp:CanvasControlProperties>
+                                        <pnp:CanvasControlProperty Key="Text" Value="{parameter:ProjectsText}" />
+                                    </pnp:CanvasControlProperties>
+                                </pnp:CanvasControl>
+                                <pnp:CanvasControl WebPartType="QuickLinks" Order="1" Column="2" JsonControlData='{
+                                    "id": "c70391ea-0b10-4ee9-b2b4-006d3fcad0cd",
+                                    "dataVersion": "2.2",
+                                    "properties": {
+                                        "title": "{parameter:LinksTitle}",
+                                        "items": [
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "Info" }, "id": 1, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "ReadingMode" }, "id": 2, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "Documentation" }, "id": 3, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "History" }, "id": 4, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "Bug" }, "id": 5, "title": "", "description": "", "altText": "" }
+                                        ],
+                                        "isMigrated": true,
+                                        "layoutId": "List",
+                                        "shouldShowThumbnail": true,
+                                        "hideWebPartWhenEmpty": true,
+                                        "dataProviderId": "QuickLinks",
+                                        "listLayoutOptions": { "showDescription": false, "showIcon": true }
+                                    },
+                                    "serverProcessedContent": {
+                                        "searchablePlainTexts": {
+                                            "items[0].title": "{parameter:LinkAbout}",
+                                            "items[1].title": "{parameter:LinkGuide}",
+                                            "items[2].title": "{parameter:LinkDocs}",
+                                            "items[3].title": "{parameter:LinkChangelog}",
+                                            "items[4].title": "{parameter:LinkIssues}"
+                                        },
+                                        "links": {
+                                            "items[0].sourceItem.url": "https://bestillingsportalen.no/om",
+                                            "items[1].sourceItem.url": "https://bestillingsportalen.no/dokumentasjon/app-brukerveiledning",
+                                            "items[2].sourceItem.url": "https://bestillingsportalen.no/dokumentasjon",
+                                            "items[3].sourceItem.url": "https://bestillingsportalen.no/dokumentasjon/endringslogg",
+                                            "items[4].sourceItem.url": "https://github.com/Puzzlepart/bestillingsportalen/issues"
+                                        }
+                                    }
+                                }' />
+                                <pnp:CanvasControl WebPartType="QuickLinks" Order="1" Column="3" JsonControlData='{
+                                    "id": "c70391ea-0b10-4ee9-b2b4-006d3fcad0cd",
+                                    "dataVersion": "2.2",
+                                    "properties": {
+                                        "title": "{parameter:AdminTitle}",
+                                        "items": [
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "BulletedList" }, "id": 1, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "Tiles" }, "id": 2, "title": "", "description": "", "altText": "" },
+                                            { "sourceItem": { "itemType": 2 }, "thumbnailType": 2, "fabricReactIcon": { "iconName": "Settings" }, "id": 3, "title": "", "description": "", "altText": "" }
+                                        ],
+                                        "isMigrated": true,
+                                        "layoutId": "List",
+                                        "shouldShowThumbnail": true,
+                                        "hideWebPartWhenEmpty": true,
+                                        "dataProviderId": "QuickLinks",
+                                        "listLayoutOptions": { "showDescription": false, "showIcon": true }
+                                    },
+                                    "serverProcessedContent": {
+                                        "searchablePlainTexts": {
+                                            "items[0].title": "{parameter:LinkRequests}",
+                                            "items[1].title": "{parameter:LinkTypes}",
+                                            "items[2].title": "{parameter:LinkSettings}"
+                                        },
+                                        "links": {
+                                            "items[0].sourceItem.url": "{hosturl}{site}/Lists/ProvisioningRequests",
+                                            "items[1].sourceItem.url": "{hosturl}{site}/Lists/ProvisioningTypes",
+                                            "items[2].sourceItem.url": "{hosturl}{site}/Lists/ProvisioningRequestSettings"
+                                        }
+                                    }
+                                }' />
+                                <pnp:CanvasControl WebPartType="Text" Order="2" Column="3">
+                                    <pnp:CanvasControlProperties>
+                                        <pnp:CanvasControlProperty Key="Text" Value="{parameter:RequestersText}" />
+                                    </pnp:CanvasControlProperties>
+                                </pnp:CanvasControl>
+                            </pnp:Controls>
+                        </pnp:Section>
+                        <!-- Row 4: the most recent requests, full width -->
+                        <pnp:Section Order="4" Type="OneColumn">
+                            <pnp:Controls>
+                                <pnp:CanvasControl WebPartType="List" Order="1" Column="1" JsonControlData='{
+                                    "id": "f92bf067-bc19-489e-a556-7fe95f508720",
+                                    "dataVersion": "1.0",
+                                    "properties": {
+                                        "isDocumentLibrary": false,
+                                        "selectedListId": "{listid:Provisioning Requests}",
+                                        "listTitle": "{parameter:RecentTitle}",
+                                        "selectedListUrl": "{site}/Lists/ProvisioningRequests",
+                                        "webRelativeListUrl": "/Lists/ProvisioningRequests",
+                                        "webpartHeightKey": 2,
+                                        "selectedViewId": "{parameter:RecentViewId}",
+                                        "hideCommandBar": true
+                                    },
+                                    "serverProcessedContent": {
+                                        "searchablePlainTexts": { "listTitle": "{parameter:RecentTitle}" }
+                                    }
+                                }' />
+                            </pnp:Controls>
+                        </pnp:Section>
+                    </pnp:Sections>
+                </pnp:ClientSidePage>
+            </pnp:ClientSidePages>
+        </pnp:ProvisioningTemplate>
+    </pnp:Templates>
+</pnp:Provisioning>

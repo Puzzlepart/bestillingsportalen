@@ -127,6 +127,7 @@
                                 ]
                             },
                             "type": "Http",
+                            "description": "siteUrl comes from the SiteURL field of the provisioning request item, which the requester can write. Single quotes are doubled and the value is URL-encoded, so it stays one OData string literal and cannot change the answer.",
                             "inputs": {
                                 "authentication": {
                                     "audience": "https://graph.microsoft.com",
@@ -134,7 +135,7 @@
                                     "type": "ManagedServiceIdentity"
                                 },
                                 "method": "GET",
-                                "uri": "@{variables('GraphURL')}/sites/@{variables('SPOTenantName')}-admin.sharepoint.com/lists/@{first(body('Parse_aggregated_site_collections_list_JSON')?['value'])?['id']}/items?$expand=fields&$filter=fields/SiteUrl eq '@{triggerBody()?['siteUrl']}'"
+                                "uri": "@{variables('GraphURL')}/sites/@{variables('SPOTenantName')}-admin.sharepoint.com/lists/@{first(body('Parse_aggregated_site_collections_list_JSON')?['value'])?['id']}/items?$expand=fields&$filter=fields/SiteUrl eq '@{encodeUriComponent(replace(coalesce(triggerBody()?['siteUrl'], ''), '''', ''''''))}'"
                             }
                         },
                         "Initialize_Exists_variable": {

@@ -213,6 +213,7 @@ ProjectProvision.defaultProps = {
   footerDescription: strings.Provision.DrawerFooterDescriptionText,
   readOnlyGroupLogic: false,
   showTeamTemplateField: false,
+  allowRegionalChoice: false,
   icon: getFluentIcon('Add'),
   appearance: 'primary',
   size: 'large'

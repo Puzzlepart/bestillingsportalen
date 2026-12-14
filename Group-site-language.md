@@ -37,7 +37,7 @@ Radene opprettes av installasjonen. Mangler de i en eksisterende installasjon, k
 2. Venter til områdene finnes (ca. 20 sekunder) og leser språket via SharePoints admin-API.
 3. Beholder første treff. Bestilt alias foretrekkes hvis det traff.
 4. Sletter de andre kandidatene permanent: gruppen slettes og tømmes fra papirkurven i Entra, og området slettes. Når rundene er ferdige, tømmes områdene også fra SharePoints papirkurv.
-5. Legger til medlemmene på gruppen som ble beholdt.
+5. Legger til medlemmene på gruppen som ble beholdt. Rett etter at en gruppe er opprettet, kan Graph svare 404 for den en stund, fordi Entra ID ikke har kopiert den til alle replikaene ennå. Runbooken prøver da på nytt, opptil 6 ganger med 5, 10, 15, 20 og 30 sekunders pause. Hvert nytt forsøk står i jobbloggen som `Adding members got 404 from Graph on attempt …`.
 
 Deretter fortsetter provisjoneringen som vanlig (Teams, mal, `ConfigureSpace` osv.) mot området som ble beholdt.
 
@@ -51,7 +51,9 @@ Deretter fortsetter provisjoneringen som vanlig (Teams, mal, `ConfigureSpace` os
 
 Får ingen kandidat riktig språk etter `GroupLanguageRetryMaxRounds` runder, sletter runbooken alle kandidatene, og bestillingen får status **Space Creation Failed** med årsaken i `StatusReason`. Bestill på nytt, eller øk antall kandidater eller runder.
 
-Feiler det å legge medlemmene til på gruppen som ble beholdt, slettes også den, inkludert fra papirkurven, så aliaset er ledig når bestillingen sendes på nytt.
+Avviser Graph selve gruppen med `400 Bad Request`, stopper runbooken med en gang. Alle kandidatene får samme gruppe-body, bortsett fra aliaset, så flere forsøk hjelper ikke. Runbooken sletter det den har opprettet, og `StatusReason` får feilen fra Graph. Et eksempel er en klasse som ikke står i `ClassificationList` i Entra ID. Se [To moduser: `ApplyClassificationToSpace`](./Configuration-guide.md#to-moduser-applyclassificationtospace). Andre feil fra `POST /groups`, som 429 og 5xx, gjør at runbooken går videre til neste kandidat og neste runde. Ble ingen kandidat opprettet, får `StatusReason` den siste feilen fra Graph.
+
+Feiler det å legge medlemmene til på gruppen som ble beholdt, slettes også den, inkludert fra papirkurven, så aliaset er ledig når bestillingen sendes på nytt. Runbooken regner en gruppe som slettet først når den har sett den slettet. Svarer Graph 404 for en gruppe som nettopp ble opprettet, spør runbooken på nytt hvert 5. sekund i opptil 3 minutter, før den sletter området.
 
 Detaljer om hver runde står i jobbloggen til `CreateGroupWithLanguage` i Automation-kontoen (Jobs). Runbooken logger én linje per steg. Trenger du mer ved feilsøking, slå på «Log verbose records» under runbookens «Logging and tracing». Neste deploy slår det av igjen.
 

@@ -22,6 +22,8 @@ export function useProjectProvisionState() {
     sensitivityLabels: {},
     sensitivityLabelsLibrary: {},
     retentionLabels: {},
+    locales: [],
+    timeZones: [],
     requests: [],
     properties: {},
     refetch: new Date().getTime(),

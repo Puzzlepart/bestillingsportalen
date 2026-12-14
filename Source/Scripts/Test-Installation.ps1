@@ -34,6 +34,11 @@
     packages. For an environment installed with deploy.ps1 -SharePointOnly where the
     Azure part is not in place yet. No subscription access is needed.
 
+.PARAMETER SkipTeamsApp
+    Do not check the Teams app: it is reported as SKIPPED ("-SkipTeamsApp: the Teams app
+    is not used") instead of a WARNING asking for it. Use it for an installation deployed
+    with deploy.ps1 -SkipTeamsApp, where the organisation does not use the Teams app.
+
 .PARAMETER TriggerLogicApps
     Also RUN the logic apps that run on a schedule (Recurrence trigger: GetHubSites,
     GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings, SyncLabels - found from
@@ -63,9 +68,11 @@
     - The request gets the same fields as one from the web part, with the account signed
       in to SharePoint as owner and requester, a generated name ('BP-test <time>') and
       alias ('bptest<time>'), Private visibility and no guests.
-    - Approval follows the 'EnableAutoApproval' setting, like the web part: 'Approved'
-      right away when it is on, otherwise 'Submitted' - and then someone has to approve
-      the request (Teams or Approvals) while the script waits.
+    - The request is saved as 'Submitted', like from the web part. With 'EnableAutoApproval'
+      on, ProcessApprovalRequest approves it right away; otherwise someone has to approve
+      the request (Teams or Approvals) while the script waits. Either way the approval
+      goes through ProcessApprovalRequest, which also approves the request's content -
+      a request saved as 'Approved' is not provisioned (GHSA-hqv3-3828-74v5).
     - Afterwards the test space is deleted: a Microsoft 365 group is deleted (soft - it
       can be restored for 30 days, and its site goes with it), a plain site goes to the
       recycle bin. A request that never got past approval is deleted, so a late approval
@@ -107,12 +114,17 @@
 .EXAMPLE
     ./Test-Installation.ps1 -SharePointOnly
     After deploy.ps1 -SharePointOnly: check the SharePoint part, skip Azure.
+
+.EXAMPLE
+    ./Test-Installation.ps1 -SkipTeamsApp
+    After deploy.ps1 -SkipTeamsApp: report the Teams app as SKIPPED.
 #>
 param
 (
     [Parameter(Mandatory = $false)]
     [string]$ParametersPath = ".\parameters.json", # Parameter file the environment was deployed from
     [switch]$SharePointOnly, # Check the SharePoint part only - see the help
+    [switch]$SkipTeamsApp, # Report the Teams app as SKIPPED - for deploy.ps1 -SkipTeamsApp, see the help
     [switch]$TriggerLogicApps, # Also run the scheduled logic apps and wait for the results - see the help
     [ValidateRange(1, 120)]
     [int]$LogicAppTimeoutMinutes = 10, # With -TriggerLogicApps: total wait for the runs
@@ -171,6 +183,18 @@ $defaultTeamSettingsName = "DefaultTeamSettings"
 # The settings objects ProcessProvisionRequest passes on to Graph; keep in sync with its
 # Build_DefaultTeamSettings_body action
 $teamSettingsKeys = @("memberSettings", "guestSettings", "messagingSettings", "funSettings")
+$siteClassificationsSettingName = "SiteClassifications"
+$applyClassificationSettingName = "ApplyClassificationToSpace"
+# The Group.Unified directory setting template in Entra ID, which holds ClassificationList
+# and EnableMIPLabels
+$groupUnifiedTemplateId = "62375ab9-6b52-47ed-826b-58e47e0e304b"
+# What 1.3.0 removes from an existing installation - the same file deploy.ps1's
+# post-deploy script PostDeploy/1.3.0.ps1 removes it from. Anything still there means the
+# script has not run, or failed.
+$removedIn130 = Import-PowerShellDataFile (Join-Path (Join-Path $PSScriptRoot "PostDeploy") "1.3.0.psd1")
+$removedIn130Fix = "Run deploy.ps1 -Upgrade, or PostDeploy/1.3.0.ps1 on its own - it saves what it removes first. See 'Oppgradere til 1.3.0' in Upgrade.md."
+# The front page FrontPage.ps1 makes, and the warning it gives when its view is gone
+$frontPage = Import-PowerShellDataFile (Join-Path $PSScriptRoot "FrontPage.psd1")
 $registryKey = "bp_ProvisionUrls"
 
 $automationAccountName = "bestillingsportalen-auto"
@@ -306,11 +330,41 @@ function ShortAzError([string]$Stderr) {
     return $text
 }
 
+# az is Python: with its output piped it writes text in the Windows ANSI code page (cp1252
+# on a Norwegian Windows), and az.cmd starts Python with -I, so PYTHONIOENCODING cannot
+# change that. PowerShell decodes the output of a program with [Console]::OutputEncoding
+# (often the OEM code page 850): an A with ring (byte 0xC5) arrived as a box-drawing
+# character (U+253C), and a classification in Entra ID with a Norwegian letter never
+# matched the settings. So InvokeAz reads the output as Latin-1, which keeps every byte as
+# it is, and ConvertAzText decodes each line: as UTF-8 when it is valid UTF-8 (a Python
+# that writes UTF-8), otherwise in the ANSI code page.
+$script:azStrictUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
+$script:azAnsi = [System.Text.Encoding]::GetEncoding(0)
+function ConvertAzText([string]$Text) {
+    $bytes = [System.Text.Encoding]::Latin1.GetBytes($Text)
+    try { return $script:azStrictUtf8.GetString($bytes) }
+    catch { return $script:azAnsi.GetString($bytes) }
+}
+
 function InvokeAz {
-    $output = & az @args --only-show-errors 2>&1
-    $exitCode = $LASTEXITCODE
-    $stdout = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $stderr = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+    $savedConsoleEncoding = $null
+    try {
+        try {
+            $consoleEncoding = [Console]::OutputEncoding
+            [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+            $savedConsoleEncoding = $consoleEncoding
+        }
+        catch {}
+        $output = & az @args --only-show-errors 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        if ($null -ne $savedConsoleEncoding) { try { [Console]::OutputEncoding = $savedConsoleEncoding } catch {} }
+    }
+    # Without a console to switch, the lines are already decoded the old way.
+    $raw = $null -ne $savedConsoleEncoding
+    $stdout = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { if ($raw) { ConvertAzText "$_" } else { "$_" } }) -join "`n"
+    $stderr = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { if ($raw) { ConvertAzText "$_" } else { "$_" } }) -join "`n"
     $failed = $exitCode -ne 0
     return [pscustomobject]@{
         Ok       = -not $failed
@@ -428,6 +482,24 @@ function CheckLists {
     RecordCheck -Name $name -Status OK -Detail "All $($expectedLists.Count) lists"
 }
 
+# Users of the Invite guests web part have Contribute on Guest Requests. Item-level
+# permissions keep them to their own requests - deploy.ps1 EnsureGuestRequestsItemSecurity.
+function CheckGuestRequestsItemSecurity {
+    $name = "SharePoint: Guest Requests item-level permissions"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = Get-PnPList -Identity "Guest Requests" -Connection $script:siteConnection -ErrorAction Stop
+    if ($null -eq $list) {
+        RecordCheck -Name $name -Status SKIPPED -Detail "The list does not exist"
+        return
+    }
+    $writeSecurity = Get-PnPProperty -ClientObject $list -Property WriteSecurity -Connection $script:siteConnection
+    if ($writeSecurity -ne 2) {
+        RecordCheck -Name $name -Status MISSING -Detail "Users can edit other people's requests (WriteSecurity = $writeSecurity)" -Fix "Run deploy.ps1 -Upgrade, or set Guest Requests > List settings > Advanced settings > Create and Edit access = 'Create items and edit items that were created by the user'."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Users edit only their own requests"
+}
+
 # CAML for a single settings row by Title, as deploy.ps1's SettingQuery
 function SettingQuery([string]$Title) {
     return "<View><Query><Where><Eq><FieldRef Name='Title'/><Value Type='Text'>$Title</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
@@ -439,6 +511,14 @@ function ReadSetting([string]$Title) {
     $value = "$($item[0].FieldValues['Value'])".Trim()
     if ([string]::IsNullOrEmpty($value)) { return $null }
     return $value
+}
+
+# An LCID or time zone ID read the way the web part (regionalSettings.ts) and
+# ProcessProvisionRequest read it: 1-9 digits without a leading zero, otherwise the fallback.
+function RegionalId([string]$Value, [int]$Fallback) {
+    $text = "$Value".Trim()
+    if ($text -match '^[1-9][0-9]{0,8}$') { return [int]$text }
+    return $Fallback
 }
 
 # The version stamp is written by deploy.ps1's StampInstalledVersion - and only when no
@@ -509,6 +589,283 @@ function CheckDefaultTeamSettings {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
+}
+
+# Who ProcessApprovalRequest sends the approval to, read the way the logic app reads it:
+# - EnableAutoApproval on (anything but empty and 'false'): nobody, the request is approved
+# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel
+# - otherwise an approval email to ApproverEmail
+# An email without a recipient fails at once, and the request gets status Not Submitted
+# (Approval-flow.md) - so catch it here, before the first order.
+function CheckApprover {
+    $name = "SharePoint: approver"
+    if (-not (RequireSiteConnection $name)) { return }
+    $where = "in '$requestSettingsListName' (Configuration-guide.md, Steg 1)"
+
+    $autoApproval = ReadSetting 'EnableAutoApproval'
+    if ($autoApproval -and $autoApproval -cne 'false') {
+        RecordCheck -Name $name -Status OK -Detail "EnableAutoApproval is on - requests are approved without an approver"
+        return
+    }
+
+    # The logic app reads PostToTeams with bool(): 'true' in any casing is on
+    $postToTeams = (ReadSetting 'PostToTeams') -eq 'true'
+    $teamsMissing = @(@('TeamsTeamID', 'TeamsChannelID') | Where-Object { -not (ReadSetting $_) })
+    if ($postToTeams -and $teamsMissing.Count -eq 0) {
+        RecordCheck -Name $name -Status OK -Detail "Teams card in the channel in TeamsChannelID - the service account must be a member of the team"
+        return
+    }
+    $teamsText = if ($postToTeams) { "PostToTeams is on, but $($teamsMissing -join ' and ') $(if ($teamsMissing.Count -gt 1) { 'are' } else { 'is' }) empty, so approvals go by email" } else { "PostToTeams is off" }
+    $teamsFix = "Set $($teamsMissing -join ' and ') $where, or set PostToTeams to false to use the approval email on purpose."
+
+    $approverEmail = ReadSetting 'ApproverEmail'
+    if ($approverEmail) {
+        if ($postToTeams) {
+            RecordCheck -Name $name -Status WARNING -Detail "$teamsText to $approverEmail" -Fix $teamsFix
+            return
+        }
+        RecordCheck -Name $name -Status OK -Detail "Approval email to $approverEmail"
+        return
+    }
+    $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
+    RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - every order gets status Not Submitted" -Fix $fix
+}
+
+# A comma-separated list of classes, as SiteClassifications and ClassificationList hold
+# them, split the way the order form splits it: trimmed, NFC-normalized (a precomposed
+# A-ring and 'A' plus a combining ring are the same class) and without duplicates.
+function SplitClassifications([string]$Value) {
+    $classes = @()
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $classes }
+    foreach ($part in ($Value -split '[,\r\n]+')) {
+        $class = $part.Normalize([System.Text.NormalizationForm]::FormC).Trim()
+        if ($class -and $classes -cnotcontains $class) { $classes += $class }
+    }
+    return $classes
+}
+
+# Classification (SiteClassifications, ApplyClassificationToSpace). The order form offers
+# the classes in SiteClassifications and stores the choice in the Classification column
+# of 'Provisioning Requests'. With ApplyClassificationToSpace = true, ProcessProvisionRequest
+# also sends the class to Graph as the group's classification and ConfigureSpace sets it
+# on the site - which needs the classes in ClassificationList in Entra ID (Group.Unified).
+# Graph refuses POST /groups with a class that is not in ClassificationList, also when the
+# list is empty (verified 11.12.2026), so such a class is MISSING: every group and team
+# order with it fails. Sites without a group take any class (Set-PnPSite -Classification).
+# Read-only: the Entra ID part is one GET of /groupSettings with the Azure CLI.
+function CheckSiteClassification {
+    $name = "SharePoint: classification"
+    if (-not (RequireSiteConnection $name)) { return }
+
+    $classes = @(SplitClassifications (ReadSetting $siteClassificationsSettingName))
+    # The same reading as the logic app: only 'true', in any casing, turns it on
+    $apply = "$(ReadSetting $applyClassificationSettingName)" -eq 'true'
+    if ($classes.Count -eq 0 -and -not $apply) {
+        RecordCheck -Name $name -Status OK -Detail "Not in use - $siteClassificationsSettingName is empty, so the order form has no classification field"
+        return
+    }
+
+    # $blocking makes orders fail (MISSING), $problems does not (WARNING)
+    $blocking = @()
+    $blockingFixes = @()
+    $problems = @()
+    $fixes = @()
+
+    if ($classes.Count -eq 0) {
+        $problems += "$applyClassificationSettingName is true, but $siteClassificationsSettingName is empty - the order form has no classification field, so nothing is set"
+        $fixes += "Fill in $siteClassificationsSettingName, or set $applyClassificationSettingName to false."
+    }
+    else {
+        $hasColumn = @(Get-PnPField -List "Provisioning Requests" -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $_.InternalName -eq 'Classification' }).Count -gt 0
+        if (-not $hasColumn) {
+            $problems += "'Provisioning Requests' has no Classification column - the order form hides the field until it has"
+            $fixes += "Run deploy.ps1 -Upgrade and answer y to apply the PnP template, which adds the column."
+        }
+    }
+
+    # Entra ID: ClassificationList and EnableMIPLabels in the Group.Unified setting. No
+    # Group.Unified setting at all means neither is set.
+    $entraError = $null
+    $classificationList = @()
+    $mipLabels = $false
+    if (-not $script:cliSignedIn) {
+        $entraError = "the Azure CLI is not signed in"
+    }
+    else {
+        $result = GraphGet "groupSettings"
+        if (-not $result.Ok) {
+            $entraError = "could not read /groupSettings ($($result.Error))"
+        }
+        else {
+            $unified = @($result.Data.value) | Where-Object { "$($_.templateId)" -eq $groupUnifiedTemplateId -or "$($_.displayName)" -eq 'Group.Unified' } | Select-Object -First 1
+            if ($null -ne $unified) {
+                $values = @{}
+                foreach ($setting in @($unified.values)) { $values["$($setting.name)"] = "$($setting.value)" }
+                $classificationList = @(SplitClassifications $values['ClassificationList'])
+                $mipLabels = "$($values['EnableMIPLabels'])".Trim() -eq 'true'
+            }
+        }
+    }
+
+    if ($null -eq $entraError) {
+        if ($apply -and $classes.Count -gt 0) {
+            # Case-insensitive here: whether Graph tells casing apart is not verified, so only a
+            # class that is missing in any casing is taken as a sure failure. The comparison
+            # below still warns about a difference in casing.
+            $rejected = @($classes | Where-Object { $classificationList -notcontains $_ })
+            if ($rejected.Count -gt 0) {
+                $inEntra = if ($classificationList.Count -gt 0) { "ClassificationList in Entra ID ($($classificationList -join ', '))" } else { "Entra ID, which has no ClassificationList (Group.Unified)" }
+                $blocking += "$applyClassificationSettingName is true, but $($rejected -join ', ') from $siteClassificationsSettingName $(if ($rejected.Count -gt 1) { 'are' } else { 'is' }) not in $inEntra - Graph refuses to create a group or team with such a class ('Property classification has an invalid value'), so those orders fail"
+                $blockingFixes += "Add the classes to ClassificationList in Entra ID with the same spelling (Configuration-guide.md), or set $applyClassificationSettingName to false to only store the class on the request (the default)."
+            }
+        }
+        elseif ($apply -and $classificationList.Count -eq 0) {
+            $problems += "$applyClassificationSettingName is true, but Entra ID has no ClassificationList (Group.Unified) - Graph refuses a class that is not in it when the group is created"
+            $fixes += "Set $applyClassificationSettingName to false to only store the class on the request (the default), or define ClassificationList in Entra ID (Configuration-guide.md)."
+        }
+        if ($classificationList.Count -gt 0) {
+            $notInEntra = @($classes | Where-Object { $classificationList -cnotcontains $_ })
+            $notInSetting = @($classificationList | Where-Object { $classes -cnotcontains $_ })
+            if ($notInEntra.Count -gt 0 -or $notInSetting.Count -gt 0) {
+                $problems += "$siteClassificationsSettingName ($($classes -join ', ')) differs from ClassificationList in Entra ID ($($classificationList -join ', ')) - SyncGroupSettings replaces it with ClassificationList at its next weekly run"
+                $fixes += "Use the same classes in both, with the same spelling and casing - or empty ClassificationList in Entra ID to keep the classes typed in $siteClassificationsSettingName."
+            }
+        }
+        if ($mipLabels) {
+            if ($apply) {
+                $problems += "Entra ID has EnableMIPLabels = true: sensitivity labels replace classification on Microsoft 365 groups, so the classification $applyClassificationSettingName = true sends to Graph may be rejected or have no effect"
+                $fixes += "Set $applyClassificationSettingName to false and use sensitivity labels (EnableSensitivityLabels, Sensitivity-labels.md) - the class on the request can pick the label."
+            }
+            else {
+                $problems += "Entra ID has EnableMIPLabels = true - the class is only stored on the request, which works, but sensitivity labels are available for groups"
+                $fixes += "Nothing to fix if this is intended. To label the spaces, use sensitivity labels (EnableSensitivityLabels) - Configuration-guide.md shows how the class can pick the label."
+            }
+        }
+    }
+
+    $mode = if ($apply) { "$applyClassificationSettingName = true - set on the group and the site" } else { "$applyClassificationSettingName = false - only stored on the request" }
+    $classText = if ($classes.Count -gt 0) { "Classes: $($classes -join ', ')" } else { "No classes" }
+    if ($blocking.Count -gt 0) {
+        RecordCheck -Name $name -Status MISSING -Detail "$(($blocking + $problems) -join '; ')" -Fix "$(($blockingFixes + $fixes) -join ' ')"
+        return
+    }
+    if ($problems.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$($problems -join '; ')" -Fix "$($fixes -join ' ')"
+        return
+    }
+    if ($null -ne $entraError) {
+        if ($apply) {
+            RecordCheck -Name $name -Status UNKNOWN -Detail "$classText; $mode - Entra ID not checked: $entraError" -Fix "Check that ClassificationList in Entra ID (Group.Unified) holds the same classes, or set $applyClassificationSettingName to false."
+            return
+        }
+        RecordCheck -Name $name -Status OK -Detail "$classText; $mode (Entra ID not checked: $entraError)"
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "$classText; $mode"
+}
+
+# Settings, columns and lists 1.3.0 removes. Nothing reads them, so they do no harm -
+# but they make the lists look as if they still worked.
+function CheckRemovedIn130 {
+    $name = "SharePoint: removed in 1.3.0"
+    if (-not (RequireSiteConnection $name)) { return }
+    $left = @()
+
+    $titles = @(Get-PnPListItem -List $requestSettingsListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop |
+        Where-Object { $null -ne $_ } | ForEach-Object { "$($_.FieldValues['Title'])".Trim() })
+    $settings = @($removedIn130.Settings | Where-Object { $titles -contains $_ })
+    if ($settings.Count -gt 0) { $left += "$($settings.Count) setting(s): $($settings -join ', ')" }
+
+    $columns = @()
+    foreach ($entry in $removedIn130.Fields) {
+        $list = Get-PnPList -Identity $entry.List -Connection $script:siteConnection -ErrorAction SilentlyContinue
+        if ($null -eq $list) { continue }
+        $field = Get-PnPField -List $list -Identity $entry.Field -Connection $script:siteConnection -ErrorAction SilentlyContinue
+        if ($null -ne $field -and $field.InternalName -eq $entry.Field) { $columns += "$($entry.List)/$($entry.Field)" }
+    }
+    if ($columns.Count -gt 0) { $left += "column(s): $($columns -join ', ')" }
+
+    $lists = @($removedIn130.Lists | Where-Object { $null -ne (Get-PnPList -Identity $_ -Connection $script:siteConnection -ErrorAction SilentlyContinue) })
+    if ($lists.Count -gt 0) { $left += "list(s): $($lists -join ', ')" }
+
+    if ($left.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "Still on the site, but nothing uses them: $($left -join '; ')" -Fix $removedIn130Fix
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Nothing left of what 1.3.0 removes"
+}
+
+# The front page FrontPage.ps1 makes once (SitePages/Bestillingsportalen.aspx), and the view
+# the list web part on it shows. The view is checked by id, as FrontPage.ps1 does: a view
+# that was only renamed is fine.
+function CheckFrontPage {
+    $name = "SharePoint: front page"
+    if (-not (RequireSiteConnection $name)) { return }
+    $pageUrl = "SitePages/$($frontPage.PageName)"
+    # Asked in Site Pages, as FrontPage.ps1 does, so a timeout is an error and not a page
+    # that does not exist
+    $query = "<View><Query><Where><Eq><FieldRef Name='FileLeafRef'/><Value Type='File'>$($frontPage.PageName)</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
+    if (@(Get-PnPListItem -List 'SitePages' -Query $query -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $null -ne $_ }).Count -eq 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$pageUrl does not exist" -Fix "Run deploy.ps1 (with -Upgrade on an existing installation), or FrontPage.ps1 -IsUpgrade on its own once the SPFx packages are deployed. It makes the page once. See 'Forsiden' in Configuration-guide.md."
+        return
+    }
+    $page = Get-PnPPage -Identity $frontPage.PageName -Connection $script:siteConnection -ErrorAction Stop
+    $current = "$(Get-PnPHomePage -Connection $script:siteConnection)".TrimStart('/')
+    $frontPageText = if ($current -ieq $pageUrl) { "$pageUrl is the front page" } else { "$pageUrl exists, the front page is $current" }
+
+    $listWebPart = "$($frontPage.RequiredWebParts.List)".ToLowerInvariant()
+    $viewsGone = 0
+    foreach ($control in @($page.Controls | Where-Object { "$($_.WebPartId)".Trim('{', '}').ToLowerInvariant() -eq $listWebPart })) {
+        $properties = "$($control.PropertiesJson)" | ConvertFrom-Json
+        $viewId = "$($properties.selectedViewId)".Trim('{', '}')
+        if (-not $viewId) { continue }
+        $list = if ($properties.selectedListId) { Get-PnPList -Identity "$($properties.selectedListId)" -Connection $script:siteConnection -ErrorAction SilentlyContinue }
+        $views = if ($list) { @(Get-PnPView -List $list -Connection $script:siteConnection -ErrorAction Stop) } else { @() }
+        if (-not ($views | Where-Object { "$($_.Id)" -ieq $viewId })) { $viewsGone++ }
+    }
+    if ($viewsGone -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$frontPageText. $($frontPage.ViewGoneMessage)" -Fix "See 'Forsiden' in Configuration-guide.md."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail $frontPageText
+}
+
+# The group for the people who order, which deploy.ps1 makes (EnsureRequestersGroup): Read on
+# the site, and Contribute on 'Provisioning Requests' and 'Guest Requests'. Found by its name in
+# any language in FrontPage.psd1. A WARNING, not MISSING: an installation can give the users
+# these permissions in its own way.
+function CheckRequestersGroup {
+    $name = "SharePoint: group for the people who order"
+    if (-not (RequireSiteConnection $name)) { return }
+    $names = @($frontPage.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+    $group = @(Get-PnPGroup -Connection $script:siteConnection -ErrorAction Stop) | Where-Object { $names -contains "$($_.Title)" } | Select-Object -First 1
+    $fix = "Run deploy.ps1 -Upgrade, which makes the group and gives it its permissions - or give the users Read on the site and Contribute on 'Provisioning Requests' and 'Guest Requests' (Configuration-guide.md, Steg 2)"
+    if (-not $group) {
+        RecordCheck -Name $name -Status WARNING -Detail "No group named $($names -join ' or ')" -Fix $fix
+        return
+    }
+    $missing = @()
+    $targets = @(
+        @{ Label = 'Read on the site'; Securable = (Get-PnPWeb -Connection $script:siteConnection -ErrorAction Stop); Kind = 'Reader' }
+        @{ Label = "Contribute on 'Provisioning Requests'"; Securable = (Get-PnPList -Identity 'Provisioning Requests' -Connection $script:siteConnection -ErrorAction Stop); Kind = 'Contributor' }
+        @{ Label = "Contribute on 'Guest Requests'"; Securable = (Get-PnPList -Identity 'Guest Requests' -Connection $script:siteConnection -ErrorAction Stop); Kind = 'Contributor' }
+    )
+    foreach ($target in $targets) {
+        $kinds = @()
+        # Get-PnPProperty returns the collection as one object: foreach enumerates it, @() would not
+        $assignments = Get-PnPProperty -ClientObject $target.Securable -Property RoleAssignments -Connection $script:siteConnection
+        foreach ($assignment in $assignments) {
+            Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -Connection $script:siteConnection | Out-Null
+            if ($assignment.Member.Id -eq $group.Id) { $kinds = @($assignment.RoleDefinitionBindings | ForEach-Object { "$($_.RoleTypeKind)" }) }
+        }
+        if ($kinds -notcontains $target.Kind) { $missing += $target.Label }
+    }
+    if ($missing.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "'$($group.Title)' lacks $($missing -join ', ')" -Fix $fix
+        return
+    }
+    $members = @(Get-PnPGroupMember -Group $group -Connection $script:siteConnection -ErrorAction Stop).Count
+    RecordCheck -Name $name -Status OK -Detail "'$($group.Title)': $members member(s), Read on the site, Contribute on 'Provisioning Requests' and 'Guest Requests'"
 }
 
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
@@ -672,6 +1029,112 @@ function CheckServiceAccountSiteAdmin {
 }
 
 # ---------------------------------------------------------------------------
+# Provisioning Requests: approval and permissions (GHSA-hqv3-3828-74v5)
+# ---------------------------------------------------------------------------
+# A requester must not be able to approve a request: only content approval, which only
+# approvers can set, lets ProcessProvisionRequest provision it. deploy.ps1's
+# SecureRequestsList sets the list up; these checks show what is not in place.
+
+function GetRequestsList {
+    return Get-PnPList -Identity $requestsListName -Includes EnableModeration, DraftVersionVisibility, ReadSecurity, WriteSecurity, HasUniqueRoleAssignments -Connection $script:siteConnection -ErrorAction Stop
+}
+
+function CheckRequestsContentApproval {
+    $name = "SharePoint: content approval on '$requestsListName'"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    if (-not $list.EnableModeration) {
+        RecordCheck -Name $name -Status MISSING -Detail "Content approval is off - ProcessProvisionRequest provisions no requests, and sets them to 'Space Creation Failed'" -Fix "Run deploy.ps1 -Upgrade (SecureRequestsList turns it on), or under List settings -> Versioning settings set 'Require content approval for submitted items' to Yes. See 'Oppgradere til 1.3.0' in Upgrade.md."
+        return
+    }
+    if ("$($list.DraftVersionVisibility)" -ne 'Reader') {
+        RecordCheck -Name $name -Status WARNING -Detail "On, but draft items are only visible to '$($list.DraftVersionVisibility)' - requesters who did not create a request do not see it while it waits for approval" -Fix "Run deploy.ps1 -Upgrade, or under List settings -> Versioning settings set 'Who should see draft items' to 'Any user who can read items'."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "On - only approved requests are provisioned"
+}
+
+function CheckRequestsItemPermissions {
+    $name = "SharePoint: item-level permissions on '$requestsListName'"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    $problems = @()
+    if ($list.WriteSecurity -ne 2) { $problems += "Create and Edit access is not 'Create items and edit items that were created by the user' (WriteSecurity $($list.WriteSecurity)) - users can edit each other's requests" }
+    if ($list.ReadSecurity -ne 1) { $problems += "Read access is not 'Read all items' (ReadSecurity $($list.ReadSecurity)) - the web part cannot see other requests for the same site address" }
+    if ($problems.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail ($problems -join ' | ') -Fix "Run deploy.ps1 -Upgrade, or set it under List settings -> Advanced settings."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Read all items, create and edit own items"
+}
+
+# Edit and higher on the list for anyone other than the site's Owners and Members groups:
+# Approve Items (Design, Full Control) approves requests, Manage Lists (Edit) ignores the
+# item-level permissions and can turn content approval off. End users get Contribute.
+# Site collection admins are not role assignments and are not listed.
+function CheckRequestsEndUserPermissions {
+    $name = "SharePoint: end-user permissions on '$requestsListName'"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    $ownerGroupId = (Get-PnPGroup -AssociatedOwnerGroup -Connection $script:siteConnection -ErrorAction Stop).Id
+    $memberGroupId = (Get-PnPGroup -AssociatedMemberGroup -Connection $script:siteConnection -ErrorAction Stop).Id
+    $securable = if ($list.HasUniqueRoleAssignments) { $list } else { Get-PnPWeb -Connection $script:siteConnection -ErrorAction Stop }
+    $where = if ($list.HasUniqueRoleAssignments) { "on the list" } else { "on the site (the list inherits its permissions)" }
+
+    $elevated = @()
+    $contributors = 0
+    foreach ($assignment in (Get-PnPProperty -ClientObject $securable -Property RoleAssignments -Connection $script:siteConnection)) {
+        Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -Connection $script:siteConnection | Out-Null
+        if ($assignment.Member.Id -eq $ownerGroupId -or $assignment.Member.Id -eq $memberGroupId) { continue }
+        $roles = @($assignment.RoleDefinitionBindings)
+        $high = @($roles | Where-Object {
+                $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::ApproveItems) -or
+                $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::ManageLists)
+            } | ForEach-Object { $_.Name })
+        if ($high.Count -gt 0) {
+            $elevated += "'$($assignment.Member.Title)' ($($high -join ', '))"
+        }
+        elseif ($roles | Where-Object { $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::AddListItems) }) {
+            $contributors++
+        }
+    }
+
+    if ($elevated.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "Edit or higher $where for $($elevated -join ', ') - Edit ignores the item-level permissions and can turn content approval off, Design and Full Control can approve requests" -Fix "Give end users Contribute on the list, not Edit (Configuration-guide.md, Steg 2). deploy.ps1 -Upgrade replaces Edit with Contribute on a list with its own permissions; roles above Edit are left for you to decide."
+        return
+    }
+    if (-not $list.HasUniqueRoleAssignments) {
+        RecordCheck -Name $name -Status WARNING -Detail "The list inherits the site's permissions - only the site's members and owners can submit requests" -Fix "Break the inheritance on the list and give end users Contribute (Configuration-guide.md, Steg 2)."
+        return
+    }
+    $who = if ($contributors -gt 0) { "$contributors principal(s) with Contribute" } else { "nobody besides the site's owners and members can submit requests (Configuration-guide.md, Steg 2)" }
+    RecordCheck -Name $name -Status OK -Detail "Nobody besides the site's owners and members has Edit or higher; $who"
+}
+
+# Requests with Status Approved whose content is not approved are not provisioned: an
+# approval started before the upgrade to content approval, a request saved as Approved by
+# the old web part (EnableAutoApproval) - or a requester who set Approved themselves. Only
+# an administrator can tell which, from the version history, so this only lists them.
+function CheckRequestsAwaitingContentApproval {
+    $name = "SharePoint: approved requests waiting for content approval"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    if (-not $list.EnableModeration) {
+        RecordCheck -Name $name -Status SKIPPED -Detail "Content approval is off - see the check above"
+        return
+    }
+    $query = "<View><Query><Where><Eq><FieldRef Name='Status'/><Value Type='Choice'>Approved</Value></Eq></Where></Query></View>"
+    $items = @(Get-PnPListItem -List $requestsListName -Query $query -Connection $script:siteConnection -ErrorAction Stop |
+            Where-Object { $null -ne $_ -and "$($_.FieldValues['_ModerationStatus'])" -ne '0' })
+    if ($items.Count -gt 0) {
+        $ids = ($items | Select-Object -First 20 | ForEach-Object { "$($_.Id)" }) -join ', '
+        RecordCheck -Name $name -Status WARNING -Detail "$($items.Count) request(s) have Status Approved but are not approved in the list, and are not provisioned (ID: $ids)" -Fix "Open the version history of each one. If an approver approved it (ProcessApprovalRequest set Approved, Approver and ApprovedDate), approve it in the list as an owner: select it -> Approve/reject -> Approved. Otherwise set Status back to Submitted. Do not approve without checking: a requester may have set Approved themselves."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "None"
+}
+
+# ---------------------------------------------------------------------------
 # SPFx and Teams app
 # ---------------------------------------------------------------------------
 # Earlier display names per solution id: what the app catalog showed before a rename
@@ -757,11 +1220,18 @@ function CheckSpfxPackages {
 # Reading the Teams app catalog needs AppCatalog.Read.All (or Directory.Read.All) - the
 # PnP app only has it where AppCatalog.ReadWrite.All was granted for publishing, and the
 # Azure CLI's token rarely does. Tried with both; a refusal is a WARNING saying it could
-# not be checked, never a MISSING: many tenants upload the app by hand, or skip it.
+# not be checked, never a MISSING: many tenants upload the app by hand. An installation
+# deployed with -SkipTeamsApp has no app on purpose: -SkipTeamsApp here makes it SKIPPED.
 function CheckTeamsApp {
+    # Shown on the two WARNINGs a tenant without the app would otherwise get on every run
+    $notUsedHint = " Not used by the organisation (deploy.ps1 -SkipTeamsApp)? Run this script with -SkipTeamsApp."
     foreach ($solution in (GetSpfxSolutions)) {
         $manifestPath = Join-Path $solution.FullName "teams/manifest.json"
         if (-not (Test-Path $manifestPath)) { continue }
+        if ($SkipTeamsApp) {
+            RecordCheck -Name "Teams app: $($solution.Name)" -Status SKIPPED -Detail "-SkipTeamsApp: the Teams app is not used"
+            continue
+        }
         RunCheck "Teams app: $($solution.Name)" {
             $name = "Teams app: $($solution.Name)"
             $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
@@ -789,12 +1259,12 @@ function CheckTeamsApp {
             if ($null -eq $apps) {
                 # The usual case: neither token carries a scope that may read the catalog
                 $why = if (@($reasons | Where-Object { $_ -notmatch '(?i)403|Forbidden' }).Count -eq 0) { "neither the PnP app nor the Azure CLI has AppCatalog.Read.All - normal, nothing to fix" } else { $reasons -join '; ' }
-                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck"
+                RecordCheck -Name $name -Status WARNING -Detail "Could not be checked - the Teams app catalog cannot be read with these sign-ins ($why)" -Fix "Check by hand: $manualCheck$notUsedHint"
                 return
             }
             $app = $apps | Select-Object -First 1
             if ($null -eq $app) {
-                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md. Ignore this if the organisation does not use the Teams app."
+                RecordCheck -Name $name -Status WARNING -Detail "'$($manifest.name.short)' is not in the Teams app catalog" -Fix "Upload sharepoint/solution/bestillingsportalen-teams-app.zip in the Teams admin center (Manage apps -> Upload new app) - see 'Teams-appen' in Deployment-guide.md.$notUsedHint"
                 return
             }
             $versions = @($app.appDefinitions.version)
@@ -1348,17 +1818,23 @@ function TestProvisioning {
     }
     $teamify = $typeInternal -eq 'Microsoft Teams Team' -or ("$($type.FieldValues['Teamify'])" -eq 'True')
 
-    # Approval as in the web part: 'true' (or any other value than 'false') means auto approval
+    # As ProcessApprovalRequest reads it: 'true' (or any other value than 'false') means auto
+    # approval. Only used for the messages - the request is 'Submitted' either way.
     $autoApprovalValue = ReadSetting 'EnableAutoApproval'
     $autoApproval = $autoApprovalValue -and $autoApprovalValue -cne 'false'
     $managedPath = ReadSetting 'SPOManagedPath'
     if (-not $managedPath) { $managedPath = $parameters.managedPath.Value }
+    # Language and time zone as in the web part: DefaultLCID and DefaultTimeZone, or 1044 and 4
+    $lcid = RegionalId (ReadSetting 'DefaultLCID') 1044
+    $timeZoneId = RegionalId (ReadSetting 'DefaultTimeZone') 4
 
     $stamp = Get-Date -Format 'yyyyMMddHHmmss'
     $alias = "bptest$stamp"
     $spaceTitle = "BP-test $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
     $siteUrl = "$tenantUrl/$("$managedPath".Trim('/'))/$alias"
-    $status = if ($autoApproval) { 'Approved' } else { 'Submitted' }
+    # Always Submitted, as from the web part: only ProcessApprovalRequest can approve the
+    # request's content, also with auto approval.
+    $status = 'Submitted'
 
     # The fields the web part writes (useProvisionDrawer.ts). Add-PnPListItem sets them all,
     # Owners included, in the one request that creates the item - so ProcessProvisionRequest
@@ -1386,8 +1862,8 @@ function TestProvisioning {
         SiteURL                 = "$siteUrl, $siteUrl"
         SiteAlias               = $alias
         MailboxAlias            = $alias
-        TimeZoneId              = 4
-        LCID                    = 1044
+        TimeZoneId              = $timeZoneId
+        LCID                    = $lcid
         JoinHub                 = $false
         HubSiteTitle            = ''
         HubSite                 = ''
@@ -1398,7 +1874,7 @@ function TestProvisioning {
     }
 
     Write-Host ""
-    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
+    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner, LCID $lcid, time zone $timeZoneId - $(if ($autoApproval) { 'auto approval is on, so ProcessApprovalRequest approves it right away' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
     $created = Add-PnPListItem -List $requestsListName -Values $values -Connection $script:siteConnection -ErrorAction Stop
     $requestId = [int]$created.Id
     Write-Host "  Request $requestId added as '$status' - waiting up to $TestProvisionTimeoutMinutes min. Ctrl+C stops the script, not the order." -ForegroundColor Gray
@@ -1420,6 +1896,9 @@ function TestProvisioning {
                 $lastStatus = $current.Status
             }
             if ($current.Status -in $finalRequestStates) { break }
+            # The order is added as Submitted, so Not Submitted means
+            # ProcessApprovalRequest could not send the approval (Approval-flow.md)
+            if ($current.Status -eq 'Not Submitted') { break }
         }
         $finished = $true
     }
@@ -1452,6 +1931,10 @@ function TestProvisioning {
             $reason = FirstLine "$($current.Item.FieldValues['StatusReason'])"
             RecordCheck -Name $name -Status MISSING -Detail "'Space Creation Failed' after $minutes min$(if ($reason) { " - $reason" })" -Fix (RunFailureHint "StatusReason on request $requestId, the ProcessProvisionRequest run history and the ConfigureSpace job")
         }
+        'Not Submitted' {
+            $reason = FirstLine "$($current.Item.FieldValues['Comments'])"
+            RecordCheck -Name $name -Status MISSING -Detail "'Not Submitted' after $minutes min - $(if ($reason) { $reason } else { 'the approval could not be sent' })" -Fix "See the 'SharePoint: approver' check above, and Send_approval_email or Post_approval_adaptive_card in the ProcessApprovalRequest run history (Approval-flow.md)."
+        }
         'Rejected' {
             RecordCheck -Name $name -Status WARNING -Detail "Rejected by the approver - the approval works, the provisioning was not tested" -Fix "Approve the next test order, or turn on EnableAutoApproval for the test."
         }
@@ -1464,7 +1947,7 @@ function TestProvisioning {
                 "Nobody approved it within $TestProvisionTimeoutMinutes min. Check the ProcessApprovalRequest run history and who gets the approvals (Configuration-guide.md Steg 1) - or turn on EnableAutoApproval for the test."
             }
             elseif ($finalStatus -eq 'Approved') {
-                "Approved, but ProcessProvisionRequest never picked it up (it polls every minute). Check that the logic app is enabled and that the bestillingsportalen-spo connection is Connected."
+                "Approved, but ProcessProvisionRequest never provisioned it (it polls every minute). Check that the logic app is enabled and that the bestillingsportalen-spo connection is Connected. If its runs end as Cancelled, the request's content is not approved: see the ProcessApprovalRequest run (Set_content_approval_status) and the content approval checks above."
             }
             else {
                 "Still being provisioned - follow it in the ProcessProvisionRequest run history, or re-run with a higher -TestProvisionTimeoutMinutes."
@@ -1713,13 +2196,23 @@ try {
         RunCheck "SharePoint: requests site" { CheckRequestsSite }
         ConnectRequestsSite
         RunCheck "SharePoint: lists" { CheckLists }
+        RunCheck "SharePoint: Guest Requests item-level permissions" { CheckGuestRequestsItemSecurity }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
+        RunCheck "SharePoint: approver" { CheckApprover }
+        RunCheck "SharePoint: classification" { CheckSiteClassification }
+        RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
+        RunCheck "SharePoint: front page" { CheckFrontPage }
+        RunCheck "SharePoint: group for the people who order" { CheckRequestersGroup }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount
         RunCheck "SharePoint: service account in the site's Microsoft 365 group" { CheckServiceAccountGroup }
         RunCheck "SharePoint: service account is site collection admin" { CheckServiceAccountSiteAdmin }
+        RunCheck "SharePoint: content approval on '$requestsListName'" { CheckRequestsContentApproval }
+        RunCheck "SharePoint: item-level permissions on '$requestsListName'" { CheckRequestsItemPermissions }
+        RunCheck "SharePoint: end-user permissions on '$requestsListName'" { CheckRequestsEndUserPermissions }
+        RunCheck "SharePoint: approved requests waiting for content approval" { CheckRequestsAwaitingContentApproval }
 
         # --- SPFx ---
         RunCheck "SPFx packages" { CheckSpfxPackages }

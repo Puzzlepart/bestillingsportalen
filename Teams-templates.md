@@ -26,7 +26,15 @@ Kloning av Teams bruker v1.0-endepunktene.
 
 `Teams Templates`-listen (som finnes i SharePoint-området bak Bestillingsportalen) definerer settet med maler brukere kan velge blant når de bestiller et Team fra en mal.
 
-Listen skal inneholde Microsofts «out of the box»-maler når løsningen først installeres. Listen populeres av en Logic App – dette er forklart i [Konfigurasjonsveiledningen, Steg 3](./Configuration-guide.md#steg-3-kjørekonfigurere-støttende-logic-apps).
+Listen er tom etter installasjonen. Logic Appen `GetTeamsTemplates` fyller den med malene som finnes i Microsoft Graph. Kjør den etter installasjonen, som beskrevet i [Konfigurasjonsveiledningen, Steg 3](./Configuration-guide.md#steg-3-kjørekonfigurere-støttende-logic-apps). Ellers er listen tom til den første ukentlige kjøringen.
+
+Ved hver kjøring gjør `GetTeamsTemplates` dette med listen:
+
+* Maler som finnes i Graph, men ikke i listen, legges til med `Admin Center Template` = Ja.
+* Rader for maler som finnes i Graph, får `Title` og `Description` fra Graph. `Prefix Text`, `Suffix Text` og de andre kolonnene endres ikke.
+* Rader med `Admin Center Template` = Ja slettes når `Template Id` ikke lenger finnes i Graph.
+* Rader med `Admin Center Template` = Nei eller tom slettes aldri. Det gjelder blant annet rader for [kloning](#kloning-av-teams).
+* Ingen rader slettes når Graph ikke returnerer noen maler, eller bare den første siden av dem.
 
 Du kan slette listeelementer for maler du ikke trenger. Logic App-en vil imidlertid legge dem til igjen ved neste kjøring, så du kan ønske å deaktivere Logic App-en når malene du trenger er i listen.
 
@@ -35,14 +43,13 @@ Du kan slette listeelementer for maler du ikke trenger. Logic App-en vil imidler
 * **Title** – Tittel på malen
 * **Description** – Beskrivelse av malen
 * **Template id** – ID til malen
-* **Team Id** – ID til et Team (Group ID) du ønsker å bruke som mal (for kloning)
 * **Admin Center Template** – Identifiserer om malen er opprettet i Admin Center
-* **Prefix Attribute** – Attributt brukt for prefiks på team opprettet fra denne malen
-* **Suffix Attribute** – Attributt brukt for suffiks på team opprettet fra denne malen
-* **Prefix Text** – Prefiks-tekst som legges til foran navnet på team opprettet fra denne malen
-* **Suffix Text** – Suffiks-tekst som legges til etter navnet på team opprettet fra denne malen
-* **Prefix Use Attribute** – Om attributt skal brukes som prefiks
-* **Suffix Use Attribute** – Om attributt skal brukes som suffiks
+* **Prefix Attribute** – Brukes ikke, se [Attributter fra brukerens profil](./Naming-conventions.md#attributter-fra-brukerens-profil)
+* **Suffix Attribute** – Brukes ikke
+* **Prefix Text** – Prefiks-tekst som legges til foran navnet på team opprettet fra denne malen, når `UseNamingConventions` er `true`
+* **Suffix Text** – Suffiks-tekst som legges til etter navnet på team opprettet fra denne malen, når `UseNamingConventions` er `true`
+* **Prefix Use Attribute** – Brukes ikke
+* **Suffix Use Attribute** – Brukes ikke
 
 Se stegene nedenfor for hvordan du definerer dine egne maler.
 
@@ -120,11 +127,13 @@ For å bruke denne funksjonaliteten, følg stegene nedenfor.
 
 * Title – Tittel på malen (dette er det brukerne ser når de velger fra listen over maler)
 * Description – Beskrivelse av malen
-* Template Id – La stå tom
-* Team Id – Lim inn Group Id du kopierte tidligere
+* Template Id – Lim inn Group Id du kopierte tidligere
 * Admin Center Template – No
 
-Nøkkelen er å populere `Team Id`-kolonnen i stedet for `Template Id`. Dette er hvordan provisjoneringen avgjør om vi kloner et team eller oppretter fra en Admin Center-mal.
+Webdelen sender `Template Id` med bestillingen. Når malen ikke er Standard, kloner provisjoneringen teamet med denne ID-en.
+
+> [!NOTE]
+> Fra 1.3.0 slår `ProcessProvisionRequest` opp malen i `Teams Templates` (steget `Resolve_Teams_template`). Bestillingen viser til malen med `Template Id`. Teamet som klones, er alltid `Template Id` fra raden i listen, ikke verdien på bestillingen. Er `Admin Center Template` satt til `Yes`, opprettes teamet fra Admin Center-malen i `Template Id`. Står malen ikke i listen, får bestillingen status `Space Creation Failed`. Sluttbrukere skal bare ha lesetilgang til `Teams Templates`, fordi listen bestemmer hvilke team som kan klones (sikkerhetsmeldingen GHSA-hqv3-3828-74v5).
 
 ![Creating template for cloning team screenshot](./Images/CloneTeamsTemplate.png)
 

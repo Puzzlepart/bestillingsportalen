@@ -181,6 +181,21 @@ export const getDefaultFields = (): IProvisionField[] => {
       level: 1
     },
     {
+      // Shown only when the SiteClassifications setting lists classes, and the
+      // 'Provisioning Requests' list has the Classification column. Required when
+      // shown: the class is meant to be on every new space. It can be made
+      // optional or hidden in the web part properties, like the other fields.
+      order: 165,
+      fieldName: 'classification',
+      displayName: strings.Provision.ClassificationFieldLabel,
+      description: strings.Provision.ClassificationFieldDescription,
+      iconName: 'Shield',
+      dataType: 'choice',
+      required: true,
+      hidden: false,
+      level: 1
+    },
+    {
       order: 170,
       fieldName: 'sensitivityLabel',
       displayName: strings.Provision.SensitivityLabelFieldLabel,
