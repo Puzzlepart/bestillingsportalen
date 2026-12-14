@@ -792,8 +792,8 @@ function ConfigureSharePointSite {
             # One standard view per list. The template's view takes the title SharePoint
             # gives the standard view in the site's language ('Alle elementer'), so PnP
             # replaces that view instead of adding one more. ListViews.ps1 sets the title,
-            # keeps a view the template would replace if someone has changed it, and
-            # removes the views earlier versions of the template left behind.
+            # removes the other standard views (from earlier versions) before the template,
+            # and checks the result after it.
             $templateFile = Join-Path $packageRootPath $templatePath
             $listViewsScript = Join-Path $PSScriptRoot 'ListViews.ps1'
             $listViewsArgs = @{
