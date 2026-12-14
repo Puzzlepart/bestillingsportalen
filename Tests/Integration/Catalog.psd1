@@ -424,6 +424,51 @@
             Guards   = @('#104')
         }
         @{
+            Id       = 'STAT-VIEW-01'
+            Level    = 'Static'
+            Title    = 'Gamle standardvisninger fjernes før malen'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'BeforeTemplate fjerner AllItems, All Items og kopiene med (tilpasset), med sikkerhetskopi. Malens egen visning, skjulte visninger og visninger med andre navn blir stående. Én OK-linje.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-02'
+            Level    = 'Static'
+            Title    = '-WhatIf fjerner ingen visninger'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Ingen visning fjernes, og ingen resultater.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-03'
+            Level    = 'Static'
+            Title    = 'Én standardvisning på AllItems.aspx etter malen'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'AfterTemplate gir én OK-linje og fjerner ingenting.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-04'
+            Level    = 'Static'
+            Title    = 'Feil adresse eller to standardvisninger etter malen'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'WARNING for hver liste: standardvisningen er ikke på AllItems.aspx, eller listen har to standardvisninger.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-05'
+            Level    = 'Static'
+            Title    = 'Én visning per liste i malen'
+            Changes  = 'Ingenting'
+            Expected = 'Hver liste i @.xml har én visning med DefaultView="TRUE", standardnavnet som parameter og adressen AllItems.aspx.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
             Id       = 'STAT-FP-10'
             Level    = 'Static'
             Title    = 'En urørt side med eldre design byttes ut'
