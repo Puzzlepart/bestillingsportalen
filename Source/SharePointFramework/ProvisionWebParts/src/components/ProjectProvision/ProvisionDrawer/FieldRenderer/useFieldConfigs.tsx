@@ -8,6 +8,7 @@ import { ProjectProvisionContext } from '../../context'
 import { SiteType } from '../SiteType'
 import { IFieldConfig } from './types'
 import { ISpaceNames } from '../../resolveSpaceNames'
+import { isGuestFieldHidden } from '../../guestField'
 import {
   getRegionalTitle,
   IRegionalOption,
@@ -352,7 +353,7 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
   }
 
   configs.guest = {
-    hidden: params.getField('externalSharing')?.hidden || !context.column.get('externalSharing')
+    hidden: isGuestFieldHidden(params.getField, context.column.get('externalSharing'))
   }
 
   // The field is already hidden in getField when there are no classes to offer -

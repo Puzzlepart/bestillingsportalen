@@ -2,6 +2,13 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
+## Uutgitt
+
+### Feilrettinger
+
+- **Feltet Gjest(er) ble vist selv om det var skjult**: Var feltet skjult med «Skjul felt» under **Konfigurer felter** i webdelen, viste skjemaet det likevel når bestilleren slo på «Tillat eksterne gjester». Skjemaet sjekket bare om feltet for ekstern deling var skjult, ikke feltet Gjest(er). Nå er Gjest(er) skjult når feltet er skjult under **Konfigurer felter** eller **Konfigurer typer**, uansett hva bestilleren velger for ekstern deling. Det gjelder også i Teams-appen, der feltet skjules med `hidden` i `TeamsAppConfig.json`. Er feltet synlig, virker skjemaet som før: feltet vises når bestilleren slår på «Tillat eksterne gjester».
+  - **Gjestene sendes bare når feltet vises:** Bestillingen får gjester i `Guests` bare når Gjest(er) vises i skjemaet. Har bestilleren valgt gjester og så byttet til en type der feltet er skjult, blir gjestene ikke sendt.
+
 ## 1.3.0 - 14.12.2026
 
 ### Sikkerhet

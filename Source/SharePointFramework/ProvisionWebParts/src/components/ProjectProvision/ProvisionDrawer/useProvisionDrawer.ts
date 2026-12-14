@@ -11,6 +11,7 @@ import { normalizeHubSiteId } from '../../../utils/normalizeHubSiteId'
 import { parseMinimumOwners } from '../../../utils/parseMinimumOwners'
 import { resolveRegionalSettings } from '../../../utils/regionalSettings'
 import { ISpaceNames, resolveSpaceNames } from '../resolveSpaceNames'
+import { getRequestGuests } from '../guestField'
 import {
   applyProjectPropertiesFromMetadata,
   applyTaxonomyUpdatesAfterAdd
@@ -260,7 +261,11 @@ export const useProvisionDrawer = () => {
       Metadata: context.column.get('metadata'),
       Visibility: context.state.properties.privacy || 'Private',
       ExternalSharingRequired: context.column.get('externalSharing'),
-      Guests: context.column.get('guest')?.join(';'),
+      Guests: getRequestGuests(
+        getField,
+        context.column.get('externalSharing'),
+        context.column.get('guest')
+      ),
       ...(classification ? { Classification: classification } : {}),
       SensitivityLabelName: context.column.get('sensitivityLabel'),
       SensitivityLabelId: sensitivityLabelId,
