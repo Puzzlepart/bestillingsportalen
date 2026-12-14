@@ -527,6 +527,8 @@ define([], function () {
       "ExternalProjectManagerDescription": "Name of a group that gets read access wherever partners get access, without the prefix, e.g. \"External project manager\". The group must exist on the site. Empty means no fixed role.",
       "PartTypesLabel": "Partner types (JSON)",
       "PartTypesDescription": "Empty uses the default types. Invalid JSON also falls back to the defaults.",
+      "RolesLabel": "Roles the owner can grant",
+      "RolesDescription": "Separate with semicolons. Contributor and Reader are Contribute and Read. Other values are the name of a permission level on the site, for example Ekstern Bidra;Reader. Empty gives Contributor;Reader.",
       "ProtectedLibrariesLabel": "Protected libraries",
       "ProtectedLibrariesDescription": "Libraries that can never be shared, by title or URL name, e.g. \"Internal documents\". Separate with comma, semicolon or newline. Empty means every library can be shared.",
       "LibrariesFilterLabel": "Library filter",
@@ -703,7 +705,8 @@ define([], function () {
       "StatusFailed": "Failed",
       "ErrorGroupExists": "There is a group called {0}, and it is not a partner. Choose another name.",
       "ErrorLibraryUrlInUse": "There is another library at {0}. Choose another code.",
-      "ErrorLibraryTitleInUse": "There is another library with the title {0}. Choose another name."
+      "ErrorLibraryTitleInUse": "There is another library with the title {0}. Choose another name.",
+      "ErrorRoleMissing": "The permission level {0} does not exist on the site. Create it, or correct the name in the web part settings."
     }
   }
 })

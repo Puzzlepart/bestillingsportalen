@@ -537,6 +537,8 @@ declare interface IProvisionWebPartsStrings {
     ExternalProjectManagerDescription: string
     PartTypesLabel: string
     PartTypesDescription: string
+    RolesLabel: string
+    RolesDescription: string
     ProtectedLibrariesLabel: string
     ProtectedLibrariesDescription: string
     LibrariesFilterLabel: string
@@ -714,6 +716,7 @@ declare interface IProvisionWebPartsStrings {
     ErrorGroupExists: string
     ErrorLibraryUrlInUse: string
     ErrorLibraryTitleInUse: string
+    ErrorRoleMissing: string
   }
 }
 

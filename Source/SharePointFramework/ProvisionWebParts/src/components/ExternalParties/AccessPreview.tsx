@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Badge, Text } from '@fluentui/react-components'
 import * as strings from 'ProvisionWebPartsStrings'
 
-import { type IAccessChange, kindToPartyRole } from '../../services/parties'
+import type { IAccessChange } from '../../services/parties'
 import { format } from '../../utils/format'
 import { roleText } from './operationText'
 import styles from './ExternalParties.module.scss'
@@ -31,7 +31,7 @@ export const changeText = (
       return format(
         strings.Parties.PreviewChangeText,
         title,
-        roleNames[change.target.key] || roleText(kindToPartyRole(change.from)),
+        roleNames[change.target.key] || roleText(change.from),
         roleText(change.role)
       )
     case 'remove':

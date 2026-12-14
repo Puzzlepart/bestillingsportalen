@@ -7,15 +7,15 @@ import {
 import {
   accessForPrincipal,
   effectiveAssignments,
-  partyRoleToKind,
-  pruneInheritedDesired
+  pruneInheritedDesired,
+  sameRole
 } from './accessModel'
 
 /** One SharePoint operation needed to reach the desired access. */
 export type AccessStep =
   | { type: 'breakInheritance'; target: IAccessTarget }
   | { type: 'add'; target: IAccessTarget; role: PartyRole }
-  | { type: 'change'; target: IAccessTarget; from: RoleKind; role: PartyRole }
+  | { type: 'change'; target: IAccessTarget; from: PartyRole; role: PartyRole }
   | { type: 'remove'; target: IAccessTarget }
   | { type: 'ensureExternalProjectManager'; target: IAccessTarget }
 
@@ -25,7 +25,8 @@ export interface IAccessChange {
   kind: AccessChangeKind
   target: IAccessTarget
   role?: PartyRole
-  from?: RoleKind
+  /** The role today: a built-in key or a role name. */
+  from?: PartyRole
   /** True when inheritance is broken (with copy) before the party is added. */
   breaksInheritance: boolean
 }
@@ -59,6 +60,8 @@ export interface IPlanAccessInput {
  *   members and the external project manager keep their access.
  * - When the party is added to a target where the external project manager
  *   has no access after the break, the external project manager gets Read.
+ * - Roles are compared by key (Contributor, Reader) or by name, ignoring
+ *   case, so a custom role such as «Ekstern Bidra» that is unchanged is no change.
  * - Changing a role adds the new role and removes the old one.
  * - Removing access removes only the party's role assignment. Inheritance is
  *   not restored, because others may have been given access there.
@@ -67,7 +70,7 @@ export const planAccessChanges = (input: IPlanAccessInput): IAccessPlan => {
   const { snapshot, partyId, externalProjectManagerId } = input
   // Targets that inherit from another chosen target get the access from it.
   const desired = pruneInheritedDesired(snapshot, input.desired)
-  const current = new Map<string, RoleKind>()
+  const current = new Map<string, PartyRole>()
   for (const a of accessForPrincipal(snapshot, partyId)) current.set(a.target.key, a.role)
 
   const targetByKey = new Map(snapshot.targets.map((t) => [t.key, t]))
@@ -118,7 +121,7 @@ export const planAccessChanges = (input: IPlanAccessInput): IAccessPlan => {
       continue
     }
 
-    if (have !== partyRoleToKind(want)) {
+    if (!sameRole(have, want)) {
       changes.push({ kind: 'change', target, role: want, from: have, breaksInheritance: false })
       steps.push({ type: 'change', target, from: have, role: want })
     }
@@ -134,12 +137,10 @@ export const currentDesiredAccess = (
 ): Record<string, PartyRole | undefined> => {
   const result: Record<string, PartyRole | undefined> = {}
   for (const a of accessForPrincipal(snapshot, partyId)) {
-    if (a.role === RoleKind.Contributor || a.role === RoleKind.Reader) {
-      result[a.target.key] = a.role === RoleKind.Contributor ? 'Contributor' : 'Reader'
-    } else {
-      // Stronger roles (e.g. Edit) are shown as Contributor and kept unless changed.
-      result[a.target.key] = 'Contributor'
-    }
+    // Contribute, Read and custom roles (e.g. Ekstern Bidra) are kept as they are.
+    // Stronger built-in roles (e.g. Edit) are shown as Contributor, as before.
+    const stronger = a.kind !== RoleKind.None && a.role !== 'Contributor' && a.role !== 'Reader'
+    result[a.target.key] = stronger ? 'Contributor' : a.role
   }
   return result
 }

@@ -10,9 +10,15 @@ import '@pnp/sp/site-users/web'
 import '@pnp/sp/security'
 import '@pnp/sp/navigation'
 
-import { RoleKind } from '../../models/IExternalParties'
+import { type PartyRole, RoleKind } from '../../models/IExternalParties'
+import { builtinRoleKind } from './accessModel'
 import type { IPartiesSiteInfo } from './PartiesService'
-import type { INavigationLinkRef, IPartiesWriter, ISecurableRef } from './partyOperations'
+import {
+  type INavigationLinkRef,
+  type IPartiesWriter,
+  type ISecurableRef,
+  PartyOperationError
+} from './partyOperations'
 import { buildSetGroupOwnerXml } from './groupOwnerCsom'
 import { isLinklessHeading, normalizeNavUrl } from './partyNaming'
 
@@ -24,6 +30,7 @@ const isNotFound = (error: unknown): boolean =>
   /\[404\]|does not exist|finnes ikke|ikke funnet/i.test((error as Error)?.message || '')
 
 interface IRawBinding {
+  Name: string
   RoleTypeKind: number
   Hidden: boolean
 }
@@ -36,7 +43,8 @@ interface IRawBinding {
  * Grant-Samarbeidstilgang.ps1.
  */
 export class PartiesProvisioningService implements IPartiesWriter {
-  private readonly _roleDefinitionIds = new Map<RoleKind, number>()
+  /** Role definition ids by lower-case built-in key or role name. */
+  private readonly _roleDefinitionIds = new Map<string, number>()
 
   constructor(
     private readonly sp: SPFI,
@@ -155,21 +163,22 @@ export class PartiesProvisioningService implements IPartiesWriter {
     // When the creator has direct access on the parent, it was given on purpose and is kept.
     const parentHasUser = (await this._parentAssignments(ref, userId)).length > 0
     await this._securable(ref).breakRoleInheritance(true, false)
-    if (!parentHasUser && (await this.getRoleKinds(ref, userId, true)).length > 0) {
+    if (!parentHasUser && (await this.getRoles(ref, userId, true)).length > 0) {
       await this._securable(ref).roleAssignments.getById(userId).delete()
     }
   }
 
-  public async getRoleKinds(
+  public async getRoles(
     ref: ISecurableRef,
     principalId: number,
     includeHidden = false
-  ): Promise<RoleKind[]> {
+  ): Promise<{ kind: RoleKind; name: string }[]> {
     const assignments = (await this._securable(ref)
       .roleAssignments.filter(`PrincipalId eq ${principalId}`)
       .expand('RoleDefinitionBindings')
       .select(
         'PrincipalId',
+        'RoleDefinitionBindings/Name',
         'RoleDefinitionBindings/RoleTypeKind',
         'RoleDefinitionBindings/Hidden'
       )()) as {
@@ -178,11 +187,15 @@ export class PartiesProvisioningService implements IPartiesWriter {
     return assignments
       .flatMap((a) => a.RoleDefinitionBindings || [])
       .filter((b) => includeHidden || (!b.Hidden && b.RoleTypeKind !== RoleKind.Guest))
-      .map((b) => b.RoleTypeKind as RoleKind)
+      .map((b) => ({ kind: b.RoleTypeKind as RoleKind, name: b.Name }))
   }
 
-  public async addRole(ref: ISecurableRef, principalId: number, kind: RoleKind): Promise<void> {
-    await this._securable(ref).roleAssignments.add(principalId, await this._roleDefinitionId(kind))
+  public async addRole(ref: ISecurableRef, principalId: number, role: PartyRole): Promise<void> {
+    await this._securable(ref).roleAssignments.add(principalId, await this._roleDefinitionId(role))
+  }
+
+  public async ensureRoleExists(role: PartyRole): Promise<void> {
+    await this._roleDefinitionId(role)
   }
 
   public async removePrincipal(ref: ISecurableRef, principalId: number): Promise<void> {
@@ -270,15 +283,32 @@ export class PartiesProvisioningService implements IPartiesWriter {
     return parent.roleAssignments.filter(`PrincipalId eq ${principalId}`).select('PrincipalId')()
   }
 
-  private async _roleDefinitionId(kind: RoleKind): Promise<number> {
-    if (!this._roleDefinitionIds.has(kind)) {
-      const def = (await this.sp.web.roleDefinitions
-        .getByType(kind as number as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7)
-        .select('Id')()) as {
-        Id: number
+  /**
+   * The id of the role definition for a party role. Built-in keys are found by
+   * type, so the site's language does not matter. Other roles are found by
+   * name (ignoring case). A missing role fails with RoleMissing: there is no
+   * fallback to another role.
+   */
+  private async _roleDefinitionId(role: PartyRole): Promise<number> {
+    const cacheKey = role.trim().toLowerCase()
+    if (!this._roleDefinitionIds.has(cacheKey)) {
+      const kind = builtinRoleKind(role)
+      if (kind !== undefined) {
+        const def = (await this.sp.web.roleDefinitions
+          .getByType(kind as number as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7)
+          .select('Id')()) as { Id: number }
+        this._roleDefinitionIds.set(cacheKey, def.Id)
+      } else {
+        const defs = (await this.sp.web.roleDefinitions.select('Id', 'Name', 'Hidden')()) as {
+          Id: number
+          Name: string
+          Hidden: boolean
+        }[]
+        const def = defs.find((d) => !d.Hidden && d.Name.trim().toLowerCase() === cacheKey)
+        if (!def) throw new PartyOperationError('RoleMissing', role.trim())
+        this._roleDefinitionIds.set(cacheKey, def.Id)
       }
-      this._roleDefinitionIds.set(kind, def.Id)
     }
-    return this._roleDefinitionIds.get(kind)
+    return this._roleDefinitionIds.get(cacheKey)
   }
 }

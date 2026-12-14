@@ -11,7 +11,7 @@ import { PeopleLock16Regular } from '@fluentui/react-icons'
 import * as strings from 'ProvisionWebPartsStrings'
 
 import type { IAccessSnapshot, IAccessTarget, PartyRole } from '../../models/IExternalParties'
-import { inheritedFrom, pruneInheritedDesired } from '../../services/parties/accessModel'
+import { inheritedFrom, pruneInheritedDesired, sameRole } from '../../services/parties/accessModel'
 import { format } from '../../utils/format'
 import { roleText } from './operationText'
 import styles from './ExternalParties.module.scss'
@@ -31,14 +31,18 @@ export interface IAccessTreeProps {
   disabled?: boolean
   /** Show «Hele området» last. Existing access on the site is shown anyway. */
   allowSiteAccess?: boolean
+  /** The roles that can be chosen (config.roles). Defaults to Contributor and Reader. */
+  roles?: PartyRole[]
 }
+
+const DEFAULT_TREE_ROLES: PartyRole[] = ['Contributor', 'Reader']
 
 type ChangeBadge = 'new' | 'changed' | 'removed' | undefined
 
 const changeBadge = (have: PartyRole | undefined, want: PartyRole | undefined): ChangeBadge => {
   if (!have && want) return 'new'
   if (have && !want) return 'removed'
-  if (have && want && have !== want) return 'changed'
+  if (have && want && !sameRole(have, want)) return 'changed'
   return undefined
 }
 
@@ -63,8 +67,14 @@ export const AccessTree: React.FC<IAccessTreeProps> = (props) => {
     onChange,
     leading,
     disabled,
-    allowSiteAccess = true
+    allowSiteAccess = true,
+    roles = DEFAULT_TREE_ROLES
   } = props
+  // Ticking a target gives Read when it can be chosen, else the last (weakest) role.
+  const defaultRole = roles.find((r) => sameRole(r, 'Reader')) || roles[roles.length - 1]
+  /** The roles to choose from, with the current value when it is not in the list. */
+  const optionsFor = (want: PartyRole): PartyRole[] =>
+    roles.some((r) => sameRole(r, want)) ? roles : [want, ...roles]
   const libraries = snapshot.targets.filter((t) => t.kind === 'library')
   const site = snapshot.targets.find((t) => t.kind === 'web')
   const showSite =
@@ -122,7 +132,7 @@ export const AccessTree: React.FC<IAccessTreeProps> = (props) => {
           checked={want !== undefined}
           disabled={disabled}
           label={label}
-          onChange={(_, data) => set(target.key, data.checked ? have || 'Reader' : undefined)}
+          onChange={(_, data) => set(target.key, data.checked ? have || defaultRole : undefined)}
         />
         {/* Own permissions: access given on the parent does not reach this one. */}
         {target.kind !== 'web' && target.hasUniqueRoleAssignments && (
@@ -157,10 +167,13 @@ export const AccessTree: React.FC<IAccessTreeProps> = (props) => {
             className={styles.treeRole}
             disabled={disabled}
             aria-label={format(strings.Parties.TreeLevelLabel, target.title)}
-            value={want}
+            value={optionsFor(want).find((r) => sameRole(r, want))}
             onChange={(_, data) => set(target.key, data.value as PartyRole)}>
-            <option value='Contributor'>{strings.Parties.RoleContributor}</option>
-            <option value='Reader'>{strings.Parties.RoleReader}</option>
+            {optionsFor(want).map((r) => (
+              <option key={r} value={r}>
+                {roleText(r)}
+              </option>
+            ))}
           </Select>
         )}
       </div>

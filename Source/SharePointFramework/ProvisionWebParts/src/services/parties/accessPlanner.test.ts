@@ -72,6 +72,68 @@ describe('currentDesiredAccess', () => {
   })
 })
 
+describe('custom roles', () => {
+  const withEkstern = (): IAccessSnapshot => {
+    const snapshot = build(true)
+    snapshot.assignments.LevA = [
+      ra(OWNERS, RoleKind.Administrator),
+      ra(EPL, RoleKind.Reader),
+      {
+        principalId: PARTY,
+        principalTitle: 'Leverandør A',
+        principalType: 8,
+        roles: [{ kind: RoleKind.None, name: 'Ekstern Bidra' }]
+      }
+    ]
+    return snapshot
+  }
+
+  it('keeps a custom role as its name, so an unchanged role is no change', () => {
+    const snapshot = withEkstern()
+    const current = currentDesiredAccess(snapshot, PARTY)
+    expect(current.LevA).toBe('Ekstern Bidra')
+    const plan = planAccessChanges({
+      snapshot,
+      partyId: PARTY,
+      externalProjectManagerId: EPL,
+      desired: { ...current, LevA: 'ekstern bidra' }
+    })
+    expect(plan.changes).toEqual([])
+    expect(plan.steps).toEqual([])
+  })
+
+  it('changes between a custom role and a built-in role both ways', () => {
+    const toReader = planAccessChanges({
+      snapshot: withEkstern(),
+      partyId: PARTY,
+      desired: { 'Dokumenter/01 Tegninger': 'Reader', LevA: 'Reader' }
+    })
+    expect(toReader.changes.map((c) => [c.kind, c.target.key, c.from, c.role])).toEqual([
+      ['change', 'LevA', 'Ekstern Bidra', 'Reader']
+    ])
+    const toEkstern = planAccessChanges({
+      snapshot: build(true),
+      partyId: PARTY,
+      desired: { 'Dokumenter/01 Tegninger': 'Ekstern Bidra', LevA: 'Contributor' }
+    })
+    expect(toEkstern.changes.map((c) => [c.kind, c.target.key, c.from, c.role])).toEqual([
+      ['change', 'Dokumenter/01 Tegninger', 'Reader', 'Ekstern Bidra'],
+      ['change', 'LevA', 'Editor', 'Contributor']
+    ])
+  })
+
+  it('adds a custom role where the party has no access', () => {
+    const plan = planAccessChanges({
+      snapshot: build(true),
+      partyId: PARTY,
+      externalProjectManagerId: EPL,
+      desired: { 'Dokumenter/02 Kontrakt': 'Ekstern Bidra' }
+    })
+    const add = plan.steps.find((s) => s.type === 'add')
+    expect(add).toMatchObject({ role: 'Ekstern Bidra' })
+  })
+})
+
 describe('planAccessChanges', () => {
   it('changes only targets where the role differs', () => {
     const snapshot = build(true)
@@ -152,8 +214,9 @@ describe('planAccessChanges', () => {
       desired: { 'Dokumenter/01 Tegninger': 'Contributor' }
     })
     expect(plan.changes.map((c) => [c.kind, c.target.key, c.role, c.from])).toEqual([
-      ['change', 'Dokumenter/01 Tegninger', 'Contributor', RoleKind.Reader],
-      ['remove', 'LevA', undefined, RoleKind.Editor]
+      ['change', 'Dokumenter/01 Tegninger', 'Contributor', 'Reader'],
+      // A stronger built-in role is reported by its name (here the test name «Editor»).
+      ['remove', 'LevA', undefined, 'Editor']
     ])
   })
 

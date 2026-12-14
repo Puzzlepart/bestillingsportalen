@@ -1,6 +1,6 @@
-import { type IAccessTarget, type PartyRole, RoleKind } from '../../models/IExternalParties'
+import type { IAccessTarget, PartyRole, RoleKind } from '../../models/IExternalParties'
 import type { IAccessPlan } from './accessPlanner'
-import { partyRoleToKind } from './accessModel'
+import { roleMatches } from './accessModel'
 import type { IOperation } from './operationRunner'
 import type { INewPartyDefinition } from './partyNaming'
 import { normalizePartyIcon, withoutPartyIcon, withPartyIcon } from './partyIcons'
@@ -38,8 +38,18 @@ export interface IPartiesWriter {
   /** Breaks inheritance with copy and removes the direct access SharePoint gives the creator. */
   breakInheritance(ref: ISecurableRef): Promise<void>
   /** Roles the principal has directly on the object (hidden roles left out). */
-  getRoleKinds(ref: ISecurableRef, principalId: number): Promise<RoleKind[]>
-  addRole(ref: ISecurableRef, principalId: number, kind: RoleKind): Promise<void>
+  getRoles(ref: ISecurableRef, principalId: number): Promise<{ kind: RoleKind; name: string }[]>
+  /**
+   * Gives the principal the role: a built-in key (Contributor, Reader) or the
+   * name of a role definition on the site. Throws a PartyOperationError with
+   * the code RoleMissing when the site has no role with that name.
+   */
+  addRole(ref: ISecurableRef, principalId: number, role: PartyRole): Promise<void>
+  /**
+   * Checks that the site has the role, before anything is removed. Throws a
+   * PartyOperationError with the code RoleMissing when it does not.
+   */
+  ensureRoleExists(role: PartyRole): Promise<void>
   /** Removes all the principal's roles on the object. */
   removePrincipal(ref: ISecurableRef, principalId: number): Promise<void>
   /** Adds the link under the heading. Creates the heading when it is missing. */
@@ -68,7 +78,12 @@ export interface IPrincipalRef {
 /** Error with a code the UI can translate. */
 export class PartyOperationError extends Error {
   constructor(
-    public readonly code: 'GroupExists' | 'GroupMissing' | 'LibraryUrlInUse' | 'LibraryTitleInUse',
+    public readonly code:
+      | 'GroupExists'
+      | 'GroupMissing'
+      | 'LibraryUrlInUse'
+      | 'LibraryTitleInUse'
+      | 'RoleMissing',
     message: string
   ) {
     super(message)
@@ -187,10 +202,9 @@ export const buildNewPartyOperations = (
         role: library.role
       },
       run: async () => {
-        const kind = partyRoleToKind(library.role)
-        const roles = await writer.getRoleKinds(ref(), context.groupId)
-        if (roles.includes(kind)) return 'skipped'
-        await writer.addRole(ref(), context.groupId, kind)
+        const roles = await writer.getRoles(ref(), context.groupId)
+        if (roles.some((r) => roleMatches(r, library.role))) return 'skipped'
+        await writer.addRole(ref(), context.groupId, library.role)
         return 'done'
       }
     }
@@ -211,8 +225,8 @@ export const buildNewPartyOperations = (
         role: 'Reader'
       },
       run: async () => {
-        if ((await writer.getRoleKinds(ref(), epl.id)).length > 0) return 'skipped'
-        await writer.addRole(ref(), epl.id, RoleKind.Reader)
+        if ((await writer.getRoles(ref(), epl.id)).length > 0) return 'skipped'
+        await writer.addRole(ref(), epl.id, 'Reader')
         return 'done'
       }
     })
@@ -268,9 +282,9 @@ export const buildAccessOperations = (
           label: { action: 'addRole', target: target.title, role: step.role },
           log: { ...log, role: step.role },
           run: async () => {
-            const kind = partyRoleToKind(step.role)
-            if ((await writer.getRoleKinds(ref, party.id)).includes(kind)) return 'skipped'
-            await writer.addRole(ref, party.id, kind)
+            const roles = await writer.getRoles(ref, party.id)
+            if (roles.some((r) => roleMatches(r, step.role))) return 'skipped'
+            await writer.addRole(ref, party.id, step.role)
             return 'done'
           }
         }
@@ -280,11 +294,13 @@ export const buildAccessOperations = (
           label: { action: 'changeRole', target: target.title, role: step.role },
           log: { ...log, role: step.role },
           run: async () => {
-            const kind = partyRoleToKind(step.role)
-            const roles = await writer.getRoleKinds(ref, party.id)
-            if (roles.length === 1 && roles[0] === kind) return 'skipped'
+            // Done when the party has exactly the new role and nothing else.
+            const roles = await writer.getRoles(ref, party.id)
+            if (roles.length === 1 && roleMatches(roles[0], step.role)) return 'skipped'
+            // A missing role must fail before the party loses the access it has.
+            await writer.ensureRoleExists(step.role)
             if (roles.length > 0) await writer.removePrincipal(ref, party.id)
-            await writer.addRole(ref, party.id, kind)
+            await writer.addRole(ref, party.id, step.role)
             return 'done'
           }
         }
@@ -294,7 +310,7 @@ export const buildAccessOperations = (
           label: { action: 'removeRole', target: target.title },
           log,
           run: async () => {
-            if ((await writer.getRoleKinds(ref, party.id)).length === 0) return 'skipped'
+            if ((await writer.getRoles(ref, party.id)).length === 0) return 'skipped'
             await writer.removePrincipal(ref, party.id)
             return 'done'
           }
@@ -316,8 +332,8 @@ export const buildAccessOperations = (
           run: async () => {
             if (!externalProjectManager) return 'skipped'
             const eplId = externalProjectManager.id
-            if ((await writer.getRoleKinds(ref, eplId)).length > 0) return 'skipped'
-            await writer.addRole(ref, eplId, RoleKind.Reader)
+            if ((await writer.getRoles(ref, eplId)).length > 0) return 'skipped'
+            await writer.addRole(ref, eplId, 'Reader')
             return 'done'
           }
         }

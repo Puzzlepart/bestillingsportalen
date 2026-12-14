@@ -1,15 +1,21 @@
 import * as strings from 'ProvisionWebPartsStrings'
 
-import type { PartyRole } from '../../models/IExternalParties'
-import type { IOperationLabel, IOperationState, OperationStatus } from '../../services/parties'
+import { type PartyRole, RoleKind } from '../../models/IExternalParties'
+import {
+  builtinRoleKind,
+  type IOperationLabel,
+  type IOperationState,
+  type OperationStatus
+} from '../../services/parties'
 import { format } from '../../utils/format'
 
-export const roleText = (role: PartyRole | string | undefined): string =>
-  role === 'Contributor'
-    ? strings.Parties.RoleContributor
-    : role === 'Reader'
-      ? strings.Parties.RoleReader
-      : role || ''
+/** Built-in keys get the translated text (Bidra, Lese). A role name is shown as it is. */
+export const roleText = (role: PartyRole | undefined): string => {
+  const kind = builtinRoleKind(role)
+  if (kind === RoleKind.Contributor) return strings.Parties.RoleContributor
+  if (kind === RoleKind.Reader) return strings.Parties.RoleReader
+  return (role || '').trim()
+}
 
 /** Text for one step in the progress list. */
 export const operationText = (label: IOperationLabel): string => {
@@ -62,6 +68,8 @@ export const operationErrorText = (state: IOperationState): string | undefined =
       return format(strings.Parties.ErrorLibraryUrlInUse, state.error)
     case 'LibraryTitleInUse':
       return format(strings.Parties.ErrorLibraryTitleInUse, state.error)
+    case 'RoleMissing':
+      return format(strings.Parties.ErrorRoleMissing, state.error)
     default:
       return state.error
   }

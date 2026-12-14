@@ -1,4 +1,5 @@
-import type { IPartyType } from '../../models/IExternalParties'
+import type { IPartyType, PartyRole } from '../../models/IExternalParties'
+import { normalizePartyRole } from './accessModel'
 import { normalizePartyIcon } from './partyIcons'
 
 /**
@@ -13,6 +14,11 @@ export interface IPartiesConfig {
   /** Name of the external project manager group, without the prefix. */
   externalProjectManager: string
   partTypes: IPartyType[]
+  /**
+   * The roles an owner can choose in the access tree, strongest first. Built-in
+   * keys (Contributor, Reader) or names of role definitions on the site.
+   */
+  roles: PartyRole[]
   /** OData filter for the libraries that are shown and can be shared. */
   librariesFilter: string
   /** Libraries that can never be shared, by title or URL name. */
@@ -43,6 +49,8 @@ export const DEFAULT_ACTIVITY_LOG_URL = 'Lists/ActivityLog'
 export const DEFAULT_ACTIVITY_LOG_TITLE = 'Aktivitetslogg'
 /** No link to a guest invitation page by default. */
 export const DEFAULT_GUEST_INVITATION_URL = ''
+/** Bidra and Lese, as before the setting existed. */
+export const DEFAULT_ROLES: PartyRole[] = ['Contributor', 'Reader']
 
 export const DEFAULT_PART_TYPES: IPartyType[] = [
   {
@@ -78,8 +86,23 @@ export const splitList = (value: string | undefined): string[] =>
     .map((v) => v.trim())
     .filter(Boolean)
 
-const isPartyRole = (value: unknown): value is 'Contributor' | 'Reader' =>
-  value === 'Contributor' || value === 'Reader'
+/** A built-in key or a role name: any text that is not empty. */
+const isPartyRole = (value: unknown): value is PartyRole =>
+  typeof value === 'string' && value.trim().length > 0
+
+/**
+ * Parses the roles setting: built-in keys (Contributor, Reader) or role
+ * names, separated by semicolon or newline. Commas are kept, since a role
+ * name may have one. Duplicates are removed. Empty gives Contributor;Reader.
+ */
+export const parseRoles = (value: string | undefined): PartyRole[] => {
+  const roles: PartyRole[] = []
+  for (const part of (value || '').split(/[;\n]+/)) {
+    const role = normalizePartyRole(part)
+    if (role && !roles.some((r) => r.toLowerCase() === role.toLowerCase())) roles.push(role)
+  }
+  return roles.length > 0 ? roles : [...DEFAULT_ROLES]
+}
 
 /**
  * Parses the partTypes JSON from the property pane. Invalid JSON or entries
@@ -101,7 +124,9 @@ export const parsePartTypes = (json: string | undefined): IPartyType[] => {
           libraryTitle: typeof t.libraryTitle === 'string' ? t.libraryTitle : `{name} (${t.label})`,
           libraryUrl: typeof t.libraryUrl === 'string' ? t.libraryUrl : '{code}',
           folders: Array.isArray(t.folders) ? t.folders.filter((f) => typeof f === 'string') : [],
-          ownLibraryRole: isPartyRole(t.ownLibraryRole) ? t.ownLibraryRole : 'Contributor',
+          ownLibraryRole: isPartyRole(t.ownLibraryRole)
+            ? normalizePartyRole(t.ownLibraryRole)
+            : 'Contributor',
           icon: normalizePartyIcon(t.icon)
         })
       )
@@ -158,6 +183,7 @@ export interface IPartiesProperties {
   groupPrefix?: string
   externalProjectManager?: string
   partTypes?: string
+  roles?: string
   librariesFilter?: string
   protectedLibraries?: string
   navigationHeading?: string
@@ -183,6 +209,7 @@ export const resolvePartiesConfig = (p: IPartiesProperties): IPartiesConfig => {
     groupPrefix: p.groupPrefix || DEFAULT_GROUP_PREFIX,
     externalProjectManager: valueOr(p.externalProjectManager, DEFAULT_EXTERNAL_PROJECT_MANAGER),
     partTypes: parsePartTypes(p.partTypes),
+    roles: parseRoles(p.roles),
     librariesFilter: nonEmptyOr(p.librariesFilter, DEFAULT_LIBRARIES_FILTER),
     protectedLibraries: splitList(valueOr(p.protectedLibraries, DEFAULT_PROTECTED_LIBRARIES)),
     navigationHeading: valueOr(p.navigationHeading, DEFAULT_NAVIGATION_HEADING),

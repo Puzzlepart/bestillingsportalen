@@ -17,8 +17,16 @@ export enum RoleKind {
   Editor = 6
 }
 
-/** The access levels an owner can grant a party. */
-export type PartyRole = 'Contributor' | 'Reader'
+/**
+ * An access level an owner can grant a party. `Contributor` and `Reader` are
+ * the built-in roles (Bidra and Lese, found by type, so the language of the
+ * site does not matter). Any other value is the name of a role definition on
+ * the site, e.g. «Ekstern Bidra».
+ */
+export type PartyRole = string
+
+/** The built-in roles, by key. */
+export const BUILTIN_PARTY_ROLES = ['Contributor', 'Reader'] as const
 
 export interface IPartyType {
   key: string
@@ -28,6 +36,7 @@ export interface IPartyType {
   /** URL name of the party's own library. `{code}` is replaced with the party code. */
   libraryUrl: string
   folders: string[]
+  /** Role on the party's own library: a built-in key or the name of a role definition. */
   ownLibraryRole: PartyRole
   /** Icon (emoji) suggested for new parties of this type. */
   icon?: string
@@ -90,6 +99,9 @@ export interface IAccessSnapshot {
 /** The access a principal has on one target, from a direct role assignment. */
 export interface IPrincipalAccess {
   target: IAccessTarget
-  role: RoleKind
+  /** `Contributor` or `Reader` for the built-in roles, otherwise the role's name. */
+  role: PartyRole
+  kind: RoleKind
+  /** The role's name as SharePoint shows it, e.g. «Bidra» or «Ekstern Bidra». */
   roleName: string
 }

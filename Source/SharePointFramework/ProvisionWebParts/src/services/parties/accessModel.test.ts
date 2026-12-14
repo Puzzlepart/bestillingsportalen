@@ -3,6 +3,9 @@ import {
   accessForPrincipal,
   brokenTargetsWithoutPrincipal,
   effectiveAssignments,
+  hasRole,
+  roleMatches,
+  sameRole,
   strongestRole,
   summarizeAccess,
   toRoleAssignments,
@@ -113,6 +116,34 @@ describe('strongestRole', () => {
       ]).kind
     ).toBe(RoleKind.Editor)
     expect(strongestRole([]).kind).toBe(RoleKind.None)
+    expect(hasRole(strongestRole([]))).toBe(false)
+  })
+
+  it('counts a custom role (kind None with a name) and ranks it between Read and Contribute', () => {
+    const ekstern = { kind: RoleKind.None, name: 'Ekstern Bidra' }
+    expect(strongestRole([ekstern])).toEqual(ekstern)
+    expect(hasRole(strongestRole([ekstern]))).toBe(true)
+    expect(strongestRole([{ kind: RoleKind.Reader, name: 'Lese' }, ekstern])).toEqual(ekstern)
+    expect(strongestRole([ekstern, { kind: RoleKind.Reader, name: 'Lese' }])).toEqual(ekstern)
+    expect(strongestRole([ekstern, { kind: RoleKind.Contributor, name: 'Bidra' }]).name).toBe(
+      'Bidra'
+    )
+  })
+})
+
+describe('sameRole and roleMatches', () => {
+  it('compares built-in keys and role names ignoring case', () => {
+    expect(sameRole('Contributor', 'contributor')).toBe(true)
+    expect(sameRole('Ekstern Bidra', ' ekstern bidra ')).toBe(true)
+    expect(sameRole('Ekstern Bidra', 'Contributor')).toBe(false)
+    expect(sameRole(undefined, 'Reader')).toBe(false)
+  })
+
+  it('matches built-in keys by kind and other roles by name', () => {
+    expect(roleMatches({ kind: RoleKind.Contributor, name: 'Bidra' }, 'Contributor')).toBe(true)
+    expect(roleMatches({ kind: RoleKind.Reader, name: 'Lese' }, 'Contributor')).toBe(false)
+    expect(roleMatches({ kind: RoleKind.None, name: 'Ekstern Bidra' }, 'ekstern bidra')).toBe(true)
+    expect(roleMatches({ kind: RoleKind.None, name: 'Ekstern Bidra' }, 'Reader')).toBe(false)
   })
 })
 
@@ -133,12 +164,39 @@ describe('accessForPrincipal', () => {
   it('lists direct access on targets with unique role assignments only', () => {
     const access = accessForPrincipal(snapshot, PARTY)
     expect(access.map((a) => [a.target.key, a.role])).toEqual([
-      ['Dokumenter/01 Tegninger', RoleKind.Contributor],
-      ['LevA', RoleKind.Contributor]
+      ['Dokumenter/01 Tegninger', 'Contributor'],
+      ['LevA', 'Contributor']
     ])
     const summary = summarizeAccess(access)
     expect(summary.libraries.map((a) => a.target.key)).toEqual(['LevA'])
     expect(summary.folders.map((a) => a.target.key)).toEqual(['Dokumenter/01 Tegninger'])
+  })
+
+  it('reads a custom role by name instead of dropping it («Ingen tilgang»)', () => {
+    const custom: IAccessSnapshot = {
+      ...snapshot,
+      assignments: {
+        ...snapshot.assignments,
+        LevA: [
+          ra(OWNERS, RoleKind.Administrator),
+          {
+            principalId: PARTY,
+            principalTitle: 'Leverandør A',
+            principalType: 8,
+            roles: [
+              { kind: RoleKind.Reader, name: 'Lese' },
+              { kind: RoleKind.None, name: 'Ekstern Bidra' }
+            ]
+          }
+        ]
+      }
+    }
+    const levA = accessForPrincipal(custom, PARTY).find((a) => a.target.key === 'LevA')
+    expect(levA).toMatchObject({
+      role: 'Ekstern Bidra',
+      kind: RoleKind.None,
+      roleName: 'Ekstern Bidra'
+    })
   })
 
   it('reports the web role and where a principal is missing', () => {

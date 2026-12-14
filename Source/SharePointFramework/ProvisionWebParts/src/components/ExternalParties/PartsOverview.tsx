@@ -19,9 +19,9 @@ import { PartiesService } from '../../services/parties/PartiesService'
 import { withPartyIcon } from '../../services/parties/partyIcons'
 import {
   brokenTargetsWithoutPrincipal,
+  hasRole,
   webRoleForPrincipal
 } from '../../services/parties/accessModel'
-import { RoleKind } from '../../models/IExternalParties'
 import { useExternalPartiesContext } from './context'
 import { accessText } from './accessText'
 import { StatusBadge } from './StatusBadge'
@@ -118,7 +118,7 @@ export const PartsOverview: React.FC = () => {
                 </TableCell>
                 <TableCell>{strings.Parties.FixedRole}</TableCell>
                 <TableCell>
-                  {eplWebRole && eplWebRole.kind !== RoleKind.None ? (
+                  {hasRole(eplWebRole) ? (
                     <>
                       {strings.Parties.WholeSite}
                       <span className={styles.secondary}>
@@ -137,12 +137,7 @@ export const PartsOverview: React.FC = () => {
                 </TableCell>
                 <TableCell>{epl.memberCount}</TableCell>
                 <TableCell>
-                  <StatusBadge
-                    status={partyStatus(
-                      epl.memberCount,
-                      !!eplWebRole && eplWebRole.kind !== RoleKind.None
-                    )}
-                  />
+                  <StatusBadge status={partyStatus(epl.memberCount, hasRole(eplWebRole))} />
                 </TableCell>
                 <TableCell>
                   <Link

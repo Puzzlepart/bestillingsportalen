@@ -18,13 +18,64 @@ const ROLE_STRENGTH: Record<number, number> = {
   [RoleKind.Administrator]: 6
 }
 
-export const partyRoleToKind = (role: PartyRole): RoleKind =>
-  role === 'Contributor' ? RoleKind.Contributor : RoleKind.Reader
+/**
+ * Custom role definitions (e.g. «Ekstern Bidra») have the kind None. They are
+ * ranked between Read and Contribute: stronger than Read, so a party with
+ * Read and Ekstern Bidra is shown with Ekstern Bidra, and weaker than the
+ * built-in roles that can change the site.
+ */
+const CUSTOM_ROLE_STRENGTH = 2.5
 
-export const kindToPartyRole = (kind: RoleKind): PartyRole | undefined => {
+const roleStrength = (role: { kind: RoleKind; name: string }): number =>
+  role.kind === RoleKind.None
+    ? role.name
+      ? CUSTOM_ROLE_STRENGTH
+      : 0
+    : (ROLE_STRENGTH[role.kind] ?? 0)
+
+/** True when the role gives access: a built-in role or a named custom role. */
+export const hasRole = (
+  role: { kind: RoleKind; name: string } | undefined
+): role is { kind: RoleKind; name: string } =>
+  !!role && (role.kind !== RoleKind.None || !!role.name)
+
+/** The kind of a built-in role key (any case), or undefined for a role name. */
+export const builtinRoleKind = (role: PartyRole | undefined): RoleKind | undefined => {
+  const key = (role || '').trim().toLowerCase()
+  if (key === 'contributor') return RoleKind.Contributor
+  if (key === 'reader') return RoleKind.Reader
+  return undefined
+}
+
+/** Built-in keys in their canonical case, names trimmed. */
+export const normalizePartyRole = (role: PartyRole): PartyRole => {
+  const kind = builtinRoleKind(role)
   if (kind === RoleKind.Contributor) return 'Contributor'
   if (kind === RoleKind.Reader) return 'Reader'
-  return undefined
+  return (role || '').trim()
+}
+
+/** The party role for a role SharePoint returned: the key for Contribute and Read, else the name. */
+export const toPartyRole = (role: { kind: RoleKind; name: string }): PartyRole => {
+  if (role.kind === RoleKind.Contributor) return 'Contributor'
+  if (role.kind === RoleKind.Reader) return 'Reader'
+  return role.name
+}
+
+/** True when two party roles are the same: the same key or name, ignoring case. */
+export const sameRole = (a: PartyRole | undefined, b: PartyRole | undefined): boolean =>
+  a !== undefined &&
+  b !== undefined &&
+  normalizePartyRole(a).toLowerCase() === normalizePartyRole(b).toLowerCase()
+
+/**
+ * True when a role SharePoint returned is the party role: by kind for the
+ * built-in keys, by name (ignoring case) for the rest.
+ */
+export const roleMatches = (have: { kind: RoleKind; name: string }, want: PartyRole): boolean => {
+  const kind = builtinRoleKind(want)
+  if (kind !== undefined) return have.kind === kind
+  return !!have.name && have.name.trim().toLowerCase() === want.trim().toLowerCase()
 }
 
 interface IRawRoleAssignment {
@@ -50,10 +101,13 @@ export const toRoleAssignments = (raw: IRawRoleAssignment[]): IRoleAssignment[] 
     }))
     .filter((ra) => ra.roles.length > 0)
 
-/** Returns the strongest role in a list, or None. */
+/**
+ * Returns the strongest role in a list, or None with an empty name. A custom
+ * role (kind None with a name) counts as access, see CUSTOM_ROLE_STRENGTH.
+ */
 export const strongestRole = (roles: { kind: RoleKind; name: string }[]) =>
   roles.reduce<{ kind: RoleKind; name: string }>(
-    (best, r) => (ROLE_STRENGTH[r.kind] > ROLE_STRENGTH[best.kind] ? r : best),
+    (best, r) => (roleStrength(r) > roleStrength(best) ? r : best),
     { kind: RoleKind.None, name: '' }
   )
 
@@ -88,8 +142,8 @@ export const accessForPrincipal = (
     const ra = (snapshot.assignments[target.key] || []).find((a) => a.principalId === principalId)
     if (!ra) continue
     const best = strongestRole(ra.roles)
-    if (best.kind === RoleKind.None) continue
-    result.push({ target, role: best.kind, roleName: best.name })
+    if (!hasRole(best)) continue
+    result.push({ target, role: toPartyRole(best), kind: best.kind, roleName: best.name })
   }
   return result
 }

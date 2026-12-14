@@ -153,6 +153,7 @@ export const GrantDrawer: React.FC<{ partyId?: number }> = ({ partyId }) => {
           </div>
           <AccessTree
             allowSiteAccess={config.allowSiteAccess}
+            roles={config.roles}
             snapshot={snapshot}
             current={current}
             currentNames={currentNames}

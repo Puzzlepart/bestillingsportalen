@@ -226,7 +226,7 @@ Oversikten viser tilgang på biblioteker og mapper på første nivå, slik den e
 4. La **Opprett eget bibliotek for parten** være avkrysset hvis parten skal ha sitt eget bibliotek.
 5. Kontroller koden. Den blir en del av adressen til biblioteket og kan ikke endres senere.
 6. Les «Dette opprettes», og velg **Neste: gi tilganger**.
-7. Huk av for bibliotekene og mappene parten skal få tilgang til, og velg Bidra eller Lese for hver.
+7. Huk av for bibliotekene og mappene parten skal få tilgang til, og velg tilgangsnivå for hver: Bidra, Lese eller et annet nivå oppsettet på området tilbyr, for eksempel Ekstern Bidra.
 8. Les «Dette skjer», og velg **Opprett part**.
 
 Ingenting opprettes før du velger **Opprett part**. Deretter ser du hvert steg med status. Når alt er ferdig, inviterer du personene til partens gruppe. Har området en side for gjesteinvitasjon, vises knappen **Inviter gjester**.
@@ -243,6 +243,8 @@ Bibliotekene og mappene parten har tilgang til i dag, er avkrysset fra start. En
 Når du gir tilgang til et bibliotek eller en mappe som arver tilgangen fra området, gjør webdelen to ting. Den gir stedet egne tillatelser, og den kopierer tilgangen som finnes der fra før. Eiere, medlemmer og en eventuell fast rolle beholder derfor tilgangen sin. Når du fjerner tilgang, fjernes bare partens tilgang. Stedet beholder egne tillatelser.
 
 Biblioteker som er merket «kan ikke deles», kan ikke gis til parter. Hvilke biblioteker det gjelder, bestemmes av oppsettet på området.
+
+Hvilke tilgangsnivåer du kan velge, bestemmes også av oppsettet. Som standard er det Bidra og Lese. Et område kan i tillegg ha egne nivåer, for eksempel Ekstern Bidra. Oversikten og partpanelet viser nivået med navnet det har i SharePoint. Står det at tilgangsnivået ikke finnes på området, mangler nivået på dette området. Ingenting er da gitt i det steget. Be den som har satt opp området, om å opprette nivået eller rette navnet i webdelens innstillinger, og velg **Prøv igjen** etterpå.
 
 **Hele området** står nederst i treet, skilt fra bibliotekene. Gir du parten tilgang der, gjelder den alt på området som arver tilgangen, også nye biblioteker og sider. Når du huker av, får du et varsel om at parten får tilgang til hele området. Biblioteker og mapper med egne tillatelser, som Interne dokumenter, påvirkes ikke. Valget kan være skjult i oppsettet.
 

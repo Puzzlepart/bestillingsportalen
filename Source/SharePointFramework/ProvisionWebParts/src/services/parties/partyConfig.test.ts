@@ -3,6 +3,7 @@ import {
   guestInvitationLink,
   isProtectedLibrary,
   parsePartTypes,
+  parseRoles,
   resolvePartiesConfig,
   resolveGroupPrefix,
   splitList,
@@ -45,9 +46,8 @@ describe('parsePartTypes', () => {
         ownLibraryRole: 'Reader'
       }
     ])
-    const fromObject = parsePartTypes(
-      '{"partTypes":[{"key":"a","label":"A","ownLibraryRole":"Owner"}]}'
-    )
+    const fromObject = parsePartTypes('{"partTypes":[{"key":"a","label":"A","ownLibraryRole":7}]}')
+    // A value that is not text falls back to Contributor. Any text is a role name.
     expect(fromObject[0].ownLibraryRole).toBe('Contributor')
   })
 
@@ -57,6 +57,39 @@ describe('parsePartTypes', () => {
     )
     expect(types[0].icon).toBe('🚚')
     expect(types[1].icon).toBeUndefined()
+  })
+})
+
+describe('roles', () => {
+  it('defaults to Contributor and Reader when empty', () => {
+    expect(parseRoles(undefined)).toEqual(['Contributor', 'Reader'])
+    expect(parseRoles(' ; ')).toEqual(['Contributor', 'Reader'])
+    expect(resolvePartiesConfig({}).roles).toEqual(['Contributor', 'Reader'])
+  })
+
+  it('reads built-in keys and role names on semicolon or newline, without duplicates', () => {
+    expect(parseRoles('Ekstern Bidra; reader\nEkstern bidra')).toEqual(['Ekstern Bidra', 'Reader'])
+    expect(parseRoles('Bidra, med kommentar;Contributor')).toEqual([
+      'Bidra, med kommentar',
+      'Contributor'
+    ])
+    expect(resolvePartiesConfig({ roles: 'Ekstern Bidra;Reader' }).roles).toEqual([
+      'Ekstern Bidra',
+      'Reader'
+    ])
+  })
+
+  it('accepts a role name as ownLibraryRole and falls back to Contributor when empty', () => {
+    const [named, empty, builtin] = parsePartTypes(
+      JSON.stringify([
+        { key: 'k', label: 'Konsulent', ownLibraryRole: ' Ekstern Bidra ' },
+        { key: 'l', label: 'Leverandør', ownLibraryRole: '' },
+        { key: 'i', label: 'Intern', ownLibraryRole: 'reader' }
+      ])
+    )
+    expect(named.ownLibraryRole).toBe('Ekstern Bidra')
+    expect(empty.ownLibraryRole).toBe('Contributor')
+    expect(builtin.ownLibraryRole).toBe('Reader')
   })
 })
 

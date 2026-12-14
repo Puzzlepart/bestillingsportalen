@@ -15,10 +15,9 @@ import * as strings from 'ProvisionWebPartsStrings'
 
 import { format } from '../../utils/format'
 import { PartiesService } from '../../services/parties/PartiesService'
-import { webRoleForPrincipal } from '../../services/parties/accessModel'
+import { hasRole, webRoleForPrincipal } from '../../services/parties/accessModel'
 import { guestInvitationLink } from '../../services/parties/partyConfig'
 import { withPartyIcon } from '../../services/parties/partyIcons'
-import { RoleKind } from '../../models/IExternalParties'
 import { useExternalPartiesContext } from './context'
 import { membersText } from './accessText'
 import styles from './ExternalParties.module.scss'
@@ -198,7 +197,7 @@ export const EplDrawer: React.FC = () => {
       <div className={styles.summaryBox}>
         <h3 className={styles.sectionTitle}>{strings.Parties.EplSiteAccess}</h3>
         <Text>
-          {webRole.kind !== RoleKind.None
+          {hasRole(webRole)
             ? format(strings.Parties.EplSiteRole, webRole.name)
             : strings.Parties.EplNoSiteAccess}
         </Text>

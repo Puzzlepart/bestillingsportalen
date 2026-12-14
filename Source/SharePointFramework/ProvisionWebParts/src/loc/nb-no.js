@@ -527,6 +527,8 @@ define([], function () {
       "ExternalProjectManagerDescription": "Navnet på en gruppe som skal ha lesetilgang der parter får tilgang, uten prefiks, f.eks. «Ekstern prosjektleder». Gruppen må finnes på området. Tom betyr ingen fast rolle.",
       "PartTypesLabel": "Partstyper (JSON)",
       "PartTypesDescription": "Tom bruker standardtypene Konsulent, Leverandør og Intern. Ugyldig JSON gir også standardtypene.",
+      "RolesLabel": "Roller eieren kan gi",
+      "RolesDescription": "Skill med semikolon. Contributor og Reader er Bidra og Lese. Andre verdier er navnet på et tilgangsnivå på området, for eksempel Ekstern Bidra;Reader. Tom gir Contributor;Reader.",
       "ProtectedLibrariesLabel": "Beskyttede biblioteker",
       "ProtectedLibrariesDescription": "Biblioteker som aldri kan deles, med tittel eller URL-navn, f.eks. «Interne dokumenter». Skill med komma, semikolon eller linjeskift. Tom betyr at alle biblioteker kan deles.",
       "LibrariesFilterLabel": "Filter for biblioteker",
@@ -703,7 +705,8 @@ define([], function () {
       "StatusFailed": "Feilet",
       "ErrorGroupExists": "Det finnes en gruppe som heter {0}, og den er ikke en samarbeidspart. Velg et annet navn.",
       "ErrorLibraryUrlInUse": "Det finnes et annet bibliotek på {0}. Velg en annen kode.",
-      "ErrorLibraryTitleInUse": "Det finnes et annet bibliotek med tittelen {0}. Velg et annet navn."
+      "ErrorLibraryTitleInUse": "Det finnes et annet bibliotek med tittelen {0}. Velg et annet navn.",
+      "ErrorRoleMissing": "Tilgangsnivået {0} finnes ikke på området. Opprett det, eller rett navnet i webdelens innstillinger."
     }
   }
 })

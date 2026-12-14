@@ -1,6 +1,9 @@
 import type { IAccessSnapshot, IParty, IPartyType } from '../../models/IExternalParties'
-import { accessForPrincipal, webRoleForPrincipal } from '../../services/parties/accessModel'
-import { RoleKind } from '../../models/IExternalParties'
+import {
+  accessForPrincipal,
+  hasRole,
+  webRoleForPrincipal
+} from '../../services/parties/accessModel'
 import type { IPartyRow, PartyStatus } from './types'
 
 /** Title the party's own library gets from its type, e.g. "Leverandør A (Leverandør)". */
@@ -41,7 +44,7 @@ export const buildPartyRows = (
     const ownLibrary = access.find(
       (a) => a.target.kind === 'library' && titles.includes(a.target.title.toLowerCase())
     )
-    const hasWebAccess = webRoleForPrincipal(snapshot, party.id).kind !== RoleKind.None
+    const hasWebAccess = hasRole(webRoleForPrincipal(snapshot, party.id))
     return {
       party,
       access,

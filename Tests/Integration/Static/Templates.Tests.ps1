@@ -61,6 +61,22 @@ Describe 'Maler og webdeler' -Tag Static {
         (Get-Content -LiteralPath $jest -Raw) | Should -Match '\bbuildSetGroupOwnerXml\b'
     }
 
+    It 'STAT-M201-01: Samarbeidsparter gir og leser roller på navn' {
+        # A custom role such as «Ekstern Bidra» has RoleTypeKind 0. It must be found by name when
+        # it is given, fail clearly when it is missing, and count as access when it is read.
+        $folder = Join-Path $source 'SharePointFramework' 'ProvisionWebParts' 'src' 'services' 'parties'
+        $service = Get-Content -LiteralPath (Join-Path $folder 'PartiesProvisioningService.ts') -Raw -Encoding utf8
+        $service | Should -Match '\bbuiltinRoleKind\('
+        $service | Should -Match "new PartyOperationError\('RoleMissing'"
+        $model = Get-Content -LiteralPath (Join-Path $folder 'accessModel.ts') -Raw -Encoding utf8
+        $model | Should -Match '\bCUSTOM_ROLE_STRENGTH\b'
+        $model | Should -Match 'export const hasRole\b'
+        foreach ($test in 'accessModel.test.ts', 'accessPlanner.test.ts', 'partyOperations.test.ts') {
+            (Get-Content -LiteralPath (Join-Path $folder $test) -Raw -Encoding utf8) | Should -Match 'Ekstern Bidra'
+        }
+        (Get-Content -LiteralPath (Join-Path $folder 'partyOperations.test.ts') -Raw -Encoding utf8) | Should -Match "'RoleMissing'"
+    }
+
     It 'STAT-F24-01: tekst fra bestillingen escapes før den settes inn i JSON i Logic Appene' {
         # A Logic App that builds JSON as text with @{...} must escape what the person who ordered
         # typed: a " or a \ or a line break in the title or description makes the JSON invalid.

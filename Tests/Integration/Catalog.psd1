@@ -326,6 +326,15 @@
             Guards   = @('F17', '#103')
         }
         @{
+            Id       = 'STAT-M201-01'
+            Level    = 'Static'
+            Title    = 'Samarbeidsparter gir og leser roller på navn'
+            Changes  = 'Ingenting'
+            Expected = 'PartiesProvisioningService slår opp andre roller enn Contributor og Reader på navn og feiler med RoleMissing når rollen mangler. accessModel regner en egendefinert rolle (RoleTypeKind 0) som tilgang. Jest-testene for Ekstern Bidra finnes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#58')
+        }
+        @{
             Id       = 'STAT-F21-01'
             Level    = 'Static'
             Title    = 'Listen på forsiden er middels høy, og siden har ikke kommentarer'
@@ -1098,6 +1107,17 @@
             Guards   = @('#58', 'F19')
             Planned  = $true
             Source   = 'testplan 1.3.0, oppgave 9'
+        }
+        @{
+            Id       = 'MAN-M201-01'
+            Level    = 'Manual'
+            Title    = 'Samarbeidsparter: rollen Ekstern Bidra'
+            Changes  = 'Setter roles til «Ekstern Bidra;Reader» og ownLibraryRole til «Ekstern Bidra» i redigeringsmodus, oppretter en part og gir den tilgang.'
+            Expected = 'Partens eget bibliotek og Dokumenter får Ekstern Bidra. Oversikten og panelet viser Ekstern Bidra, ikke Ingen tilgang. Uendret rolle gir ingen endring, og Ekstern Bidra → Lese → Ekstern Bidra virker. En rolle som ikke finnes på området, gir en feil med rollens navn.'
+            Cleanup  = 'Parten og biblioteket slettes, og utkastet av siden forkastes.'
+            Guards   = @('#58')
+            Planned  = $true
+            Source   = 'milepælsplanen for konsulentmodulen, M2-01'
         }
         @{
             Id       = 'MAN-GUEST-01'

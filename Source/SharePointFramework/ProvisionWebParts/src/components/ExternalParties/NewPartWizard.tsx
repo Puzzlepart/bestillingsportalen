@@ -312,6 +312,7 @@ export const NewPartWizard: React.FC = () => {
         </div>
         <AccessTree
           allowSiteAccess={config.allowSiteAccess}
+          roles={config.roles}
           snapshot={treeSnapshot}
           current={{}}
           value={desired}

@@ -1,5 +1,6 @@
 /* eslint-disable require-await */
 import { type IAccessSnapshot, type IAccessTarget, RoleKind } from '../../models/IExternalParties'
+import { builtinRoleKind } from './accessModel'
 import { planAccessChanges } from './accessPlanner'
 import { toLogItem } from './activityLogItem'
 import { type IActivityLogEntry, runOperations } from './operationRunner'
@@ -11,7 +12,8 @@ import {
   buildSetIconOperations,
   type INewPartyContext,
   type IPartiesWriter,
-  type ISecurableRef
+  type ISecurableRef,
+  PartyOperationError
 } from './partyOperations'
 
 const EPL = 10
@@ -24,7 +26,9 @@ class FakeWriter implements IPartiesWriter {
   public libraries = new Map<string, { id: string; title: string; description: string }>()
   public folders = new Map<string, string[]>()
   public unique = new Set<string>()
-  public roles = new Map<string, RoleKind[]>()
+  public roles = new Map<string, { kind: RoleKind; name: string }[]>()
+  /** Custom role definitions on the site, besides the built-in ones. */
+  public customRoles = ['Ekstern Bidra']
   public failOn?: string
   public links = new Set<string>()
   public navLinks = new Map<string, { id: number; title: string }>()
@@ -86,13 +90,25 @@ class FakeWriter implements IPartiesWriter {
     this._call(`break ${this._key(ref)}`)
     this.unique.add(this._key(ref))
   }
-  public async getRoleKinds(ref: ISecurableRef, principalId: number) {
+  public async getRoles(ref: ISecurableRef, principalId: number) {
     return this.roles.get(`${this._key(ref)}:${principalId}`) || []
   }
-  public async addRole(ref: ISecurableRef, principalId: number, kind: RoleKind) {
-    this._call(`add ${this._key(ref)}:${principalId}:${RoleKind[kind]}`)
+  public async addRole(ref: ISecurableRef, principalId: number, role: string) {
+    const kind = builtinRoleKind(role)
+    const name =
+      kind !== undefined
+        ? RoleKind[kind]
+        : this.customRoles.find((r) => r.toLowerCase() === role.trim().toLowerCase())
+    if (!name) throw new PartyOperationError('RoleMissing', role)
+    this._call(`add ${this._key(ref)}:${principalId}:${name}`)
     const key = `${this._key(ref)}:${principalId}`
-    this.roles.set(key, [...(this.roles.get(key) || []), kind])
+    this.roles.set(key, [...(this.roles.get(key) || []), { kind: kind ?? RoleKind.None, name }])
+  }
+  public async ensureRoleExists(role: string) {
+    const known =
+      builtinRoleKind(role) !== undefined ||
+      this.customRoles.some((r) => r.toLowerCase() === role.trim().toLowerCase())
+    if (!known) throw new PartyOperationError('RoleMissing', role)
   }
   public async removePrincipal(ref: ISecurableRef, principalId: number) {
     this._call(`remove ${this._key(ref)}:${principalId}`)
@@ -286,7 +302,7 @@ describe('buildAccessOperations', () => {
   it('runs the plan steps and writes log entries for work done', async () => {
     const writer = new FakeWriter()
     writer.unique.add('LevA')
-    writer.roles.set(`LevA:${PARTY}`, [RoleKind.Reader])
+    writer.roles.set(`LevA:${PARTY}`, [{ kind: RoleKind.Reader, name: 'Lese' }])
     const plan = planAccessChanges({
       snapshot,
       partyId: PARTY,
@@ -372,6 +388,88 @@ describe('buildAccessOperations', () => {
     )
     expect(second.ok).toBe(true)
     expect(second.states.map((s) => s.status)).toEqual(['skipped', 'done'])
+  })
+
+  it('gives, changes and keeps a custom role by name', async () => {
+    const writer = new FakeWriter()
+    writer.unique.add('LevA')
+    writer.roles.set(`LevA:${PARTY}`, [{ kind: RoleKind.Reader, name: 'Lese' }])
+    const plan = planAccessChanges({
+      snapshot,
+      partyId: PARTY,
+      desired: { 'Docs/01': 'Ekstern Bidra', LevA: 'Ekstern Bidra' }
+    })
+    const first = await runOperations(
+      buildAccessOperations(writer, plan, { id: PARTY, title: 'P' })
+    )
+    expect(first.ok).toBe(true)
+    expect(writer.calls).toEqual([
+      'break Docs#7',
+      'add Docs#7:20:Ekstern Bidra',
+      'remove LevA:20',
+      'add LevA:20:Ekstern Bidra'
+    ])
+    // A second run finds the role by name and does nothing.
+    writer.calls = []
+    const second = await runOperations(
+      buildAccessOperations(writer, plan, { id: PARTY, title: 'P' })
+    )
+    expect(second.states.map((s) => s.status)).toEqual(['skipped', 'skipped', 'skipped'])
+    expect(writer.calls).toEqual([])
+  })
+
+  it('fails with RoleMissing when the site has no role with the name, without a fallback', async () => {
+    const writer = new FakeWriter()
+    const plan = planAccessChanges({
+      snapshot,
+      partyId: PARTY,
+      desired: { 'Docs/01': 'Ekstern Les' }
+    })
+    const result = await runOperations(
+      buildAccessOperations(writer, plan, { id: PARTY, title: 'P' })
+    )
+    expect(result.ok).toBe(false)
+    expect(result.states[1]).toMatchObject({
+      status: 'failed',
+      errorCode: 'RoleMissing',
+      error: 'Ekstern Les'
+    })
+    expect(writer.calls.filter((c) => c.startsWith('add'))).toEqual([])
+  })
+
+  it('keeps the access a party has when a change to a missing role fails', async () => {
+    const writer = new FakeWriter()
+    writer.unique.add('LevA')
+    writer.roles.set(`LevA:${PARTY}`, [{ kind: RoleKind.Reader, name: 'Lese' }])
+    const plan = planAccessChanges({ snapshot, partyId: PARTY, desired: { LevA: 'Ekstern Les' } })
+    const result = await runOperations(
+      buildAccessOperations(writer, plan, { id: PARTY, title: 'P' })
+    )
+    expect(result.states[0]).toMatchObject({ status: 'failed', errorCode: 'RoleMissing' })
+    expect(writer.calls).toEqual([])
+    expect(writer.roles.get(`LevA:${PARTY}`)).toEqual([{ kind: RoleKind.Reader, name: 'Lese' }])
+  })
+})
+
+describe('buildNewPartyOperations with a custom own library role', () => {
+  it('gives the party the named role on its own library', async () => {
+    const writer = new FakeWriter()
+    const named = defineNewParty(
+      {
+        name: 'Sweco Norge',
+        type: { ...DEFAULT_PART_TYPES[0], ownLibraryRole: 'Ekstern Bidra' },
+        ownLibrary: true,
+        code: 'SW'
+      },
+      'Kai',
+      '/sites/k',
+      '{sitename} – '
+    )
+    const result = await runOperations(buildNewPartyOperations(writer, named, {}))
+    expect(result.ok).toBe(true)
+    expect(writer.calls).toContain('add KonSW:20:Ekstern Bidra')
+    const states = result.states.find((s) => s.id === 'library-role')
+    expect(states?.label.role).toBe('Ekstern Bidra')
   })
 })
 

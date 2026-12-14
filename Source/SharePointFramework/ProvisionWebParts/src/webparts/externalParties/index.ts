@@ -32,6 +32,8 @@ export interface IExternalPartiesWebPartProps {
   externalProjectManager: string
   /** JSON with the party types. Empty uses the defaults. */
   partTypes: string
+  /** Roles the owner can grant, separated by semicolon. Empty is Contributor;Reader. */
+  roles?: string
   librariesFilter: string
   /** Libraries that can never be shared, separated by comma, semicolon or newline. */
   protectedLibraries: string
@@ -172,6 +174,11 @@ export default class ExternalPartiesWebPart extends BaseClientSideWebPart<IExter
                 this._partTypesField(),
                 PropertyPaneLabel('partTypesDescription', {
                   text: this._codeEditor ? strings.Parties.PartTypesDescription : ''
+                }),
+                PropertyPaneTextField('roles', {
+                  label: strings.Parties.RolesLabel,
+                  description: strings.Parties.RolesDescription,
+                  placeholder: 'Contributor;Reader'
                 })
               ]
             },

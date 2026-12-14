@@ -2,6 +2,16 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
+## Uutgitt
+
+### Ny funksjonalitet
+
+- **Samarbeidsparter: egendefinerte tilgangsnivåer (M2-01)**: Eierne kan gi parter et tilgangsnivå som området har selv, for eksempel «Ekstern Bidra», ikke bare Bidra og Lese. Før ble en part med et slikt nivå vist med «Ingen tilgang», fordi egendefinerte nivåer har `RoleTypeKind` 0, og nivået kunne ikke gis.
+  - **Ny innstilling `roles`:** Rollene eieren kan velge i treet, skilt med semikolon, for eksempel `Ekstern Bidra;Reader`. `Contributor` og `Reader` er Bidra og Lese. Andre verdier er navnet på et tilgangsnivå på området. Tom gir `Contributor;Reader`, som før.
+  - **`ownLibraryRole`** i `partTypes` kan være navnet på et tilgangsnivå, for eksempel `"Ekstern Bidra"`.
+  - **Lesing:** Egendefinerte nivåer vises med navnet sitt i oversikten, i partpanelet og i treet. De rangeres mellom Lese og Bidra, så en part med Lese og Ekstern Bidra vises med Ekstern Bidra. Et uendret nivå regnes ikke som en endring.
+  - **Mangler nivået på området,** stopper steget med en melding som nevner nivået. Webdelen gir aldri Bidra i stedet.
+
 ## 1.3.0 - 14.12.2026
 
 ### Sikkerhet
