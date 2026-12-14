@@ -124,8 +124,112 @@
                             },
                             "type": "Scope",
                             "actions": {
-                                "Process_Guests": {
+                                "Authorize_Guest_Request": {
                                     "runAfter": {},
+                                    "type": "ApiConnection",
+                                    "description": "Runs AddGuestToSite with authorizeOnly = true BEFORE the guest is invited: the runbook reads the item itself and refuses unless its creator owns the target site and the requested access is allowed. A refused request therefore creates no guest account. The real run repeats every check.",
+                                    "inputs": {
+                                        "host": {
+                                            "connection": {
+                                                "name": "@parameters('$connections')['azureautomation']['connectionId']"
+                                            }
+                                        },
+                                        "method": "PUT",
+                                        "path": "[concat('/subscriptions/@{encodeURIComponent(''',parameters('subscriptionId'),''')}/resourceGroups/@{encodeURIComponent(''',parameters('resourceGroupName'),''')}/providers/Microsoft.Automation/automationAccounts/@{encodeURIComponent(''',parameters('automationAccountName'),''')}/jobs')]",
+                                        "queries": {
+                                            "runbookName": "AddGuestToSite",
+                                            "wait": true,
+                                            "x-ms-api-version": "2015-10-31"
+                                        },
+                                        "body": {
+                                            "properties": {
+                                                "parameters": {
+                                                    "siteUrl": "@triggerBody()?['SiteUrl']",
+                                                    "guestEmail": "@triggerBody()?['Title']",
+                                                    "m365GroupRole": "@{triggerBody()?['M365GroupRole']?['Value']}",
+                                                    "spGroupAction": "@{triggerBody()?['SPGroupAction']?['Value']}",
+                                                    "spGroupName": "@{triggerBody()?['SPGroupName']}",
+                                                    "spPermissionLevel": "@{triggerBody()?['SPPermissionLevel']?['Value']}",
+                                                    "guestEntraGroup": "[parameters('guestEntraGroup')]",
+                                                    "requestsSiteUrl": "[parameters('requestsSiteUrl')]",
+                                                    "guestRequestsListId": "[parameters('guestRequestsListId')]",
+                                                    "requestItemId": "@{triggerBody()?['ID']}",
+                                                    "authorizeOnly": "true"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "Check_authorization_status": {
+                                    "runAfter": {
+                                        "Authorize_Guest_Request": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "If",
+                                    "description": "Only a job that completed lets the request through. Failed, stopped or suspended all count as refused.",
+                                    "expression": {
+                                        "not": {
+                                            "equals": [
+                                                "@body('Authorize_Guest_Request')?['properties']?['status']",
+                                                "Completed"
+                                            ]
+                                        }
+                                    },
+                                    "actions": {
+                                        "Compose_authorization_error": {
+                                            "runAfter": {},
+                                            "type": "Compose",
+                                            "inputs": "@{coalesce(body('Authorize_Guest_Request')?['properties']?['exception'], concat('The request was not authorized (AddGuestToSite job status: ', coalesce(body('Authorize_Guest_Request')?['properties']?['status'], 'unknown'), ')'))}"
+                                        },
+                                        "Update_item_as_Not_Authorized": {
+                                            "runAfter": {
+                                                "Compose_authorization_error": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "ApiConnection",
+                                            "inputs": {
+                                                "host": {
+                                                    "connection": {
+                                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                    }
+                                                },
+                                                "method": "PATCH",
+                                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRequestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                "body": {
+                                                    "Title": "@triggerBody()?['Title']",
+                                                    "Status": { "Value": "Failed" },
+                                                    "ErrorMessage": "@{outputs('Compose_authorization_error')}"
+                                                }
+                                            }
+                                        },
+                                        "Stop_unauthorized_request": {
+                                            "runAfter": {
+                                                "Update_item_as_Not_Authorized": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "Terminate",
+                                            "inputs": {
+                                                "runStatus": "Failed",
+                                                "runError": {
+                                                    "code": "GuestRequestNotAuthorized",
+                                                    "message": "@{outputs('Compose_authorization_error')}"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "else": {
+                                        "actions": {}
+                                    }
+                                },
+                                "Process_Guests": {
+                                    "runAfter": {
+                                        "Check_authorization_status": [
+                                            "Succeeded"
+                                        ]
+                                    },
                                     "type": "Workflow",
                                     "inputs": {
                                         "body": {
@@ -138,7 +242,7 @@
                                             "FirstName": "@triggerBody()?['FirstName']",
                                             "LastName": "@triggerBody()?['LastName']",
                                             "Company": "@triggerBody()?['Company']",
-                                            "RequestedByEmail": "@{coalesce(triggerBody()?['RequestedBy']?['Email'], '')}"
+                                            "RequestedByEmail": "@{coalesce(triggerBody()?['Author']?['Email'], '')}"
                                         },
                                         "host": {
                                             "triggerName": "manual",
@@ -231,7 +335,11 @@
                                                     "spGroupAction": "@{triggerBody()?['SPGroupAction']?['Value']}",
                                                     "spGroupName": "@{triggerBody()?['SPGroupName']}",
                                                     "spPermissionLevel": "@{triggerBody()?['SPPermissionLevel']?['Value']}",
-                                                    "guestEntraGroup": "[parameters('guestEntraGroup')]"
+                                                    "guestEntraGroup": "[parameters('guestEntraGroup')]",
+                                                    "requestsSiteUrl": "[parameters('requestsSiteUrl')]",
+                                                    "guestRequestsListId": "[parameters('guestRequestsListId')]",
+                                                    "requestItemId": "@{triggerBody()?['ID']}",
+                                                    "authorizeOnly": "false"
                                                 }
                                             }
                                         }
@@ -244,11 +352,14 @@
                                         ]
                                     },
                                     "type": "If",
+                                    "description": "Only a completed job counts as granted. Failed, stopped or suspended jobs mark the item Failed, so the guest gets no e-mail about access that was never given.",
                                     "expression": {
-                                        "equals": [
-                                            "@body('Add_Guest_To_Site')?['properties']?['status']",
-                                            "Failed"
-                                        ]
+                                        "not": {
+                                            "equals": [
+                                                "@body('Add_Guest_To_Site')?['properties']?['status']",
+                                                "Completed"
+                                            ]
+                                        }
                                     },
                                     "actions": {
                                         "Compose_runbook_error": {

@@ -49,6 +49,19 @@ $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsp
 
 Kjør samme kommando uten `-WhatIf` for å fjerne det. `<pnpAppId>` finner du i `parameters.json`.
 
+## Oppgradere til 1.3.0: bare eiere kan invitere gjester
+
+Fra 1.3.0 kontrollerer `AddGuestToSite` hver gjesteforespørsel før gjesten blir invitert. Bare eiere av et område kan invitere gjester til det, og gjester kan ikke få Full kontroll. Innstillingen «Hvem kan invitere gjester» i webdelen Gjesteinvitasjon er fjernet. Se [endringsloggen](./CHANGELOG.md#sikkerhet).
+
+1. Gi beskjed til medlemmer som inviterer gjester i dag. Etter oppgraderingen ser bare eierne av området webdelen.
+2. Kjør `./deploy.ps1 -Upgrade`. Runbooken `AddGuestToSite` og Logic Appen `ProcessGuestRequest` må oppgraderes i samme kjøring, fordi de utveksler nye parametere. Den nye runbooken avviser forespørsler fra en eldre Logic App. Skriptet setter også elementnivåtillatelser på `Guest Requests`, så brukerne bare kan endre egne elementer.
+3. Sjekk resultatet med `./Test-Installation.ps1` og samme parameterfil. Linjen «SharePoint: Guest Requests item-level permissions» skal være OK.
+4. Gå gjennom elementene i `Guest Requests`, slik [endringsloggen](./CHANGELOG.md#sikkerhet) beskriver under «Etter oppgradering». Fjern tilgang gjester ikke skal ha.
+
+En gjesteforespørsel som er under behandling mens skriptet kjører, kan få status `Failed`. Eieren kan prøve på nytt fra webdelen.
+
+Oppgraderer du uten SharePoint-administrator (se [under](#oppgradere-runbooker-og-logic-app-er-uten-sharepoint-administrator)), blir runbooken, Logic Appen og elementnivåtillatelsene oppdatert. Webdelen blir ikke oppdatert før en SharePoint-administrator kjører en vanlig `-Upgrade`. Fram til da kan den gamle webdelen vises for medlemmer, men runbooken avviser forespørsler fra andre enn eiere.
+
 ## Oppgradere til 1.2.0: godkjenningsflyten erstattes
 
 I versjoner før 1.2.0 ble bestillinger godkjent av Power Automate-flyten `Provisioning Request Approval`, som ble importert manuelt i tjenestekontoens Power Platform-miljø. Fra 1.2.0 godkjennes de av Logic Appen **`ProcessApprovalRequest`**, som `deploy.ps1` deployer. Se [Godkjenningsflyt](./Approval-flow.md).
@@ -119,7 +132,7 @@ Bruk oppgraderingsmodus når du vil:
 
 2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering
-   - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen og kaller `ProcessGuests`
+   - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen, lar `AddGuestToSite` kontrollere forespørselen og kaller `ProcessGuests`. Oppgraderes sammen med runbooken `AddGuestToSite`, se [Oppgradere til 1.3.0](#oppgradere-til-130-bare-eiere-kan-invitere-gjester)
    - `ProcessGuests` — selve invitasjonsflyten mot Graph. Oppgraderes sammen med kalleren, siden de to utveksler felter (f.eks. bestilleren som skal registreres som gjestens sponsor)
    - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
    - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området

@@ -84,14 +84,16 @@ Denne listen lagrer gjesteforespørsler opprettet via `InviteGuests`-webdelen. H
 | GuestId | Text | Entra ID-id til den inviterte gjesten (populeres etter vellykket invitasjon). |
 | InviteRedeemUrl | Note | Innløsings-URL gjesten kan bruke for å akseptere invitasjonen. |
 | ErrorMessage | Note | Feilmelding hvis `Status=Failed`. Vises i tooltip på badge i webdel-DataGrid. |
-| RequestedBy | User | Brukeren som initierte invitasjonen via webdelen. |
+| RequestedBy | User | Brukeren som initierte invitasjonen via webdelen. Må være den samme som den som opprettet elementet (`Created By`), ellers avviser `AddGuestToSite` forespørselen. Gjestens sponsor hentes fra `Created By`, ikke fra dette feltet. |
 | FirstName | Single line of text | Fornavn (valgfri) — fra Graph-oppslag eller manuell input i drawer-en. Brukes i `invitedUserDisplayName` på invitasjonen og PATCH-es som `givenName` på Entra-brukeren. |
 | LastName | Single line of text | Etternavn (valgfri) — PATCH-es som `surname` på Entra-brukeren. |
 | Company | Single line of text | Selskap (valgfri) — PATCH-es som `companyName` på Entra-brukeren. |
-| M365GroupRole | Choice | `None`/`Visitor`/`Member`/`Owner` (default `Visitor`) — rollen gjesten skal ha på området. På M365-gruppe-koblede områder håndteres `Owner`/`Member` via Graph-cmdletene; `Visitor` (og alle roller på ikke-gruppekoblede områder) via SP associated-gruppene. |
-| SPGroupAction | Choice | `None`/`AddToExisting`/`CreateNew` — valgfri SharePoint-brukergruppe-tilføyelse. |
+| M365GroupRole | Choice | `None`/`Visitor`/`Member`/`Owner` (default `Visitor`) — rollen gjesten skal ha på området. Webdelen setter bare `None` eller `Member`. På M365-gruppe-koblede områder håndteres `Member` via Graph-cmdletene; `Visitor` (og alle roller på ikke-gruppekoblede områder) via SP associated-gruppene. `AddGuestToSite` avviser `Owner`. |
+| SPGroupAction | Choice | `None`/`AddToExisting`/`CreateNew` — valgfri SharePoint-brukergruppe-tilføyelse. `AddGuestToSite` avviser `AddToExisting` til eiergruppen og til grupper med Full kontroll eller rett til å administrere tillatelser. |
 | SPGroupName | Single line of text | Navn på eksisterende eller ny SP-gruppe (avhengig av `SPGroupAction`). |
-| SPPermissionLevel | Choice | `Read`/`Contribute`/`Edit`/`Full Control` — tilgangsnivå når `SPGroupAction = CreateNew`. |
+| SPPermissionLevel | Choice | `Read`/`Contribute`/`Edit`/`Full Control` — tilgangsnivå når `SPGroupAction = CreateNew`. `Full Control` finnes bare for eldre elementer: `AddGuestToSite` avviser verdien. |
+
+Listen har elementnivåtillatelser: brukere med Bidra kan lese alle elementer, men bare endre og slette sine egne (`WriteSecurity=2`). Tillatelsene på listen avgjør ikke hvem som kan invitere gjester. `AddGuestToSite` leser hvert element og kontrollerer at den som opprettet det, eier området i `SiteUrl`. Se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden).
 
 ### Provisioning Request Settings
 

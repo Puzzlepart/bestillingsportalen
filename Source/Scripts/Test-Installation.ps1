@@ -480,6 +480,24 @@ function CheckLists {
     RecordCheck -Name $name -Status OK -Detail "All $($expectedLists.Count) lists"
 }
 
+# Users of the Invite guests web part have Contribute on Guest Requests. Item-level
+# permissions keep them to their own requests - deploy.ps1 EnsureGuestRequestsItemSecurity.
+function CheckGuestRequestsItemSecurity {
+    $name = "SharePoint: Guest Requests item-level permissions"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = Get-PnPList -Identity "Guest Requests" -Connection $script:siteConnection -ErrorAction Stop
+    if ($null -eq $list) {
+        RecordCheck -Name $name -Status SKIPPED -Detail "The list does not exist"
+        return
+    }
+    $writeSecurity = Get-PnPProperty -ClientObject $list -Property WriteSecurity -Connection $script:siteConnection
+    if ($writeSecurity -ne 2) {
+        RecordCheck -Name $name -Status MISSING -Detail "Users can edit other people's requests (WriteSecurity = $writeSecurity)" -Fix "Run deploy.ps1 -Upgrade, or set Guest Requests > List settings > Advanced settings > Create and Edit access = 'Create items and edit items that were created by the user'."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Users edit only their own requests"
+}
+
 # CAML for a single settings row by Title, as deploy.ps1's SettingQuery
 function SettingQuery([string]$Title) {
     return "<View><Query><Where><Eq><FieldRef Name='Title'/><Value Type='Text'>$Title</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
@@ -2067,6 +2085,7 @@ try {
         RunCheck "SharePoint: requests site" { CheckRequestsSite }
         ConnectRequestsSite
         RunCheck "SharePoint: lists" { CheckLists }
+        RunCheck "SharePoint: Guest Requests item-level permissions" { CheckGuestRequestsItemSecurity }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
         RunCheck "SharePoint: approver" { CheckApprover }

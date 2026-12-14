@@ -148,6 +148,7 @@
                                 ]
                             },
                             "type": "Http",
+                            "description": "Guests is the Title of a Guest Requests item and is written by the requester. Single quotes are doubled and the value is URL-encoded, so it stays one OData string literal and cannot add conditions that match a different user.",
                             "inputs": {
                                 "authentication": {
                                     "audience": "https://graph.microsoft.com",
@@ -155,7 +156,7 @@
                                     "type": "ManagedServiceIdentity"
                                 },
                                 "method": "GET",
-                                "uri": "@{variables('GraphURL')}/users?$filter=userType eq 'Guest' and mail eq '@{triggerBody()?['Guests']}'"
+                                "uri": "@{variables('GraphURL')}/users?$filter=userType eq 'Guest' and mail eq '@{encodeUriComponent(replace(coalesce(triggerBody()?['Guests'], ''), '''', ''''''))}'"
                             }
                         },
                         "Parse_Guest_JSON": {
@@ -437,6 +438,7 @@
                                         "Get_sponsor_user": {
                                             "runAfter": {},
                                             "type": "Http",
+                                            "description": "Single quotes are doubled and the value is URL-encoded, so an address with an apostrophe or a plus sign finds the right sponsor and the value cannot change the filter.",
                                             "inputs": {
                                                 "authentication": {
                                                     "audience": "https://graph.microsoft.com",
@@ -444,7 +446,7 @@
                                                     "type": "ManagedServiceIdentity"
                                                 },
                                                 "method": "GET",
-                                                "uri": "@{variables('GraphURL')}/users?$filter=mail eq '@{triggerBody()?['RequestedByEmail']}' or userPrincipalName eq '@{triggerBody()?['RequestedByEmail']}'&$select=id"
+                                                "uri": "@{variables('GraphURL')}/users?$filter=mail eq '@{encodeUriComponent(replace(coalesce(triggerBody()?['RequestedByEmail'], ''), '''', ''''''))}' or userPrincipalName eq '@{encodeUriComponent(replace(coalesce(triggerBody()?['RequestedByEmail'], ''), '''', ''''''))}'&$select=id"
                                             }
                                         },
                                         "Check_if_sponsor_was_found": {

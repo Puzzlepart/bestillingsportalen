@@ -21,11 +21,34 @@ export interface IRoleBinding {
   Name: string
   Hidden?: boolean
   RoleTypeKind?: number
+  /** As SharePoint REST returns it: 64 bits split in two, often as strings. */
+  BasePermissions?: { High: string | number; Low: string | number }
 }
 
 // RoleTypeKind of 'Limited Access' (Guest = 1) and 'Web-Only Limited Access'
 // (RestrictedGuest = 9): implicit grants that open nothing by themselves.
 const IMPLICIT_ROLE_TYPE_KINDS = [1, 9]
+
+// RoleTypeKind of Full Control (Administrator).
+const ADMINISTRATOR_ROLE_TYPE_KIND = 5
+
+// SP.PermissionKind ManageSubwebs (24), CreateGroups (25), ManagePermissions (26)
+// and ManageWeb (31). Bit = kind - 1, all in the low 32 bits.
+const ADMINISTRATIVE_PERMISSIONS_LOW = 0x00800000 | 0x01000000 | 0x02000000 | 0x40000000
+
+/**
+ * Whether a role gives Full Control or the right to administer the site or its
+ * permissions. Guests are never added to a group with such a role: the
+ * AddGuestToSite runbook refuses it (Test-AdministrativeRole), so the web part
+ * does not offer the group. Decided by type and permission bits, not by name,
+ * because role names are localised.
+ */
+export const isAdministrativeRole = (binding: IRoleBinding): boolean => {
+  if (binding.RoleTypeKind === ADMINISTRATOR_ROLE_TYPE_KIND) return true
+  const low = Number(binding.BasePermissions?.Low ?? 0)
+  // Bitwise operators work on the low 32 bits, which is where the mask is.
+  return Number.isFinite(low) && (low & ADMINISTRATIVE_PERMISSIONS_LOW) !== 0
+}
 
 /**
  * The permission levels to show for a group, e.g. «Lese». Limited Access is
@@ -92,7 +115,7 @@ export class SiteService {
     hiddenTerms: string[] = [],
     allowedTerms: string[] = []
   ): Promise<ISiteGroup[]> {
-    const [groups, roleAssignments] = await Promise.all([
+    const [groups, roleAssignments, ownerGroup] = await Promise.all([
       this.sp.web.siteGroups
         .select('Id', 'Title', 'LoginName', 'Description', 'PrincipalType')
         .filter('PrincipalType eq 8')
@@ -103,16 +126,27 @@ export class SiteService {
           'PrincipalId',
           'RoleDefinitionBindings/Name',
           'RoleDefinitionBindings/Hidden',
-          'RoleDefinitionBindings/RoleTypeKind'
+          'RoleDefinitionBindings/RoleTypeKind',
+          'RoleDefinitionBindings/BasePermissions'
         )
-        .top(500)() as Promise<{ PrincipalId: number; RoleDefinitionBindings: IRoleBinding[] }[]>
+        .top(500)() as Promise<{ PrincipalId: number; RoleDefinitionBindings: IRoleBinding[] }[]>,
+      this.sp.web.associatedOwnerGroup
+        .select('Id')()
+        .catch(() => undefined) as Promise<{ Id: number } | undefined>
     ])
     // A group left without a PermissionLevel holds no role on the site itself —
     // the access preview relies on that (see AccessPreviewPanel).
     const permissionsByPrincipalId = new Map<number, string>()
+    // The owners group and groups with an administrative role on the site are
+    // never offered: the runbook refuses them. It also checks lists with their
+    // own permissions, which are not read here.
+    const administrativeIds = new Set<number>(ownerGroup ? [ownerGroup.Id] : [])
     for (const ra of roleAssignments) {
       const names = groupPermissionNames(ra.RoleDefinitionBindings)
       if (names) permissionsByPrincipalId.set(ra.PrincipalId, names)
+      if ((ra.RoleDefinitionBindings || []).some(isAdministrativeRole)) {
+        administrativeIds.add(ra.PrincipalId)
+      }
     }
     // Admin-configured allow/hidden terms: a group matches a term when its title
     // contains the term (partial, case-insensitive) or its permission level
@@ -134,6 +168,7 @@ export class SiteService {
     }
     return groups
       .filter((g) => !SYSTEM_GROUP_PREFIXES.some((p) => g.Title.startsWith(p)))
+      .filter((g) => !administrativeIds.has(g.Id))
       .map((g) => ({ ...g, PermissionLevel: permissionsByPrincipalId.get(g.Id) }))
       .filter((g) => isAllowed(g))
       .filter((g) => !isHidden(g))

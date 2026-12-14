@@ -16,7 +16,7 @@ import { StatusBadge } from './StatusBadge'
 import type {
   M365GroupRoleStored,
   SPGroupAction,
-  SPPermissionLevel
+  SPPermissionLevelStored
 } from '../../../models/IGuestRequest'
 import type { InviteStatusRow } from './types'
 
@@ -56,7 +56,7 @@ const spActionLabel = (action: SPGroupAction | undefined): string => {
   }
 }
 
-const spPermissionLabel = (level: SPPermissionLevel | undefined): string => {
+const spPermissionLabel = (level: SPPermissionLevelStored | undefined): string => {
   switch (level) {
     case 'Read':
       return strings.SPPermissionRead

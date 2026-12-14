@@ -27,18 +27,19 @@ graph TD
     P --> R(Azure Automation: AddGuestToSite) --> M
 ```
 
-Gjesteinvitasjonsflyten i detalj — hver invitasjon kan i tillegg til selve tenant-invitasjonen gi gjesten rollen **Gjest** (gjestemedlemskap i M365-gruppen, standardmodellen for eksterne i Microsoft 365 — gir tilgang til team, område, Planner osv.) og/eller medlemskap i en valgfri SharePoint-brukergruppe på selve siten. Eksterne kan aldri bli eiere — webdelen tilbyr ikke valget, og `AddGuestToSite`-runbooken avviser verdien. Er installasjonsparameteren `guestEntraGroup` konfigurert, legges hver gjest i tillegg inn i en felles Entra ID-gruppe for gjester — slik at organisasjonen kan gi alle gjester grunntilgang (f.eks. lesetilgang på hub-området og app-katalogen) ett sted. Uavhengig av dette registreres alltid **bestilleren som gjestens sponsor** i Entra ID, slik at det er dokumentert hvem i organisasjonen som står bak hver eksterne bruker:
+Gjesteinvitasjonsflyten i detalj — hver invitasjon kan i tillegg til selve tenant-invitasjonen gi gjesten rollen **Gjest** (gjestemedlemskap i M365-gruppen, standardmodellen for eksterne i Microsoft 365 — gir tilgang til team, område, Planner osv.) og/eller medlemskap i en valgfri SharePoint-brukergruppe på selve siten. Eksterne kan aldri bli eiere — webdelen tilbyr ikke valget, og `AddGuestToSite`-runbooken avviser verdien. Gjester kan heller ikke få Full kontroll eller legges i grupper med rett til å administrere tillatelser. Bare eiere av et område kan invitere gjester til det: runbooken leser forespørselen selv og kontrollerer at den som opprettet den, eier målområdet. Kontrollen kjøres før gjesten inviteres, og på nytt når tilgangen gis (se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden)). Er installasjonsparameteren `guestEntraGroup` konfigurert, legges hver gjest i tillegg inn i en felles Entra ID-gruppe for gjester — slik at organisasjonen kan gi alle gjester grunntilgang (f.eks. lesetilgang på hub-området og app-katalogen) ett sted. Uavhengig av dette registreres alltid **bestilleren som gjestens sponsor** i Entra ID, slik at det er dokumentert hvem i organisasjonen som står bak hver eksterne bruker. Bestilleren er den som opprettet forespørselen (`Author`):
 
 ``` mermaid
 graph TD
     A(InviteGuests SPFx-webdel) --> | Read M365 group status + SP groups | A2(Gjeldende SP-site)
     A --> | Write item per guest with M365GroupRole, SPGroupAction, SPGroupName, SPPermissionLevel | B[("Guest Requests SharePoint-liste")]
     B --> |"When an item is created (1 min poll)"| C(ProcessGuestRequest Logic App)
-    C --> | Workflow action | D(ProcessGuests Logic App)
+    C --> |"First: authorizeOnly (reads the item, creator must own the site)"| G
+    C --> | Workflow action, only when authorized | D(ProcessGuests Logic App)
     D --> E(Microsoft Graph /invitations API) --> F(Guest user in Entra ID)
     D --> |"POST /users/{id}/sponsors/$ref (bestilleren som sponsor)"| F
     D --> | Status, GuestId, InviteRedeemUrl | B
-    C --> | After successful invite, with guest + group params | G(AddGuestToSite runbook)
+    C --> | After successful invite: grant, all checks repeated | G(AddGuestToSite runbook)
     G --> | Managed Identity | H(PnP PowerShell)
     H --> | Add-PnPMicrosoft365GroupMember | I2(M365-gruppen på siten)
     H --> | Add-PnPGroupMember / New-PnPGroup | J2(SP-brukergruppe på siten)
@@ -182,7 +183,7 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 | API | Tillatelse | Type |
 |--|--|--|
 | Microsoft Graph | `Group.ReadWrite.All` | Application |
-| Microsoft Graph | `User.Read.All` (kreves av `AddGuestToSite` for å slå opp gjestebrukere) | Application |
+| Microsoft Graph | `User.Read.All` (kreves av `AddGuestToSite` for å slå opp gjestebrukere og den som opprettet forespørselen) | Application |
 | SharePoint (Office 365 SharePoint Online) | `Sites.FullControl.All` («Have full control of all site collections») | Application |
 
 ### 4.3 Tjenestekontoen
@@ -198,7 +199,7 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 | Hvem | Tilgang | Kommentar |
 |--|--|--|
 | Sluttbrukere (bestillere) | Medlem av SharePoint-gruppen `Bestillingsportalen-bestillere`, som `deploy.ps1` lager. Gruppen har Lese på Bestillingsportalen-området og Bidra på `Provisioning Requests` og `Guest Requests` (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
-| Brukere av `InviteGuests`-webdelen | Skrivetilgang til `Guest Requests`-listen på Bestillingsportalen-området. Bestillergruppen har den. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). |
+| Brukere av `InviteGuests`-webdelen | Bidra på `Guest Requests`-listen på Bestillingsportalen-området. Listen har elementnivåtillatelser: brukerne kan bare endre og slette egne elementer. Bestillergruppen har Bidra der. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). Tilgangen gir ikke rett til å invitere gjester til områder brukeren ikke eier: `AddGuestToSite` kontrollerer hver forespørsel. |
 | Godkjennere | Mottar godkjennings-e-post eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
 | Administratorer av løsningen | Full kontroll på Bestillingsportalen-området (eierne av området); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Knappen «Innstillinger» i bestillingsskjemaet og Teams-konfigurasjonen i Teams-appen vises bare for dem. Innstillingen `AdminGroupId` ble fjernet i 1.3.0. |
 

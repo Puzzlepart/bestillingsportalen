@@ -29,7 +29,6 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
     description,
     displayMode,
     inviteMode,
-    inviteAccessLevel,
     perGuestProfileMode,
     perGuestRoleMode,
     defaultM365GroupRole,
@@ -75,26 +74,19 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       return undefined
     }
   })
-  const [canInvite, setCanInvite] = React.useState<boolean>(inviteAccessLevel === 'Anyone')
-  const [accessChecked, setAccessChecked] = React.useState<boolean>(inviteAccessLevel === 'Anyone')
+  const [canInvite, setCanInvite] = React.useState<boolean>(false)
+  const [accessChecked, setAccessChecked] = React.useState<boolean>(false)
   const state = useInviteGuests({ service, siteUrl, siteTitle })
 
+  // Only owners of the site can invite guests: the AddGuestToSite runbook
+  // refuses requests from anyone else, so the web part is shown to owners only.
   React.useEffect(() => {
-    if (inviteAccessLevel === 'Anyone') {
-      setCanInvite(true)
-      setAccessChecked(true)
-      return
-    }
     let cancelled = false
     void (async () => {
       try {
         const level = await siteService.getCurrentUserAccessLevel()
         if (cancelled) return
-        const allowed =
-          inviteAccessLevel === 'Owner'
-            ? level === 'Owner'
-            : level === 'Owner' || level === 'Member'
-        setCanInvite(allowed)
+        setCanInvite(level === 'Owner')
       } catch {
         if (!cancelled) setCanInvite(false)
       } finally {
@@ -104,7 +96,7 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
     return () => {
       cancelled = true
     }
-  }, [inviteAccessLevel, siteService])
+  }, [siteService])
 
   React.useEffect(() => {
     if (preselectGroupId !== undefined && accessChecked && canInvite) setDrawerOpen(true)
@@ -229,7 +221,7 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
   )
 
   // Render nothing until the access check resolves, and nothing at all for users
-  // who don't meet the inviteAccessLevel requirement. This deliberately swallows
+  // who don't own the site. This deliberately swallows
   // access-related errors (e.g. a guest 403-ing on the status list / site groups)
   // — only users allowed to invite ever see the web part or its error state.
   if (!accessChecked || !canInvite) {
@@ -286,7 +278,6 @@ InviteGuests.defaultProps = {
   description: 'Inviter eksterne gjester til området og se status på tidligere invitasjoner.',
   displayMode: 'dialog',
   inviteMode: 'Multi',
-  inviteAccessLevel: 'Owner',
   perGuestProfileMode: 'Optional',
   perGuestRoleMode: 'Optional',
   defaultM365GroupRole: 'Member',

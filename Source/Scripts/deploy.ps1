@@ -1080,6 +1080,36 @@ function ConfigureFrontPage {
     }
 }
 
+# Guest Requests must use item-level permissions "edit only your own items"
+# (WriteSecurity 2). Everyone who uses the Invite guests web part needs Contribute on
+# the list, and without this setting they can change or delete other people's
+# requests. Set on every run that touches the site, also when the template is skipped,
+# so existing installations get it on -Upgrade. Users with Override List Behaviors -
+# the site owners and the service account - still edit every item, so the Logic Apps
+# are not affected. A failure is a warning with the manual steps, not a failed deploy.
+# Expects the default PnP connection on the site.
+function EnsureGuestRequestsItemSecurity {
+    $componentName = "Guest Requests: users edit only their own items"
+    try {
+        $list = Get-PnPList -Identity $guestRequestsListName -ErrorAction Stop
+        if ($null -eq $list) { throw "The list '$guestRequestsListName' was not found" }
+        $current = Get-PnPProperty -ClientObject $list -Property WriteSecurity
+        if ($current -eq 2) {
+            RecordDeployStatus -Component $componentName -Status 'OK' -Detail 'Already set'
+            return
+        }
+        $list.WriteSecurity = 2
+        $list.Update()
+        Invoke-PnPQuery
+        Write-Host "Guest Requests: users can now edit only their own items (WriteSecurity was $current)" -ForegroundColor Green
+        RecordDeployStatus -Component $componentName -Status 'OK' -Detail "Set (WriteSecurity was $current)"
+    }
+    catch {
+        Write-Host "WARN: Could not set item-level permissions on Guest Requests ($(($_.Exception.Message -split "`r?`n")[0]))." -ForegroundColor Yellow
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "Set it by hand: Guest Requests > List settings > Advanced settings > Create and Edit access = 'Create items and edit items that were created by the user'. ($(($_.Exception.Message -split "`r?`n")[0]))"
+    }
+}
+
 # Gives the service account its access to the requests site: OWNER and MEMBER of the
 # Microsoft 365 group (owner does not imply member, and the approval Logic App's delegated
 # connections and the Teams welcome message run as this account and need actual access), and site collection
@@ -4120,12 +4150,15 @@ if (-not $SkipSharepointSite) {
     RecordDeployStatus -Component "SharePoint site + PnP template" -Status 'OK'
     GrantServiceAccountAccess
     EnsureRequestersGroup
+    EnsureGuestRequestsItemSecurity
 }
 else {
     # If we're skipping site creation/configuration, we need to get the list ids
     Write-Host "Skipping SharePoint site creation" -ForegroundColor Yellow
     RecordDeployStatus -Component "SharePoint site + PnP template" -Status 'SKIPPED'
     ConnectPnP $requestsSiteUrl
+    # A security setting, so it is applied even when the site step is skipped
+    EnsureGuestRequestsItemSecurity
     $context = Get-PnPContext
     
     $siteRequestsList = Get-PnPList $requestsListName
