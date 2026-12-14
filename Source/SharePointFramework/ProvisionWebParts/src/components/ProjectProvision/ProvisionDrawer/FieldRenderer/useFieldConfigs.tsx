@@ -8,7 +8,7 @@ import { ProjectProvisionContext } from '../../context'
 import { SiteType } from '../SiteType'
 import { IFieldConfig } from './types'
 import { ISpaceNames } from '../../resolveSpaceNames'
-import { isGuestFieldHidden } from '../../guestField'
+import { isExternalSharingFieldHidden, isGuestFieldHidden } from '../../externalSharing'
 import {
   getRegionalTitle,
   IRegionalOption,
@@ -332,15 +332,21 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
     ]
   }
 
+  const typeAllowsExternalSharing = !!params.enableExternalSharing
+  const externalSharingHidden = isExternalSharingFieldHidden(
+    params.getField,
+    typeAllowsExternalSharing
+  )
+
   configs.externalSharing = {
-    hidden: params.getField('externalSharing')?.hidden || !params.enableExternalSharing,
+    hidden: externalSharingHidden,
     onRender: (field) => (
       <FieldContainer
         iconName={field.iconName}
         label={field.displayName}
         description={field.description}
         required={field.required}
-        hidden={params.getField('externalSharing')?.hidden || !params.enableExternalSharing}>
+        hidden={externalSharingHidden}>
         <Switch
           checked={!!context.column.get('externalSharing')}
           onChange={(_, data) => {
@@ -353,7 +359,10 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
   }
 
   configs.guest = {
-    hidden: isGuestFieldHidden(params.getField, context.column.get('externalSharing'))
+    hidden: isGuestFieldHidden(params.getField, {
+      typeAllowsExternalSharing,
+      externalSharing: !!context.column.get('externalSharing')
+    })
   }
 
   // The field is already hidden in getField when there are no classes to offer -

@@ -180,7 +180,7 @@ De kan ikke eksplisitt gjøre et felt synlig eller valgfritt dersom grunnkonfigu
 | Teamify                                         | Tvunget på for typen `Microsoft Teams Team`; ellers type- eller brukerstyrt.                                             |
 | Teams-mal                                       | Vises når Teams er aktivert og `showTeamTemplateField` er sann.                                                          |
 | Ekstern deling                                  | Krever at valgt type tillater ekstern deling.                                                                            |
-| Gjester                                         | Vises når ekstern deling er valgt.                                                                                       |
+| Gjester                                         | Vises når ekstern deling er valgt og feltet ikke er skjult. Gjestene sendes bare når feltet vises.                       |
 | Sensitivitets-, bibliotek- og oppbevaringsmerke | Krever tilhørende globale aktiveringsinnstilling.                                                                        |
 | Utløpsdato                                      | Krever `EnableExpirationDate`.                                                                                           |
 | Lesetilgangsgruppe                              | Krever `EnableReadOnlyGroup` og en feltdefinisjon som ikke er skjult.                                                    |
@@ -246,7 +246,7 @@ Personfeltene fjernes fra det første `add`-kallet og skrives etterpå med `vali
 | `MinimumOwners`                  | Minimum antall eiere; ugyldig verdi faller tilbake til 1.                   |
 | `UseNamingConventions`           | `true`: Teams-mal, type, global; prefiks og suffiks også i visningsnavnet.  |
 | `NamingConvention`               | Global prefiks- og suffikstekst. Attributtkolonnene brukes ikke.            |
-| `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
+| `EnableExternalSharingByDefault` | Standard for ekstern deling, bare for typer med `External Sharing` = Yes.   |
 | `DefaultLCID`                    | `LCID` i bestillingen. Mangler eller ugyldig verdi gir 1044.                |
 | `DefaultTimeZone`                | `TimeZoneId` i bestillingen. Mangler eller ugyldig verdi gir 4.             |
 | `SiteClassifications`            | Kommaseparerte klasser for feltet Klassifisering; tom verdi skjuler feltet. |

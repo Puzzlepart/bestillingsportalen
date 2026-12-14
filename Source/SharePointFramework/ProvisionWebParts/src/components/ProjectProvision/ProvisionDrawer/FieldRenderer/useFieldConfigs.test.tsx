@@ -151,5 +151,12 @@ describe('useFieldConfigs', () => {
     it('is hidden when the field for external sharing is hidden', () => {
       expect(renderConfigs(createParams(['externalSharing'])).guest.hidden).toBe(true)
     })
+
+    it('is hidden for a type with External Sharing = No, also when external sharing is on', () => {
+      const params = { ...createParams(), enableExternalSharing: false }
+      const configs = renderConfigs(params)
+      expect(configs.externalSharing.hidden).toBe(true)
+      expect(configs.guest.hidden).toBe(true)
+    })
   })
 })

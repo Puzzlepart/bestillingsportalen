@@ -4,10 +4,16 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 ## Uutgitt
 
+### Viktig før oppgradering
+
+- **Typer uten ekstern deling ber ikke lenger om ekstern deling**: Med `EnableExternalSharingByDefault` = `true` ba bestillinger av typer med `External Sharing` = No likevel om ekstern deling, og områdene fikk ekstern deling. Nå ber disse bestillingene ikke om det. Skal en type ha ekstern deling, setter dere `External Sharing` til Yes på typen i `Provisioning Types`. Se Feilrettinger nedenfor.
+
 ### Feilrettinger
 
 - **Feltet Gjest(er) ble vist selv om det var skjult**: Var feltet skjult med «Skjul felt» under **Konfigurer felter** i webdelen, viste skjemaet det likevel når bestilleren slo på «Tillat eksterne gjester». Skjemaet sjekket bare om feltet for ekstern deling var skjult, ikke feltet Gjest(er). Nå er Gjest(er) skjult når feltet er skjult under **Konfigurer felter** eller **Konfigurer typer**, uansett hva bestilleren velger for ekstern deling. Det gjelder også i Teams-appen, der feltet skjules med `hidden` i `TeamsAppConfig.json`. Er feltet synlig, virker skjemaet som før: feltet vises når bestilleren slår på «Tillat eksterne gjester».
   - **Gjestene sendes bare når feltet vises:** Bestillingen får gjester i `Guests` bare når Gjest(er) vises i skjemaet. Har bestilleren valgt gjester og så byttet til en type der feltet er skjult, blir gjestene ikke sendt.
+- **Gjest(er) ble vist for typer uten ekstern deling**: Med `EnableExternalSharingByDefault` = `true` ble «Tillat eksterne gjester» slått på for alle typer, også for typer med `External Sharing` = No. Valget var skjult, men feltet Gjest(er) ble vist, og bestillingen ba om ekstern deling (`ExternalSharingRequired`). Nå er Gjest(er) skjult for slike typer, og bestillingen ber ikke om ekstern deling. For typer med `External Sharing` = Yes gjelder standardverdien som før, også når valget er skjult under **Konfigurer felter**. Beskrivelsen av `External Sharing` i [Provisioning Types](./Provisioning-types.md) og [Datalagre](./Data-stores.md) er oppdatert.
+- **Et påkrevd Gjest(er)-felt stoppet innsendingen**: Var Gjest(er) satt som påkrevd, kunne bestillingen ikke sendes før bestilleren hadde slått på ekstern deling og lagt til en gjest. Skjemaet krevde en verdi i feltet også mens feltet var skjult. Var `EnableExternalSharingByDefault` `false`, kunne bestillinger av typer med `External Sharing` = No ikke sendes inn i det hele tatt. Nå gjelder kravet bare når feltet vises.
 
 ## 1.3.0 - 14.12.2026
 
