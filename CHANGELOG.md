@@ -18,14 +18,6 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **`Test-Installation.ps1`** advarer når innholdsgodkjenning eller elementnivåtillatelser mangler, og når andre enn eierne og medlemmene av området har `Edit` eller mer på listen. Den lister også bestillinger som har status `Approved`, men ikke er godkjent i listen. Testbestillingen med `-TestProvision` sendes alltid inn som `Submitted`.
   - **Oppgradering:** Eksisterende bestillinger endres ikke. Godkjenninger som var i gang under oppgraderingen, må godkjennes i listen eller sendes inn på nytt. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-bare-godkjente-bestillinger-provisjoneres).
   - **Mer informasjon:** Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres) og [Datatilgang og sikkerhet](./Data-access-security.md#tilgang-til-bestillingene-i-provisioning-requests).
-
-### Viktig før oppgradering
-
-- **Forretningsenheter er fjernet**: Oppgraderingen sletter listen `Business Units`. Har dere lagt inn godkjennere der, noter dem og legg dem inn i `ApproverEmail` etter oppgraderingen. Listen havner i papirkurven, og innholdet lagres i en CSV-fil. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
-- **Bare eiere av et område kan invitere gjester til det**: Bare eiere av området kan invitere gjester med webdelen Gjesteinvitasjon, og `AddGuestToSite` avviser forespørsler fra andre. Andre brukere av området ser en melding om at bare eiere kan invitere gjester. Innstillingen «Hvem kan invitere gjester» er fjernet. Har en side innstillingen «Eiere og medlemmer» eller «Alle med tilgang til området», kan bare eierne invitere gjester etter oppgraderingen. Gi beskjed til dem som bruker webdelen i dag. Se [Sikkerhet](#sikkerhet).
-
-### Sikkerhet
-
 - **Gjesteinvitasjon: en bruker kunne gi en ekstern konto tilgang til et hvilket som helst område** ([GHSA-gh2j-hpwr-4jjg](https://github.com/Puzzlepart/bestillingsportalen/security/advisories/GHSA-gh2j-hpwr-4jjg)): En bruker med Bidra på `Guest Requests` kunne legge en forespørsel rett i listen, utenom webdelen. `AddGuestToSite` ga da gjesten tilgangen som sto i elementet, også Full kontroll, på områder brukeren selv ikke hadde tilgang til. Den eneste kontrollen av hvem som kunne invitere, lå i webdelen. Alle som bruker webdelen, trenger Bidra på listen, så i praksis gjaldt dette mange eller alle ansatte.
   - **Kontroll på serversiden:** `AddGuestToSite` leser forespørselen selv og gir bare tilgang når den som opprettet elementet, eier målområdet. Eier betyr administrator for områdesamlingen, medlem av eiergruppen eller eier av Microsoft 365-gruppen. Den som opprettet elementet, er feltet `Author`, som SharePoint setter. `RequestedBy` godtas bare når det er samme person.
   - **Ingen administrative rettigheter for gjester:** Runbooken avviser Full kontroll og andre tillatelsesnivåer som gir rett til å administrere tillatelser, området eller underområder. Den legger heller ikke gjester i eiergruppen eller i grupper som har slike rettigheter på området eller på en liste.
@@ -39,6 +31,11 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **Samme rettelse i to andre filtre:** Sponsoroppslaget i `ProcessGuests` bruker e-postadressen fra brukerprofilen til den som opprettet elementet. `CheckSiteExists` søker etter områdeadressen fra feltet `SiteURL` i bestillingen, som bestilleren kan skrive. Der kunne et anførselstegn bare endre svaret på om adressen er i bruk.
   - **Adresser med apostrof eller plusstegn virker nå:** Gjester og sponsorer med adresser som `o'brien@…` eller `ola+prosjekt@…` blir funnet. Før feilet søket, eller det lette etter feil adresse.
   - **Etter oppgradering:** Se etter elementer i `Guest Requests` der `Title` inneholder `'` eller `%27` og `GuestId` har en verdi. Med slike tegn feilet søket før, så en verdi i `GuestId` tyder på at filteret er endret. Sjekk sponsorene til brukeren med denne ID-en i Entra ID, og fjern sponsorer som ikke skal være der.
+
+### Viktig før oppgradering
+
+- **Forretningsenheter er fjernet**: Oppgraderingen sletter listen `Business Units`. Har dere lagt inn godkjennere der, noter dem og legg dem inn i `ApproverEmail` etter oppgraderingen. Listen havner i papirkurven, og innholdet lagres i en CSV-fil. Se [Oppgradere til 1.3.0](./Upgrade.md#oppgradere-til-130-det-som-ikke-brukes-fjernes).
+- **Bare eiere av et område kan invitere gjester til det**: Bare eiere av området kan invitere gjester med webdelen Gjesteinvitasjon, og `AddGuestToSite` avviser forespørsler fra andre. Andre brukere av området ser en melding om at bare eiere kan invitere gjester. Innstillingen «Hvem kan invitere gjester» er fjernet. Har en side innstillingen «Eiere og medlemmer» eller «Alle med tilgang til området», kan bare eierne invitere gjester etter oppgraderingen. Gi beskjed til dem som bruker webdelen i dag. Se [Sikkerhet](#sikkerhet).
 
 ### Ny funksjonalitet
 
