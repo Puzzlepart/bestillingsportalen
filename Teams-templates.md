@@ -132,6 +132,9 @@ For å bruke denne funksjonaliteten, følg stegene nedenfor.
 
 Webdelen sender `Template Id` med bestillingen. Når malen ikke er Standard, kloner provisjoneringen teamet med denne ID-en.
 
+> [!NOTE]
+> Fra 1.3.0 slår `ProcessProvisionRequest` opp malen i `Teams Templates` (steget `Resolve_Teams_template`). Bestillingen viser til malen med `Template Id`. Teamet som klones, er alltid `Template Id` fra raden i listen, ikke verdien på bestillingen. Er `Admin Center Template` satt til `Yes`, opprettes teamet fra Admin Center-malen i `Template Id`. Står malen ikke i listen, får bestillingen status `Space Creation Failed`. Sluttbrukere skal bare ha lesetilgang til `Teams Templates`, fordi listen bestemmer hvilke team som kan klones (sikkerhetsmeldingen GHSA-hqv3-3828-74v5).
+
 ![Creating template for cloning team screenshot](./Images/CloneTeamsTemplate.png)
 
 Malen er nå klar til bruk. Når en bruker sender inn en bestilling som godkjennes, vil teamet klones og settes opp som et nytt team.

@@ -34,6 +34,10 @@
             "defaultvalue": "",
             "type": "string"
         },
+        "teamsTemplatesListId": {
+            "defaultvalue": "",
+            "type": "string"
+        },
         "tenantName": {
             "defaultvalue": "",
             "type": "string"
@@ -299,6 +303,201 @@
                             "type": "Scope",
                             "description": "Reads the optional DefaultTeamSettings setting before anything is created, so an invalid value fails the request instead of leaving a half-configured team."
                         },
+                        "Resolve_Teams_template": {
+                            "type": "Scope",
+                            "runAfter": {
+                                "Validate_DefaultTeamSettings": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "description": "GHSA-hqv3-3828-74v5: the team template and the team to clone are looked up in the 'Teams Templates' list, which only administrators can edit. The request's TeamsTemplate only says which row is meant (its Template Id). A value that is not in the list stops the request before anything is created, so a requester cannot have any other team cloned. The request's own AdminCenterTemplate column is not used.",
+                            "actions": {
+                                "Check_if_a_Teams_template_is_requested": {
+                                    "runAfter": {},
+                                    "type": "If",
+                                    "expression": {
+                                        "and": [
+                                            {
+                                                "or": [
+                                                    {
+                                                        "equals": [
+                                                            "@triggerBody()?['Teamify']",
+                                                            "@true"
+                                                        ]
+                                                    },
+                                                    {
+                                                        "equals": [
+                                                            "@triggerBody()?['SpaceTypeInternal']",
+                                                            "Microsoft Teams Team"
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "not": {
+                                                    "equals": [
+                                                        "@toLower(trim(coalesce(triggerBody()?['TeamsTemplate'], '')))",
+                                                        ""
+                                                    ]
+                                                }
+                                            },
+                                            {
+                                                "not": {
+                                                    "equals": [
+                                                        "@toLower(trim(coalesce(triggerBody()?['TeamsTemplate'], '')))",
+                                                        "standard"
+                                                    ]
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    "description": "Only a team can have a template. For other space types the value is ignored, so a group is never cloned from a team.",
+                                    "actions": {
+                                        "Get_Teams_templates": {
+                                            "runAfter": {},
+                                            "type": "ApiConnection",
+                                            "inputs": {
+                                                "host": {
+                                                    "connection": {
+                                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                    }
+                                                },
+                                                "method": "get",
+                                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('teamsTemplatesListId'),variables('singlequote'),'))}/items')]",
+                                                "queries": {
+                                                    "$top": 5000
+                                                }
+                                            },
+                                            "description": "All rows, filtered below: the requested value is never put in an OData filter."
+                                        },
+                                        "Filter_Teams_templates_by_requested_template": {
+                                            "runAfter": {
+                                                "Get_Teams_templates": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "Query",
+                                            "inputs": {
+                                                "from": "@coalesce(body('Get_Teams_templates')?['value'], json('[]'))",
+                                                "where": "@equals(toLower(trim(coalesce(item()?['TemplateId'], ''))), toLower(trim(coalesce(triggerBody()?['TeamsTemplate'], ''))))"
+                                            }
+                                        },
+                                        "Check_if_the_Teams_template_was_found": {
+                                            "runAfter": {
+                                                "Filter_Teams_templates_by_requested_template": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "If",
+                                            "expression": {
+                                                "equals": [
+                                                    "@length(body('Filter_Teams_templates_by_requested_template'))",
+                                                    0
+                                                ]
+                                            },
+                                            "actions": {
+                                                "Update_status_to_Space_Creation_Failed_-_unknown_Teams_template": {
+                                                    "runAfter": {},
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "PATCH",
+                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                        "body": {
+                                                            "Status": {
+                                                                "Value": "Space Creation Failed"
+                                                            },
+                                                            "StatusReason": "The Teams template '@{triggerBody()?['TeamsTemplate']}' is not in the Teams Templates list. Nothing was created. Choose one of the templates in the list and submit the request again.",
+                                                            "Teamify": "@triggerBody()?['Teamify']",
+                                                            "Title": "@triggerBody()?['Title']"
+                                                        }
+                                                    }
+                                                },
+                                                "Terminate_-_unknown_Teams_template": {
+                                                    "runAfter": {
+                                                        "Update_status_to_Space_Creation_Failed_-_unknown_Teams_template": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "Terminate",
+                                                    "inputs": {
+                                                        "runStatus": "Failed",
+                                                        "runError": {
+                                                            "message": "The requested Teams template is not in the Teams Templates list."
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "else": {
+                                                "actions": {
+                                                    "Check_if_the_Teams_template_is_an_Admin_Center_template": {
+                                                        "runAfter": {},
+                                                        "type": "If",
+                                                        "expression": {
+                                                            "equals": [
+                                                                "@first(body('Filter_Teams_templates_by_requested_template'))?['AdminCenterTemplate']",
+                                                                "@true"
+                                                            ]
+                                                        },
+                                                        "actions": {
+                                                            "Set_TeamsTemplateSource_variable_-_template": {
+                                                                "runAfter": {},
+                                                                "type": "SetVariable",
+                                                                "inputs": {
+                                                                    "name": "TeamsTemplateSource",
+                                                                    "value": "template"
+                                                                }
+                                                            },
+                                                            "Set_TeamsTemplateId_variable_-_template": {
+                                                                "runAfter": {
+                                                                    "Set_TeamsTemplateSource_variable_-_template": [
+                                                                        "Succeeded"
+                                                                    ]
+                                                                },
+                                                                "type": "SetVariable",
+                                                                "inputs": {
+                                                                    "name": "TeamsTemplateId",
+                                                                    "value": "@{trim(coalesce(first(body('Filter_Teams_templates_by_requested_template'))?['TemplateId'], ''))}"
+                                                                }
+                                                            }
+                                                        },
+                                                        "else": {
+                                                            "actions": {
+                                                                "Set_TeamsTemplateSource_variable_-_clone": {
+                                                                    "runAfter": {},
+                                                                    "type": "SetVariable",
+                                                                    "inputs": {
+                                                                        "name": "TeamsTemplateSource",
+                                                                        "value": "clone"
+                                                                    }
+                                                                },
+                                                                "Set_TeamsTemplateId_variable_-_clone": {
+                                                                    "runAfter": {
+                                                                        "Set_TeamsTemplateSource_variable_-_clone": [
+                                                                            "Succeeded"
+                                                                        ]
+                                                                    },
+                                                                    "type": "SetVariable",
+                                                                    "description": "For a clone row, Template Id holds the group id of the team to clone, as Teams-templates.md describes.",
+                                                                    "inputs": {
+                                                                        "name": "TeamsTemplateId",
+                                                                        "value": "@{trim(coalesce(first(body('Filter_Teams_templates_by_requested_template'))?['TemplateId'], ''))}"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
                         "Check_if_space_exists": {
                             "actions": {
                                 "Check_response": {
@@ -412,7 +611,7 @@
                                 }
                             },
                             "runAfter": {
-                                "Validate_DefaultTeamSettings": [
+                                "Resolve_Teams_template": [
                                     "Succeeded"
                                 ]
                             },
@@ -620,7 +819,7 @@
                                                                             "type": "SetVariable",
                                                                             "inputs": {
                                                                                 "name": "TeamsTemplateOperation",
-                                                                                "value": "@triggerBody()?['TeamsTemplate']"
+                                                                                "value": "@variables('TeamsTemplateId')"
                                                                             }
                                                                         }
                                                                     }
@@ -629,8 +828,8 @@
                                                                     "and": [
                                                                         {
                                                                             "equals": [
-                                                                                "@empty(triggerBody()?['TeamsTemplate'])",
-                                                                                "@true"
+                                                                                "@variables('TeamsTemplateSource')",
+                                                                                "standard"
                                                                             ]
                                                                         }
                                                                     ]
@@ -693,9 +892,17 @@
                                                         "and": [
                                                             {
                                                                 "equals": [
-                                                                    "@triggerBody()?['TeamsTemplate']",
+                                                                    "@variables('TeamsTemplateSource')",
                                                                     "standard"
                                                                 ]
+                                                            },
+                                                            {
+                                                                "not": {
+                                                                    "equals": [
+                                                                        "@trim(coalesce(triggerBody()?['TeamsTemplate'], ''))",
+                                                                        ""
+                                                                    ]
+                                                                }
                                                             }
                                                         ]
                                                     },
@@ -1124,7 +1331,7 @@
                                                         "content-type": "application/json"
                                                     },
                                                     "method": "POST",
-                                                    "uri": "@{variables('GraphURL')}/teams/@{triggerBody()?['TeamsTemplate']}/clone"
+                                                    "uri": "@{variables('GraphURL')}/teams/@{encodeURIComponent(variables('TeamsTemplateId'))}/clone"
                                                 }
                                             },
                                             "Set_TeamsTemplateOperation_variable_-_clone_team": {
@@ -1203,29 +1410,15 @@
                                         }
                                     },
                                     "expression": {
-                                        "or": [
-                                            {
-                                                "equals": [
-                                                    "@triggerBody()?['TeamsTemplate']",
-                                                    "standard"
-                                                ]
-                                            },
-                                            {
-                                                "equals": [
-                                                    "@empty(triggerBody()?['TeamsTemplate'])",
-                                                    "@true"
-                                                ]
-                                            },
-                                            {
-                                                "equals": [
-                                                    "@triggerBody()?['AdminCenterTemplate']",
-                                                    "@true"
-                                                ]
-                                            }
-                                        ]
+                                        "not": {
+                                            "equals": [
+                                                "@variables('TeamsTemplateSource')",
+                                                "clone"
+                                            ]
+                                        }
                                     },
                                     "type": "If",
-                                    "description": "Check if we should create an Office 365 Group or a Teams Team from a standard template (no template) or a template defined in the admin center."
+                                    "description": "Create an Office 365 Group (and a team from the standard setup or an Admin Center template), or clone a team. Decided by Resolve_Teams_template from the 'Teams Templates' list, not by the request."
                                 }
                             },
                             "runAfter": {
@@ -2771,7 +2964,7 @@
                         },
                         "Get_service_account_user_profile": {
                             "runAfter": {
-                                "Initialize_CommunityID_variable": [
+                                "Initialize_TeamsTemplateId_variable": [
                                     "Succeeded"
                                 ]
                             },
@@ -3791,6 +3984,42 @@
                                     {
                                         "name": "CommunityID",
                                         "type": "string"
+                                    }
+                                ]
+                            }
+                        },
+                        "Initialize_TeamsTemplateSource_variable": {
+                            "runAfter": {
+                                "Initialize_CommunityID_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "InitializeVariable",
+                            "description": "How the team is created, from Resolve_Teams_template: standard, template (Admin Center template) or clone.",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "TeamsTemplateSource",
+                                        "type": "string",
+                                        "value": "standard"
+                                    }
+                                ]
+                            }
+                        },
+                        "Initialize_TeamsTemplateId_variable": {
+                            "runAfter": {
+                                "Initialize_TeamsTemplateSource_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "InitializeVariable",
+                            "description": "The Admin Center template id, or the id of the team to clone, from the 'Teams Templates' list - never from the request.",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "TeamsTemplateId",
+                                        "type": "string",
+                                        "value": ""
                                     }
                                 ]
                             }
@@ -6139,8 +6368,171 @@
                                 "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
                             }
                         },
-                        "Update_status_to_Space_Creation": {
+                        "Verify_approval": {
+                            "type": "Scope",
                             "runAfter": {},
+                            "description": "GHSA-hqv3-3828-74v5: only requests an approver has approved are provisioned. Status is a field the requester can edit, so it is not enough on its own. Content approval on 'Provisioning Requests' means only approvers can set the approval status to Approved, and every other change sets it back to Pending. The request is read again here over SharePoint REST, because the trigger output can be older than the latest change and _ModerationStatus is a number there (0 = Approved) in every site language. Nothing has been written to the request or created yet.",
+                            "actions": {
+                                "Get_content_approval_setting": {
+                                    "runAfter": {},
+                                    "type": "ApiConnection",
+                                    "inputs": {
+                                        "host": {
+                                            "connection": {
+                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                            }
+                                        },
+                                        "method": "post",
+                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/httprequest')]",
+                                        "body": {
+                                            "method": "GET",
+                                            "uri": "[concat('_api/web/lists(guid',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),')?$select=EnableModeration')]",
+                                            "headers": {
+                                                "Accept": "application/json;odata=nometadata",
+                                                "Content-Type": "application/json;odata=nometadata"
+                                            }
+                                        }
+                                    },
+                                    "description": "Content approval must be on for the list. Without it every item has _ModerationStatus 0, and the check below would let anything through."
+                                },
+                                "Get_request_approval_status": {
+                                    "runAfter": {
+                                        "Get_content_approval_setting": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "ApiConnection",
+                                    "inputs": {
+                                        "host": {
+                                            "connection": {
+                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                            }
+                                        },
+                                        "method": "post",
+                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/httprequest')]",
+                                        "body": {
+                                            "method": "GET",
+                                            "uri": "[concat('_api/web/lists(guid',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),')/items(@{triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),']})?$select=Status,Modified,OData__ModerationStatus')]",
+                                            "headers": {
+                                                "Accept": "application/json;odata=nometadata",
+                                                "Content-Type": "application/json;odata=nometadata"
+                                            }
+                                        }
+                                    },
+                                    "description": "The request as it is now: Status, Modified and the content approval status (_ModerationStatus: 0 Approved, 1 Rejected, 2 Pending, 3 Draft, 4 Scheduled)."
+                                },
+                                "Check_if_the_request_is_approved": {
+                                    "runAfter": {
+                                        "Get_request_approval_status": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "If",
+                                    "expression": {
+                                        "and": [
+                                            {
+                                                "equals": [
+                                                    "@body('Get_content_approval_setting')?['EnableModeration']",
+                                                    true
+                                                ]
+                                            },
+                                            {
+                                                "equals": [
+                                                    "@coalesce(body('Get_request_approval_status')?['OData__ModerationStatus'], -1)",
+                                                    0
+                                                ]
+                                            },
+                                            {
+                                                "equals": [
+                                                    "@body('Get_request_approval_status')?['Status']",
+                                                    "Approved"
+                                                ]
+                                            },
+                                            {
+                                                "equals": [
+                                                    "@ticks(coalesce(body('Get_request_approval_status')?['Modified'], '1900-01-01T00:00:00Z'))",
+                                                    "@ticks(triggerBody()?['Modified'])"
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    "description": "Approved by an approver (ProcessApprovalRequest or an approver in the list), Status still Approved, and the request has not changed since the trigger read it. Every later step reads the request from the trigger output, so that output must be the approved version. If the request changed after the trigger read it, this run stops: the change starts a run of its own with the new version. Otherwise stop before anything is created.",
+                                    "actions": {},
+                                    "else": {
+                                        "actions": {
+                                            "Check_if_content_approval_is_turned_off": {
+                                                "runAfter": {},
+                                                "type": "If",
+                                                "expression": {
+                                                    "not": {
+                                                        "equals": [
+                                                            "@body('Get_content_approval_setting')?['EnableModeration']",
+                                                            true
+                                                        ]
+                                                    }
+                                                },
+                                                "description": "A configuration error, not a request that is waiting: no request can be provisioned until content approval is on. Tell the requester and the administrators why.",
+                                                "actions": {
+                                                    "Update_status_to_Space_Creation_Failed_-_content_approval_off": {
+                                                        "runAfter": {},
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "PATCH",
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                            "body": {
+                                                                "Status": {
+                                                                    "Value": "Space Creation Failed"
+                                                                },
+                                                                "StatusReason": "Content approval is not turned on for the Provisioning Requests list, so it cannot be verified that this request was approved. Nothing was created. An administrator must run deploy.ps1 -Upgrade (see Upgrade.md) and then approve the request again.",
+                                                                "Teamify": "@triggerBody()?['Teamify']",
+                                                                "Title": "@triggerBody()?['Title']"
+                                                            }
+                                                        }
+                                                    },
+                                                    "Terminate_-_content_approval_off": {
+                                                        "runAfter": {
+                                                            "Update_status_to_Space_Creation_Failed_-_content_approval_off": [
+                                                                "Succeeded"
+                                                            ]
+                                                        },
+                                                        "type": "Terminate",
+                                                        "inputs": {
+                                                            "runStatus": "Failed",
+                                                            "runError": {
+                                                                "message": "Content approval is not turned on for the Provisioning Requests list - run deploy.ps1 -Upgrade."
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "else": {
+                                                    "actions": {
+                                                        "Terminate_-_not_approved": {
+                                                            "runAfter": {},
+                                                            "type": "Terminate",
+                                                            "description": "Status is Approved, but no approver has approved the request (or it has changed since). This is what happens when someone sets Status to Approved in the list. The request is left as it is.",
+                                                            "inputs": {
+                                                                "runStatus": "Cancelled"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "Update_status_to_Space_Creation": {
+                            "runAfter": {
+                                "Verify_approval": [
+                                    "Succeeded"
+                                ]
+                            },
                             "type": "ApiConnection",
                             "inputs": {
                                 "body": {
@@ -6220,6 +6612,70 @@
                             },
                             "runAfter": {
                                 "Validate_DefaultTeamSettings": [
+                                    "Failed",
+                                    "TimedOut"
+                                ]
+                            }
+                        },
+                        "Handle_Error_Resolve_Teams_template": {
+                            "type": "Scope",
+                            "actions": {
+                                "Filter_failed_actions_Resolve_Teams_template": {
+                                    "type": "Query",
+                                    "inputs": {
+                                        "from": "@result('Resolve_Teams_template')",
+                                        "where": "@equals(item()?['status'], 'Failed')"
+                                    },
+                                    "runAfter": {}
+                                },
+                                "Compose_error_message_Resolve_Teams_template": {
+                                    "type": "Compose",
+                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Resolve_Teams_template'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_actions_Resolve_Teams_template'))?['error']?['message'], first(body('Filter_failed_actions_Resolve_Teams_template'))?['code'], 'no error detail available'))}",
+                                    "runAfter": {
+                                        "Filter_failed_actions_Resolve_Teams_template": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                },
+                                "Update_status_to_Space_Creation_Failed_Resolve_Teams_template": {
+                                    "type": "ApiConnection",
+                                    "inputs": {
+                                        "host": {
+                                            "connection": {
+                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                            }
+                                        },
+                                        "method": "PATCH",
+                                        "body": {
+                                            "Status": {
+                                                "Value": "Space Creation Failed"
+                                            },
+                                            "StatusReason": "Could not look up the Teams template in the Teams Templates list: @{outputs('Compose_error_message_Resolve_Teams_template')}",
+                                            "Teamify": "@triggerBody()?['Teamify']",
+                                            "Title": "@triggerBody()?['Title']"
+                                        },
+                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]"
+                                    },
+                                    "runAfter": {
+                                        "Compose_error_message_Resolve_Teams_template": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                },
+                                "Terminate_Resolve_Teams_template": {
+                                    "type": "Terminate",
+                                    "inputs": {
+                                        "runStatus": "Failed"
+                                    },
+                                    "runAfter": {
+                                        "Update_status_to_Space_Creation_Failed_Resolve_Teams_template": [
+                                            "Succeeded"
+                                        ]
+                                    }
+                                }
+                            },
+                            "runAfter": {
+                                "Resolve_Teams_template": [
                                     "Failed",
                                     "TimedOut"
                                 ]

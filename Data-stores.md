@@ -8,6 +8,8 @@ Bestillingsportalen bruker en rekke SharePoint-lister for ulike formål. Nedenfo
 
 Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsportalen webdel eller Teams app. Listeelementer kan i prinsippet oppdateres av en administrator utenfor webdel/Teams app, men dette anbefales ikke siden flere felt styres av arbeidsflyten.
 
+Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere egne). Alle endringer setter godkjenningsstatusen tilbake til Venter, og bare godkjente bestillinger provisjoneres. Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
+
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
 | Title | Single line of text | Tittel på bestillingen (vises som navn på samarbeidsområdet). |

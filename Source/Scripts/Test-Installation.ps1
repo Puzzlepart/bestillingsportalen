@@ -68,9 +68,11 @@
     - The request gets the same fields as one from the web part, with the account signed
       in to SharePoint as owner and requester, a generated name ('BP-test <time>') and
       alias ('bptest<time>'), Private visibility and no guests.
-    - Approval follows the 'EnableAutoApproval' setting, like the web part: 'Approved'
-      right away when it is on, otherwise 'Submitted' - and then someone has to approve
-      the request (Teams or Approvals) while the script waits.
+    - The request is saved as 'Submitted', like from the web part. With 'EnableAutoApproval'
+      on, ProcessApprovalRequest approves it right away; otherwise someone has to approve
+      the request (Teams or Approvals) while the script waits. Either way the approval
+      goes through ProcessApprovalRequest, which also approves the request's content -
+      a request saved as 'Approved' is not provisioned (GHSA-hqv3-3828-74v5).
     - Afterwards the test space is deleted: a Microsoft 365 group is deleted (soft - it
       can be restored for 30 days, and its site goes with it), a plain site goes to the
       recycle bin. A request that never got past approval is deleted, so a late approval
@@ -1027,6 +1029,112 @@ function CheckServiceAccountSiteAdmin {
 }
 
 # ---------------------------------------------------------------------------
+# Provisioning Requests: approval and permissions (GHSA-hqv3-3828-74v5)
+# ---------------------------------------------------------------------------
+# A requester must not be able to approve a request: only content approval, which only
+# approvers can set, lets ProcessProvisionRequest provision it. deploy.ps1's
+# SecureRequestsList sets the list up; these checks show what is not in place.
+
+function GetRequestsList {
+    return Get-PnPList -Identity $requestsListName -Includes EnableModeration, DraftVersionVisibility, ReadSecurity, WriteSecurity, HasUniqueRoleAssignments -Connection $script:siteConnection -ErrorAction Stop
+}
+
+function CheckRequestsContentApproval {
+    $name = "SharePoint: content approval on '$requestsListName'"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    if (-not $list.EnableModeration) {
+        RecordCheck -Name $name -Status MISSING -Detail "Content approval is off - ProcessProvisionRequest provisions no requests, and sets them to 'Space Creation Failed'" -Fix "Run deploy.ps1 -Upgrade (SecureRequestsList turns it on), or under List settings -> Versioning settings set 'Require content approval for submitted items' to Yes. See 'Oppgradere til 1.3.0' in Upgrade.md."
+        return
+    }
+    if ("$($list.DraftVersionVisibility)" -ne 'Reader') {
+        RecordCheck -Name $name -Status WARNING -Detail "On, but draft items are only visible to '$($list.DraftVersionVisibility)' - requesters who did not create a request do not see it while it waits for approval" -Fix "Run deploy.ps1 -Upgrade, or under List settings -> Versioning settings set 'Who should see draft items' to 'Any user who can read items'."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "On - only approved requests are provisioned"
+}
+
+function CheckRequestsItemPermissions {
+    $name = "SharePoint: item-level permissions on '$requestsListName'"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    $problems = @()
+    if ($list.WriteSecurity -ne 2) { $problems += "Create and Edit access is not 'Create items and edit items that were created by the user' (WriteSecurity $($list.WriteSecurity)) - users can edit each other's requests" }
+    if ($list.ReadSecurity -ne 1) { $problems += "Read access is not 'Read all items' (ReadSecurity $($list.ReadSecurity)) - the web part cannot see other requests for the same site address" }
+    if ($problems.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail ($problems -join ' | ') -Fix "Run deploy.ps1 -Upgrade, or set it under List settings -> Advanced settings."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Read all items, create and edit own items"
+}
+
+# Edit and higher on the list for anyone other than the site's Owners and Members groups:
+# Approve Items (Design, Full Control) approves requests, Manage Lists (Edit) ignores the
+# item-level permissions and can turn content approval off. End users get Contribute.
+# Site collection admins are not role assignments and are not listed.
+function CheckRequestsEndUserPermissions {
+    $name = "SharePoint: end-user permissions on '$requestsListName'"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    $ownerGroupId = (Get-PnPGroup -AssociatedOwnerGroup -Connection $script:siteConnection -ErrorAction Stop).Id
+    $memberGroupId = (Get-PnPGroup -AssociatedMemberGroup -Connection $script:siteConnection -ErrorAction Stop).Id
+    $securable = if ($list.HasUniqueRoleAssignments) { $list } else { Get-PnPWeb -Connection $script:siteConnection -ErrorAction Stop }
+    $where = if ($list.HasUniqueRoleAssignments) { "on the list" } else { "on the site (the list inherits its permissions)" }
+
+    $elevated = @()
+    $contributors = 0
+    foreach ($assignment in (Get-PnPProperty -ClientObject $securable -Property RoleAssignments -Connection $script:siteConnection)) {
+        Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -Connection $script:siteConnection | Out-Null
+        if ($assignment.Member.Id -eq $ownerGroupId -or $assignment.Member.Id -eq $memberGroupId) { continue }
+        $roles = @($assignment.RoleDefinitionBindings)
+        $high = @($roles | Where-Object {
+                $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::ApproveItems) -or
+                $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::ManageLists)
+            } | ForEach-Object { $_.Name })
+        if ($high.Count -gt 0) {
+            $elevated += "'$($assignment.Member.Title)' ($($high -join ', '))"
+        }
+        elseif ($roles | Where-Object { $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::AddListItems) }) {
+            $contributors++
+        }
+    }
+
+    if ($elevated.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "Edit or higher $where for $($elevated -join ', ') - Edit ignores the item-level permissions and can turn content approval off, Design and Full Control can approve requests" -Fix "Give end users Contribute on the list, not Edit (Configuration-guide.md, Steg 2). deploy.ps1 -Upgrade replaces Edit with Contribute on a list with its own permissions; roles above Edit are left for you to decide."
+        return
+    }
+    if (-not $list.HasUniqueRoleAssignments) {
+        RecordCheck -Name $name -Status WARNING -Detail "The list inherits the site's permissions - only the site's members and owners can submit requests" -Fix "Break the inheritance on the list and give end users Contribute (Configuration-guide.md, Steg 2)."
+        return
+    }
+    $who = if ($contributors -gt 0) { "$contributors principal(s) with Contribute" } else { "nobody besides the site's owners and members can submit requests (Configuration-guide.md, Steg 2)" }
+    RecordCheck -Name $name -Status OK -Detail "Nobody besides the site's owners and members has Edit or higher; $who"
+}
+
+# Requests with Status Approved whose content is not approved are not provisioned: an
+# approval started before the upgrade to content approval, a request saved as Approved by
+# the old web part (EnableAutoApproval) - or a requester who set Approved themselves. Only
+# an administrator can tell which, from the version history, so this only lists them.
+function CheckRequestsAwaitingContentApproval {
+    $name = "SharePoint: approved requests waiting for content approval"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = GetRequestsList
+    if (-not $list.EnableModeration) {
+        RecordCheck -Name $name -Status SKIPPED -Detail "Content approval is off - see the check above"
+        return
+    }
+    $query = "<View><Query><Where><Eq><FieldRef Name='Status'/><Value Type='Choice'>Approved</Value></Eq></Where></Query></View>"
+    $items = @(Get-PnPListItem -List $requestsListName -Query $query -Connection $script:siteConnection -ErrorAction Stop |
+            Where-Object { $null -ne $_ -and "$($_.FieldValues['_ModerationStatus'])" -ne '0' })
+    if ($items.Count -gt 0) {
+        $ids = ($items | Select-Object -First 20 | ForEach-Object { "$($_.Id)" }) -join ', '
+        RecordCheck -Name $name -Status WARNING -Detail "$($items.Count) request(s) have Status Approved but are not approved in the list, and are not provisioned (ID: $ids)" -Fix "Open the version history of each one. If an approver approved it (ProcessApprovalRequest set Approved, Approver and ApprovedDate), approve it in the list as an owner: select it -> Approve/reject -> Approved. Otherwise set Status back to Submitted. Do not approve without checking: a requester may have set Approved themselves."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "None"
+}
+
+# ---------------------------------------------------------------------------
 # SPFx and Teams app
 # ---------------------------------------------------------------------------
 # Earlier display names per solution id: what the app catalog showed before a rename
@@ -1710,7 +1818,8 @@ function TestProvisioning {
     }
     $teamify = $typeInternal -eq 'Microsoft Teams Team' -or ("$($type.FieldValues['Teamify'])" -eq 'True')
 
-    # Approval as in the web part: 'true' (or any other value than 'false') means auto approval
+    # As ProcessApprovalRequest reads it: 'true' (or any other value than 'false') means auto
+    # approval. Only used for the messages - the request is 'Submitted' either way.
     $autoApprovalValue = ReadSetting 'EnableAutoApproval'
     $autoApproval = $autoApprovalValue -and $autoApprovalValue -cne 'false'
     $managedPath = ReadSetting 'SPOManagedPath'
@@ -1723,7 +1832,9 @@ function TestProvisioning {
     $alias = "bptest$stamp"
     $spaceTitle = "BP-test $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
     $siteUrl = "$tenantUrl/$("$managedPath".Trim('/'))/$alias"
-    $status = if ($autoApproval) { 'Approved' } else { 'Submitted' }
+    # Always Submitted, as from the web part: only ProcessApprovalRequest can approve the
+    # request's content, also with auto approval.
+    $status = 'Submitted'
 
     # The fields the web part writes (useProvisionDrawer.ts). Add-PnPListItem sets them all,
     # Owners included, in the one request that creates the item - so ProcessProvisionRequest
@@ -1763,7 +1874,7 @@ function TestProvisioning {
     }
 
     Write-Host ""
-    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner, LCID $lcid, time zone $timeZoneId - $(if ($autoApproval) { 'auto approval is on, so it goes straight to provisioning' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
+    Write-Host "Test order: '$spaceTitle' ($typeTitle) at $siteUrl, owner $owner, LCID $lcid, time zone $timeZoneId - $(if ($autoApproval) { 'auto approval is on, so ProcessApprovalRequest approves it right away' } else { 'auto approval is off, so it has to be approved (Teams or Approvals) while this waits' })." -ForegroundColor Yellow
     $created = Add-PnPListItem -List $requestsListName -Values $values -Connection $script:siteConnection -ErrorAction Stop
     $requestId = [int]$created.Id
     Write-Host "  Request $requestId added as '$status' - waiting up to $TestProvisionTimeoutMinutes min. Ctrl+C stops the script, not the order." -ForegroundColor Gray
@@ -1785,7 +1896,7 @@ function TestProvisioning {
                 $lastStatus = $current.Status
             }
             if ($current.Status -in $finalRequestStates) { break }
-            # The order is added as Submitted or Approved, so Not Submitted means
+            # The order is added as Submitted, so Not Submitted means
             # ProcessApprovalRequest could not send the approval (Approval-flow.md)
             if ($current.Status -eq 'Not Submitted') { break }
         }
@@ -1836,7 +1947,7 @@ function TestProvisioning {
                 "Nobody approved it within $TestProvisionTimeoutMinutes min. Check the ProcessApprovalRequest run history and who gets the approvals (Configuration-guide.md Steg 1) - or turn on EnableAutoApproval for the test."
             }
             elseif ($finalStatus -eq 'Approved') {
-                "Approved, but ProcessProvisionRequest never picked it up (it polls every minute). Check that the logic app is enabled and that the bestillingsportalen-spo connection is Connected."
+                "Approved, but ProcessProvisionRequest never provisioned it (it polls every minute). Check that the logic app is enabled and that the bestillingsportalen-spo connection is Connected. If its runs end as Cancelled, the request's content is not approved: see the ProcessApprovalRequest run (Set_content_approval_status) and the content approval checks above."
             }
             else {
                 "Still being provisioned - follow it in the ProcessProvisionRequest run history, or re-run with a higher -TestProvisionTimeoutMinutes."
@@ -2098,6 +2209,10 @@ try {
         ResolveServiceAccount
         RunCheck "SharePoint: service account in the site's Microsoft 365 group" { CheckServiceAccountGroup }
         RunCheck "SharePoint: service account is site collection admin" { CheckServiceAccountSiteAdmin }
+        RunCheck "SharePoint: content approval on '$requestsListName'" { CheckRequestsContentApproval }
+        RunCheck "SharePoint: item-level permissions on '$requestsListName'" { CheckRequestsItemPermissions }
+        RunCheck "SharePoint: end-user permissions on '$requestsListName'" { CheckRequestsEndUserPermissions }
+        RunCheck "SharePoint: approved requests waiting for content approval" { CheckRequestsAwaitingContentApproval }
 
         # --- SPFx ---
         RunCheck "SPFx packages" { CheckSpfxPackages }

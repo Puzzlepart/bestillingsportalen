@@ -225,7 +225,7 @@ Payloaden omfatter blant annet:
 
 Personfeltene fjernes fra det første `add`-kallet og skrives etterpå med `validateUpdateListItem`, slik at SharePoint løser principalene. Feiler dette, forsøker tjenesten å slette det ufullstendige elementet og returnerer en egen brukeroppløsningsfeil.
 
-Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `Approved`. Ellers settes de til `Submitted`. `ProcessApprovalRequest` leser samme innstilling og godkjenner automatisk `Submitted`-bestillinger som kommer inn utenom appen.
+`Status` og `Stage` settes alltid til `Submitted`, også når `EnableAutoApproval` er aktivert. Da godkjenner `ProcessApprovalRequest` bestillingen automatisk. Før 1.3.0 satte klienten `Approved` selv. Det gjør den ikke lenger, fordi bare `ProcessApprovalRequest` og eierne av området kan godkjenne en bestilling i listen (sikkerhetsmeldingen GHSA-hqv3-3828-74v5). Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
 
 ## 5. Innstillinger brukt av bestillingsflaten
 
@@ -242,7 +242,6 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `EnableExpirationDate`           | Viser eller skjuler utløpsdato.                                             |
 | `EnableReadOnlyGroup`            | Gater feltet for lesetilgangsgruppe.                                        |
 | `EnableInternalChannel`          | Gater feltet for intern kanal.                                              |
-| `EnableAutoApproval`             | Oppretter bestillingen med status `Approved` i stedet for `Submitted`.      |
 | `SPOManagedPath`                 | Brukes når foreslått URL bygges.                                            |
 | `MinimumOwners`                  | Minimum antall eiere; ugyldig verdi faller tilbake til 1.                   |
 | `UseNamingConventions`           | `true`: Teams-mal, type, global; prefiks og suffiks også i visningsnavnet.  |
@@ -308,15 +307,20 @@ Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillat
 | Hvor                                                     | Minste tillatelse | Hvorfor                                                                                                                                                                                                                             |
 | -------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Bestillingsportalen-området                              | Lese              | Tilgangskontrollen ved oppstart krever `ViewListItems`, og Teams-appen viser bare instanser brukeren kan lese. Innstillings-, type-, mal- og merkelistene leses.                                                                     |
-| `Provisioning Requests`                                  | Bidra             | `items.add` oppretter bestillingen, `validateUpdateListItem` setter personfeltene på det nye elementet (krever redigering), og elementet slettes ved brukeroppløsningsfeil og når brukeren sletter en bestilling i statusflaten. |
+| `Provisioning Requests`                                  | Bidra             | `items.add` oppretter bestillingen, `validateUpdateListItem` setter personfeltene på det nye elementet (krever redigering), og elementet slettes ved brukeroppløsningsfeil og når brukeren sletter en bestilling i statusflaten. Bare den som opprettet bestillingen, kan redigere og slette den. |
 | `Guest Requests` (kun `InviteGuests`)                    | Bidra             | Nye forespørsler legges til, og **Prøv på nytt** oppretter et nytt element og sender det gamle til papirkurven. Listen har elementnivåtillatelser, så brukerne kan bare endre og slette sine egne elementer.                           |
 | `Prosjektdata` på hub-/forelderområdet (kun ved metadata) | Bidra             | Skrives når typen har `DefaultMetadata` eller `parentMode` er aktivert. Personfelt løses med `web.ensureUser` mot hub-området, som krever mer enn lesetilgang der.                                                               |
 
-`Legg til` alene er ikke tilstrekkelig på `Provisioning Requests`: opprettelsen lykkes, men oppdateringen av personfeltene feiler, og et element uten eiere blir liggende igjen fordi oppryddingen heller ikke har rettighet til å slette. `Rediger` fungerer, men gir også rett til å administrere listen.
+`Legg til` alene er ikke tilstrekkelig på `Provisioning Requests`: opprettelsen lykkes, men oppdateringen av personfeltene feiler, og et element uten eiere blir liggende igjen fordi oppryddingen heller ikke har rettighet til å slette. Gi ikke `Rediger`: det gir også rett til å administrere listen, og da gjelder ikke elementnivåtillatelsene.
 
-Listene arver tillatelser fra området, med unntak av `PnP Templates`, `Provisioning Requests` og `Guest Requests`. `deploy.ps1` bryter arven på de to siste med en kopi av områdets tillatelser, og gir bestillergruppen Bidra der. Navnet på gruppen står i `RequestersGroup` i `Source/Scripts/FrontPage.psd1`, og funksjonen er `EnsureRequestersGroup` i `deploy.ps1`. Merk at det ikke er satt elementnivå-sikkerhet: statusflaten filtrerer på bestiller i klienten, men alle med lesetilgang kan lese alle bestillinger, og alle med Bidra kan i praksis endre eller slette andres elementer via SharePoint.
+Listene arver tillatelser fra området, med unntak av `PnP Templates`, `Provisioning Requests` og `Guest Requests`. `deploy.ps1` bryter arven på de to siste med en kopi av områdets tillatelser, og gir bestillergruppen Bidra der. Navnet på gruppen står i `RequestersGroup` i `Source/Scripts/FrontPage.psd1`, og funksjonen er `EnsureRequestersGroup` i `deploy.ps1`. `Provisioning Requests` har elementnivåtillatelser og innholdsgodkjenning fra 1.3.0:
 
-Unntaket er `Guest Requests`. Der kan brukerne bare endre og slette elementer de har opprettet selv. `deploy.ps1` setter innstillingen. Alle med lesetilgang kan fortsatt lese alle gjesteforespørsler, slik at eierne av et område ser hverandres forespørsler. Bidra på `Guest Requests` gir ikke tilgang til andre områder: `AddGuestToSite` gir bare tilgang når den som opprettet forespørselen, eier målområdet. Se [Kontroll på serversiden](#kontroll-på-serversiden).
+- Alle med lesetilgang kan lese alle bestillinger. Statusflaten filtrerer på bestiller i klienten, og duplikatkontrollen leser bestillinger fra alle brukere.
+- Brukere med Bidra kan bare redigere og slette bestillinger de har opprettet selv. En bestilling som er registrert på vegne av en annen (`RequestedBy`), kan derfor bare slettes av den som opprettet den.
+- Bare eiere og områdesamlingsadministratorer kan godkjenne en bestilling i listen. `ProcessProvisionRequest` provisjonerer bare godkjente bestillinger. Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
+- Bestillinger som venter på godkjenning, er synlige for alle som kan lese listen.
+
+`Guest Requests` har også elementnivåtillatelser: brukerne kan bare endre og slette elementer de har opprettet selv. `deploy.ps1` setter innstillingen. Alle med lesetilgang kan fortsatt lese alle gjesteforespørsler, slik at eierne av et område ser hverandres forespørsler. Bidra på `Guest Requests` gir ikke tilgang til andre områder: `AddGuestToSite` gir bare tilgang når den som opprettet forespørselen, eier målområdet. Se [Kontroll på serversiden](#kontroll-på-serversiden).
 
 ## 7. Godkjenning og provisjonering
 
@@ -331,12 +335,11 @@ sequenceDiagram
     participant Custom as CustomerSpecific
 
     User->>App: Sender bestilling
-    App->>List: Oppretter Submitted eller Approved
-    opt Ordinær godkjenning
-        List->>Flow: Ny eller endret Submitted-bestilling
-        Flow->>List: Approved eller Rejected
-    end
-    List->>Logic: Approved-bestilling oppdages
+    App->>List: Oppretter Submitted
+    List->>Flow: Ny eller endret Submitted-bestilling
+    Flow->>List: Approved eller Rejected
+    Flow->>List: Godkjenner bestillingen i listen (ved Approved)
+    List->>Logic: Approved og godkjent bestilling oppdages
     Logic->>List: Space Creation
     Logic->>Auto: Etterkonfigurer området
     Auto-->>Logic: Stegresultat
