@@ -4,7 +4,9 @@ import type {
   IGuestRequest,
   INewGuestRequest,
   M365GroupRoleStored,
-  M365GroupRoleWritable
+  M365GroupRoleWritable,
+  SPPermissionLevel,
+  SPPermissionLevelStored
 } from '../models/IGuestRequest'
 
 const SELECT = [
@@ -39,6 +41,14 @@ const EXPAND = ['RequestedBy']
  */
 const clampRole = (role: M365GroupRoleStored | undefined): M365GroupRoleWritable =>
   role === 'Owner' ? 'Member' : (role ?? 'None')
+
+/**
+ * Same for the permission level: 'Full Control' (items from before the lock)
+ * becomes 'Edit', the highest level a guest can get, since the runbook rejects it.
+ */
+const clampPermissionLevel = (
+  level: SPPermissionLevelStored | undefined
+): SPPermissionLevel | undefined => (level === 'Full Control' ? 'Edit' : level)
 
 export class GuestRequestService {
   constructor(
@@ -100,6 +110,10 @@ export class GuestRequestService {
    * existing item's status doesn't restart the workflow. Instead, we create a
    * new list item with the same payload (which fires the trigger) and recycle
    * the old failed item.
+   *
+   * Recycling is best effort: Guest Requests lets users edit and delete only
+   * the items they created, so retrying a co-owner's request leaves the old
+   * item in place. The new request is what matters.
    */
   public async retry(itemId: number): Promise<void> {
     const list = this.sp.web.lists.getByTitle(this.listTitle)
@@ -120,11 +134,19 @@ export class GuestRequestService {
       M365GroupRole: clampRole(existing.M365GroupRole),
       SPGroupAction: existing.SPGroupAction ?? 'None',
       SPGroupName: existing.SPGroupName,
-      SPPermissionLevel: existing.SPPermissionLevel,
+      SPPermissionLevel: clampPermissionLevel(existing.SPPermissionLevel),
       RequestedById: currentUserId
     }
 
     await list.items.add(payload)
-    await list.items.getById(itemId).recycle()
+    try {
+      await list.items.getById(itemId).recycle()
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `(GuestRequestService) (retry) New request created, but request ${itemId} could not be recycled:`,
+        error
+      )
+    }
   }
 }

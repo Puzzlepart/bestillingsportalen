@@ -794,8 +794,8 @@ function ConfigureSharePointSite {
             # One standard view per list. The template's view takes the title SharePoint
             # gives the standard view in the site's language ('Alle elementer'), so PnP
             # replaces that view instead of adding one more. ListViews.ps1 sets the title,
-            # keeps a view the template would replace if someone has changed it, and
-            # removes the views earlier versions of the template left behind.
+            # removes the other standard views (from earlier versions) before the template,
+            # and checks the result after it.
             $templateFile = Join-Path $packageRootPath $templatePath
             $listViewsScript = Join-Path $PSScriptRoot 'ListViews.ps1'
             $listViewsArgs = @{
@@ -1082,6 +1082,36 @@ function ConfigureFrontPage {
     }
 }
 
+# Guest Requests must use item-level permissions "edit only your own items"
+# (WriteSecurity 2). Everyone who uses the Invite guests web part needs Contribute on
+# the list, and without this setting they can change or delete other people's
+# requests. Set on every run that touches the site, also when the template is skipped,
+# so existing installations get it on -Upgrade. Users with Override List Behaviors -
+# the site owners and the service account - still edit every item, so the Logic Apps
+# are not affected. A failure is a warning with the manual steps, not a failed deploy.
+# Expects the default PnP connection on the site.
+function EnsureGuestRequestsItemSecurity {
+    $componentName = "Guest Requests: users edit only their own items"
+    try {
+        $list = Get-PnPList -Identity $guestRequestsListName -ErrorAction Stop
+        if ($null -eq $list) { throw "The list '$guestRequestsListName' was not found" }
+        $current = Get-PnPProperty -ClientObject $list -Property WriteSecurity
+        if ($current -eq 2) {
+            RecordDeployStatus -Component $componentName -Status 'OK' -Detail 'Already set'
+            return
+        }
+        $list.WriteSecurity = 2
+        $list.Update()
+        Invoke-PnPQuery
+        Write-Host "Guest Requests: users can now edit only their own items (WriteSecurity was $current)" -ForegroundColor Green
+        RecordDeployStatus -Component $componentName -Status 'OK' -Detail "Set (WriteSecurity was $current)"
+    }
+    catch {
+        Write-Host "WARN: Could not set item-level permissions on Guest Requests ($(($_.Exception.Message -split "`r?`n")[0]))." -ForegroundColor Yellow
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "Set it by hand: Guest Requests > List settings > Advanced settings > Create and Edit access = 'Create items and edit items that were created by the user'. ($(($_.Exception.Message -split "`r?`n")[0]))"
+    }
+}
+
 # Gives the service account its access to the requests site: OWNER and MEMBER of the
 # Microsoft 365 group (owner does not imply member, and the approval Logic App's delegated
 # connections and the Teams welcome message run as this account and need actual access), and site collection
@@ -1322,6 +1352,103 @@ function WriteContentApprovalUpgradeNotice {
     Write-Host "  - Test-Installation.ps1 lists the requests with Status Approved that are waiting for content approval." -ForegroundColor Yellow
     Write-Host "See 'Oppgradere til 1.3.0' in Upgrade.md." -ForegroundColor Yellow
     Write-Host ""
+}
+
+# The SharePoint group for the people who order. Administrators add users - or a group from
+# Entra ID, such as everyone in the organisation - to it, instead of giving each list its own
+# permissions. The group gets Read on the site, and Contribute on 'Provisioning Requests' and
+# 'Guest Requests': what the order and invite web parts need (see 'Tillatelser for
+# sluttbrukere' in App-teknisk-referanse.md). The owners group of the site owns it, so the
+# owners decide who is in it.
+#
+# The name, in the site's language, is RequestersGroup in FrontPage.psd1; the front page
+# links to the group by that name. A group with the name in another language in that file is
+# used as it is, so a site whose language changed does not get a second group.
+#
+# Runs on every site step where the template is applied. Answering n to the template, or -Force
+# against a site that exists, promises to leave the site untouched, so then it only says so.
+# The group is made once; after that only what is missing is added.
+# A list that inherits the site's permissions gets its own, with the site's copied, so no one
+# loses access. Nothing is ever removed. Expects the default PnP connection on the site.
+function GetRoleKinds($Securable, [int]$PrincipalId) {
+    # Get-PnPProperty returns the collection as one object: foreach enumerates it, @() would not
+    $assignments = Get-PnPProperty -ClientObject $Securable -Property RoleAssignments
+    foreach ($assignment in $assignments) {
+        Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings | Out-Null
+        if ($assignment.Member.Id -eq $PrincipalId) {
+            return @($assignment.RoleDefinitionBindings | ForEach-Object { "$($_.RoleTypeKind)" })
+        }
+    }
+    return @()
+}
+
+function EnsureRequestersGroup {
+    $componentName = "Requesters group"
+    if ($global:skipApplyTemplate) {
+        RecordDeployStatus -Component $componentName -Status 'SKIPPED' -Detail "The PnP template was not applied, so the site was left untouched. Run deploy.ps1 again and answer y, or make the group by hand (Configuration-guide.md, Steg 2)"
+        return
+    }
+    try {
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'FrontPage.psd1')
+        $web = Get-PnPWeb -Includes Language
+        $texts = $manifest.Languages[[int]$web.Language]
+        if ($null -eq $texts) { $texts = $manifest.Languages[$manifest.FallbackLanguage] }
+        $knownNames = @($manifest.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+        $roles = @(Get-PnPRoleDefinition)
+        $read = $roles | Where-Object { "$($_.RoleTypeKind)" -eq 'Reader' } | Select-Object -First 1
+        $contribute = $roles | Where-Object { "$($_.RoleTypeKind)" -eq 'Contributor' } | Select-Object -First 1
+        if (-not $read -or -not $contribute) { throw "the site has no Read or Contribute permission level" }
+    }
+    catch {
+        RecordDeployStatus -Component $componentName -Status 'FAILED' -Detail "$(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). Make the group by hand as described in Configuration-guide.md, Steg 2"
+        return
+    }
+
+    Write-Host "Checking the group for the people who order..." -ForegroundColor Yellow
+    $done = @()
+    $problems = @()
+    try {
+        $group = @(Get-PnPGroup) | Where-Object { $knownNames -contains $_.Title } | Select-Object -First 1
+        if (-not $group) {
+            $owners = Get-PnPGroup -AssociatedOwnerGroup
+            $group = New-PnPGroup -Title $texts.RequestersGroup -Description $texts.RequestersGroupDescription -Owner $owners.Title
+            $done += "made the group"
+        }
+        if ((GetRoleKinds (Get-PnPWeb) $group.Id) -notcontains 'Reader') {
+            Set-PnPWebPermission -Group $group.Title -AddRole $read.Name | Out-Null
+            $done += "$($read.Name) on the site"
+        }
+    }
+    catch {
+        RecordDeployStatus -Component $componentName -Status 'FAILED' -Detail "$(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). Make the group by hand as described in Configuration-guide.md, Steg 2"
+        return
+    }
+
+    foreach ($listName in @($requestsListName, $guestRequestsListName)) {
+        try {
+            $list = Get-PnPList -Identity $listName -Includes HasUniqueRoleAssignments -ErrorAction Stop
+            if (-not $list) { throw "the list was not found" }
+            if (-not $list.HasUniqueRoleAssignments) {
+                Set-PnPList -Identity $listName -BreakRoleInheritance -CopyRoleAssignments | Out-Null
+                $done += "own permissions on '$listName' (the site's copied)"
+            }
+            if ((GetRoleKinds $list $group.Id) -notcontains 'Contributor') {
+                Set-PnPListPermission -Identity $listName -Group $group.Title -AddRole $contribute.Name | Out-Null
+                $done += "$($contribute.Name) on '$listName'"
+            }
+        }
+        catch {
+            $problems += "'$listName': $(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.'))"
+        }
+    }
+
+    $what = if ($done.Count -gt 0) { "'$($group.Title)': $($done -join ', ')" } else { "'$($group.Title)' - already in place" }
+    if ($problems.Count -gt 0) {
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "$what. Not done: $($problems -join '; '). Give the group $($contribute.Name) on the list by hand"
+        return
+    }
+    Write-Host "Group for the people who order: $what" -ForegroundColor Green
+    RecordDeployStatus -Component $componentName -Status 'OK' -Detail $what
 }
 
 function UploadFiles ($targetFolder, $sourcePath, $sourceFolder, $libraryName) {
@@ -4183,6 +4310,8 @@ if (-not $SkipSharepointSite) {
     }
     RecordDeployStatus -Component "SharePoint site + PnP template" -Status 'OK'
     GrantServiceAccountAccess
+    EnsureRequestersGroup
+    EnsureGuestRequestsItemSecurity
     SecureRequestsList
 }
 else {
@@ -4190,6 +4319,8 @@ else {
     Write-Host "Skipping SharePoint site creation" -ForegroundColor Yellow
     RecordDeployStatus -Component "SharePoint site + PnP template" -Status 'SKIPPED'
     ConnectPnP $requestsSiteUrl
+    # A security setting, so it is applied even when the site step is skipped
+    EnsureGuestRequestsItemSecurity
     $context = Get-PnPContext
     
     $siteRequestsList = Get-PnPList $requestsListName
@@ -4244,6 +4375,7 @@ else {
     # Not part of the skipped site step either: ProcessProvisionRequest provisions no
     # requests until content approval is on (GHSA-hqv3-3828-74v5).
     SecureRequestsList
+    RecordDeployStatus -Component "Requesters group" -Status 'SKIPPED' -Detail "-SkipSharepointSite"
 }
 
 # -SharePointOnly ends here: the SharePoint-side steps of a full deployment, then out -

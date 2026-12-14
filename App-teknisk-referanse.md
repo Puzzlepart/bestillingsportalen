@@ -302,23 +302,25 @@ Synlighet i klienten er ikke tilgangskontroll. Beskytt innstillingslistene med S
 
 ### Tillatelser for sluttbrukere
 
-Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). Oppsettet er beskrevet i Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
+Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). `deploy.ps1` lager SharePoint-gruppen `Bestillingsportalen-bestillere` (`Bestillingsportalen Requesters` på engelske områder) med tillatelsene i de tre første radene. Brukerne legges inn i den, se Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
 
 | Hvor                                                     | Minste tillatelse | Hvorfor                                                                                                                                                                                                                             |
 | -------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Bestillingsportalen-området                              | Lese              | Tilgangskontrollen ved oppstart krever `ViewListItems`, og Teams-appen viser bare instanser brukeren kan lese. Innstillings-, type-, mal- og merkelistene leses.                                                                     |
 | `Provisioning Requests`                                  | Bidra             | `items.add` oppretter bestillingen, `validateUpdateListItem` setter personfeltene på det nye elementet (krever redigering), og elementet slettes ved brukeroppløsningsfeil og når brukeren sletter en bestilling i statusflaten. Bare den som opprettet bestillingen, kan redigere og slette den. |
-| `Guest Requests` (kun `InviteGuests`)                    | Bidra             | Nye forespørsler legges til, og **Prøv på nytt** oppretter et nytt element og sender det gamle til papirkurven.                                                                                                                       |
+| `Guest Requests` (kun `InviteGuests`)                    | Bidra             | Nye forespørsler legges til, og **Prøv på nytt** oppretter et nytt element og sender det gamle til papirkurven. Listen har elementnivåtillatelser, så brukerne kan bare endre og slette sine egne elementer.                           |
 | `Prosjektdata` på hub-/forelderområdet (kun ved metadata) | Bidra             | Skrives når typen har `DefaultMetadata` eller `parentMode` er aktivert. Personfelt løses med `web.ensureUser` mot hub-området, som krever mer enn lesetilgang der.                                                               |
 
 `Legg til` alene er ikke tilstrekkelig på `Provisioning Requests`: opprettelsen lykkes, men oppdateringen av personfeltene feiler, og et element uten eiere blir liggende igjen fordi oppryddingen heller ikke har rettighet til å slette. Gi ikke `Rediger`: det gir også rett til å administrere listen, og da gjelder ikke elementnivåtillatelsene.
 
-Listene arver tillatelser fra området, med unntak av `PnP Templates`. Tilgangen må derfor gis ved å bryte arv på den enkelte listen. `Provisioning Requests` har elementnivåtillatelser og innholdsgodkjenning fra 1.3.0:
+Listene arver tillatelser fra området, med unntak av `PnP Templates`, `Provisioning Requests` og `Guest Requests`. `deploy.ps1` bryter arven på de to siste med en kopi av områdets tillatelser, og gir bestillergruppen Bidra der. Navnet på gruppen står i `RequestersGroup` i `Source/Scripts/FrontPage.psd1`, og funksjonen er `EnsureRequestersGroup` i `deploy.ps1`. `Provisioning Requests` har elementnivåtillatelser og innholdsgodkjenning fra 1.3.0:
 
 - Alle med lesetilgang kan lese alle bestillinger. Statusflaten filtrerer på bestiller i klienten, og duplikatkontrollen leser bestillinger fra alle brukere.
 - Brukere med Bidra kan bare redigere og slette bestillinger de har opprettet selv. En bestilling som er registrert på vegne av en annen (`RequestedBy`), kan derfor bare slettes av den som opprettet den.
 - Bare eiere og områdesamlingsadministratorer kan godkjenne en bestilling i listen. `ProcessProvisionRequest` provisjonerer bare godkjente bestillinger. Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
 - Bestillinger som venter på godkjenning, er synlige for alle som kan lese listen.
+
+`Guest Requests` har også elementnivåtillatelser: brukerne kan bare endre og slette elementer de har opprettet selv. `deploy.ps1` setter innstillingen. Alle med lesetilgang kan fortsatt lese alle gjesteforespørsler, slik at eierne av et område ser hverandres forespørsler. Bidra på `Guest Requests` gir ikke tilgang til andre områder: `AddGuestToSite` gir bare tilgang når den som opprettet forespørselen, eier målområdet. Se [Kontroll på serversiden](#kontroll-på-serversiden).
 
 ## 7. Godkjenning og provisjonering
 
@@ -425,14 +427,14 @@ Teams-editoren validerer at konfigurasjonen er gyldig JSON, men validerer ikke e
 
 ### Klientflyt
 
-1. Webdelen kontrollerer tilgangsnivået `Owner`, `Member` eller `Anyone`.
+1. Webdelen kontrollerer at brukeren eier området: administrator for områdesamlingen eller medlem av eiergruppen.
 2. Ved åpning lastes målområdets kontekst og tilgjengelige SharePoint-grupper.
 3. E-postadresser valideres og slås opp i Graph.
 4. Felles eller per-gjest profil- og rolleverdier bygges.
 5. UI-handlingen `Preset` normaliseres til `AddToExisting`.
 6. Ett `Pending`-element opprettes i `Guest Requests` per gjest.
 
-Uautoriserte brukere får ingen synlig webdel. Dette erstatter ikke listetillatelser på den sentrale `Guest Requests`-listen.
+Brukere som ikke eier området, ser ikke webdelen. Det er bare brukergrensesnitt. Selve tilgangskontrollen gjør `AddGuestToSite`, se [Kontroll på serversiden](#kontroll-på-serversiden).
 
 ### Roller og SharePoint-grupper
 
@@ -450,6 +452,8 @@ SharePoint-gruppehandlingene er:
 - `CreateNew`
 - `Preset`, som er et UI-valg for en fast eksisterende gruppe
 
+En ny gruppe kan få tillatelsesnivået `Read`, `Contribute` eller `Edit`. Gjester kan ikke få Full kontroll. Eiergruppen og grupper med Full kontroll eller rett til å administrere tillatelser på området vises ikke i gruppevalget, og backend avviser dem. Eldre rader kan inneholde `Full Control`. Retry endrer det til `Edit`.
+
 Administrator kan styre synlighet, rekkefølge, standardhandling, standardgruppe, Visitors-gruppe, tillatelsesnivå, låsing og allow-/deny-lister for grupper.
 
 ### Standardverdier
@@ -458,7 +462,6 @@ Administrator kan styre synlighet, rekkefølge, standardhandling, standardgruppe
 | ----------------------------- | ---------------- |
 | Visningsmodus                 | Dialog           |
 | Invitasjonsmodus              | Flere gjester    |
-| Tilgangsnivå                  | Bare områdeeiere |
 | Profil per gjest              | Valgfritt        |
 | Rolle per gjest               | Valgfritt        |
 | M365-rolle                    | Gjest (`Member`) |
@@ -496,6 +499,8 @@ sequenceDiagram
         App->>List: Opprett Pending
     end
     List->>Logic: Ny Pending-rad oppdages
+    Logic->>Runbook: Kontroller forespørselen (authorizeOnly)
+    Runbook-->>Logic: Godkjent, eller Failed med årsak
     Logic->>Guests: Inviter eller finn gjest
     Guests->>List: GuestId og InviteRedeemUrl
     Logic->>Runbook: Tildel valgt tilgang
@@ -504,7 +509,21 @@ sequenceDiagram
     Logic->>User: E-post til gjesten, tilpasset tilgangen
 ```
 
-[`ProcessGuestRequest`](./Source/ARMTemplates/LogicApps/processguestrequest.json) poller nye elementer, kaller [`ProcessGuests`](./Source/ARMTemplates/LogicApps/processguests.json) og starter [`AddGuestToSite.ps1`](./Source/Runbooks/AddGuestToSite.ps1). Bestilleren registreres som sponsor i Entra ID.
+[`ProcessGuestRequest`](./Source/ARMTemplates/LogicApps/processguestrequest.json) poller nye elementer. Først kjører den [`AddGuestToSite.ps1`](./Source/Runbooks/AddGuestToSite.ps1) med `authorizeOnly = true`. Deretter kaller den [`ProcessGuests`](./Source/ARMTemplates/LogicApps/processguests.json) og kjører `AddGuestToSite` på nytt for å gi tilgangen. Den som opprettet forespørselen (`Author`), registreres som sponsor i Entra ID.
+
+#### Kontroll på serversiden
+
+Managed identityen til `AddGuestToSite` har `Sites.FullControl.All` og `Group.ReadWrite.All`. Alle som kan legge til elementer i `Guest Requests`, styrer hva et element inneholder, også utenom webdelen. Runbooken stoler derfor ikke på elementet. Den får liste-ID og element-ID fra Logic Appen, leser elementet selv og avviser forespørselen når ett av disse punktene ikke stemmer:
+
+| Kontroll | Hva runbooken krever |
+| --- | --- |
+| Elementet er uendret | Gjest, område, rolle, gruppe og tillatelsesnivå i elementet er de samme som Logic Appen leste. |
+| Den som opprettet elementet, eier området | `Author` er administrator for områdesamlingen, medlem av eiergruppen eller eier av Microsoft 365-gruppen. Medlemskap via en Entra ID-gruppe teller. «Alle» og «Alle unntatt eksterne brukere» teller ikke. |
+| `RequestedBy` er samme person | `RequestedBy` er tomt eller den som opprettet elementet. Feltet blir gjestens sponsor og vises som bestiller. |
+| Målområdet er et vanlig område | Ikke OneDrive, SharePoint-administrasjonssenteret, en app-katalog eller Bestillingsportalen-området. |
+| Ingen administrative rettigheter | Ikke `Full Control` eller et annet tillatelsesnivå med rett til å administrere tillatelser, området eller underområder. Ikke eiergruppen eller en gruppe med slike rettigheter på området eller på en liste med egne tillatelser. Mapper og filer med egne tillatelser kontrolleres ikke. |
+
+Logic Appen kjører kontrollen før gjesten inviteres. En avvist forespørsel oppretter derfor ingen gjestekonto. Elementet får status `Failed`, `ErrorMessage` viser årsaken, og Logic App-kjøringen avsluttes som `Failed`. Runbooken gjentar alle kontrollene når den gir tilgangen. Logic Appen godtar bare jobbstatus `Completed`, både for kontrollen og for tildelingen.
 
 Dersom deployment-parameteren `guestEntraGroup` er satt, legger `AddGuestToSite` hver invitert gjest til i den angitte Entra ID-gruppen. Verdien kan være gruppens objekt-ID eller et entydig visningsnavn. Feil ved gruppeoppslag eller medlemskap gjør gjesteforespørselen mislykket.
 
@@ -547,9 +566,10 @@ Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoi
 | `title`, `description`  | Webdelens overskrift og introduksjon.    |
 | `displayMode`           | Status inline eller i dialog.            |
 | `inviteMode`            | Én eller flere gjester.                  |
-| `inviteAccessLevel`     | `Owner`, `Member` eller `Anyone`.        |
 | `guestRequestSiteUrl`   | Området som inneholder `Guest Requests`. |
 | `guestRequestListTitle` | Listenavn; standard er `Guest Requests`. |
+
+Egenskapen `inviteAccessLevel` er fjernet i 1.3.0. Bare eiere av området ser webdelen. Sider som har lagret en annen verdi, viser likevel webdelen bare for eiere.
 
 ### Profil og rolle
 
@@ -788,7 +808,7 @@ Følgende punkter beskriver dagens implementasjon, ikke bare planlagt funksjon:
 6. **Teams-konfigurasjon valideres bare syntaktisk.** Ukjente eller ugyldige egenskaper kan lagres så lenge JSON-en er gyldig.
 7. **Graph-oppslagsfeil tolkes som ikke funnet.** Tillatelses- eller tjenestefeil i gjesteoppslaget kan derfor se ut som en ny bruker.
 8. **Status er ikke sanntid.** SharePoint-triggerne poller og gir forsinkelse.
-9. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses.
+9. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses. Har en annen eier sendt originalen, blir den liggende, fordi brukerne bare kan slette egne elementer.
 10. **Klienttelemetri er begrenset.** Det finnes ingen sentral klientlogging eller Application Insights-korrelasjon.
 11. **Automatisert testdekning er smal.** De viktigste integrasjonsgrensene verifiseres primært gjennom reelle tenanttester.
 12. **Statuskolonnenes wrapper-defaults avviker fra komponent-defaults.** Manglende lagrede egenskaper for enkelte gjestekolonner tolkes som `false` av webpart-wrapperen.

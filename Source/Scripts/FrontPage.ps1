@@ -6,8 +6,8 @@
 .DESCRIPTION
     The page is SitePages/Bestillingsportalen.aspx, made from Templates/FrontPage.xml: a
     banner, how to order next to the order web part, projects in Prosjektportalen, links to
-    bestillingsportalen.no and to the lists an administrator uses, and the most recent
-    requests. The names, the designs, the web parts, the view and the texts in each language
+    bestillingsportalen.no and to the lists an administrator uses, who can order, and the most
+    recent requests. The names, the designs, the web parts, the view and the texts in each language
     are in FrontPage.psd1.
 
     deploy.ps1 runs the script after the SPFx packages are deployed, because the order web
@@ -37,7 +37,9 @@
                   makes it again each time the template is applied - with a new id, which
                   the list web part would lose.
 
-    4. Page       FrontPage.xml is applied with the texts and the id of the view.
+    4. Page       FrontPage.xml is applied with the texts and the id of the view. The text on
+                  who can order links to the group for the people who order (RequestersGroup,
+                  which deploy.ps1 makes), or to the site's permissions when it is not there.
 
     5. Check      The page must have all the web parts in FrontPage.psd1. A web part the
                   template could not add - most often the order web part, before its
@@ -348,8 +350,30 @@ function RestoreOldPage {
     }
 }
 
+# The link to the group for the people who order goes where [group] is in RequestersText.
+# The group is found by its name in any language in FrontPage.psd1. deploy.ps1 makes it, but
+# this script also runs on its own: without the group, the link goes to the site's permissions.
+$groupNames = @($manifest.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+$groupLink = $null
+try {
+    $webUrl = "$((Get-PnPWeb -Includes Url -Connection $SiteConnection -ErrorAction Stop).Url)".TrimEnd('/')
+    $requestersGroup = @(Get-PnPGroup -Connection $SiteConnection -ErrorAction Stop) | Where-Object { $groupNames -contains "$($_.Title)" } | Select-Object -First 1
+    if ($requestersGroup) {
+        $groupLink = "<a href='$webUrl/_layouts/15/people.aspx?MembershipGroupId=$($requestersGroup.Id)'>$($requestersGroup.Title)</a>"
+    }
+    else {
+        $groupLink = "<a href='$webUrl/_layouts/15/user.aspx'>$($language.Texts.RequestersGroup)</a>"
+        AddResult 'requesters group' 'INFO' "The group '$($language.Texts.RequestersGroup)' is not on the site, so the text on who can order links to the site's permissions. deploy.ps1 makes the group"
+    }
+}
+catch {
+    $groupLink = "$($language.Texts.RequestersGroup)"
+    AddResult 'requesters group' 'INFO' "The group could not be looked up ($(FirstLine $_)), so the text on who can order names it without a link"
+}
+
 $parameters = @{ RecentViewId = "$($view.Id)" }
 foreach ($key in $language.Texts.Keys) { $parameters[$key] = $language.Texts[$key] }
+$parameters.RequestersText = "$($parameters.RequestersText)".Replace('[group]', $groupLink)
 $templateError = $null
 try {
     Invoke-PnPSiteTemplate -Path $templateFile -Parameters $parameters -Connection $SiteConnection

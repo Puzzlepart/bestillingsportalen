@@ -76,6 +76,19 @@ $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsp
 
 Kjør samme kommando uten `-WhatIf` for å fjerne det. `<pnpAppId>` finner du i `parameters.json`.
 
+## Oppgradere til 1.3.0: bare eiere kan invitere gjester
+
+Fra 1.3.0 kontrollerer `AddGuestToSite` hver gjesteforespørsel før gjesten blir invitert. Bare eiere av et område kan invitere gjester til det, og gjester kan ikke få Full kontroll. Innstillingen «Hvem kan invitere gjester» i webdelen Gjesteinvitasjon er fjernet. Se [endringsloggen](./CHANGELOG.md#sikkerhet).
+
+1. Gi beskjed til medlemmer som inviterer gjester i dag. Etter oppgraderingen ser bare eierne av området webdelen.
+2. Kjør `./deploy.ps1 -Upgrade`. Runbooken `AddGuestToSite` og Logic Appen `ProcessGuestRequest` må oppgraderes i samme kjøring, fordi de utveksler nye parametere. Den nye runbooken avviser forespørsler fra en eldre Logic App. Skriptet setter også elementnivåtillatelser på `Guest Requests`, så brukerne bare kan endre egne elementer.
+3. Sjekk resultatet med `./Test-Installation.ps1` og samme parameterfil. Linjen «SharePoint: Guest Requests item-level permissions» skal være OK.
+4. Gå gjennom elementene i `Guest Requests`, slik [endringsloggen](./CHANGELOG.md#sikkerhet) beskriver under «Etter oppgradering». Fjern tilgang gjester ikke skal ha.
+
+En gjesteforespørsel som er under behandling mens skriptet kjører, kan få status `Failed`. Eieren kan prøve på nytt fra webdelen.
+
+Oppgraderer du uten SharePoint-administrator (se [under](#oppgradere-runbooker-og-logic-app-er-uten-sharepoint-administrator)), blir runbooken, Logic Appen og elementnivåtillatelsene oppdatert. Webdelen blir ikke oppdatert før en SharePoint-administrator kjører en vanlig `-Upgrade`. Fram til da kan den gamle webdelen vises for medlemmer, men runbooken avviser forespørsler fra andre enn eiere.
+
 ## Oppgradere til 1.2.0: godkjenningsflyten erstattes
 
 I versjoner før 1.2.0 ble bestillinger godkjent av Power Automate-flyten `Provisioning Request Approval`, som ble importert manuelt i tjenestekontoens Power Platform-miljø. Fra 1.2.0 godkjennes de av Logic Appen **`ProcessApprovalRequest`**, som `deploy.ps1` deployer. Se [Godkjenningsflyt](./Approval-flow.md).
@@ -141,11 +154,12 @@ Bruk oppgraderingsmodus når du vil:
    - Liste-skjema og feltdefinisjoner (legger til nye lister som `Guest Requests`, nye felter osv.)
    - Views og forms. Standardvisningen i hver liste lages på nytt, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
    - Web parts og side-layouts
-   - **Navigasjon beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egendefinerte nav-lenker bevares
+   - **Venstremenyen beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egne lenker i venstremenyen blir stående
+   - **Toppmenyen tømmes:** Bestillingsområdet har ingen toppmeny fra 1.3.0. Malen fjerner alle lenker i toppmenyen hver gang den anvendes, også lenker dere har lagt inn selv. Legg egne lenker i venstremenyen
 
 2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering
-   - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen og kaller `ProcessGuests`
+   - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen, lar `AddGuestToSite` kontrollere forespørselen og kaller `ProcessGuests`. Oppgraderes sammen med runbooken `AddGuestToSite`, se [Oppgradere til 1.3.0](#oppgradere-til-130-bare-eiere-kan-invitere-gjester)
    - `ProcessGuests` — selve invitasjonsflyten mot Graph. Oppgraderes sammen med kalleren, siden de to utveksler felter (f.eks. bestilleren som skal registreres som gjestens sponsor)
    - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
    - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
@@ -189,7 +203,7 @@ Bruk oppgraderingsmodus når du vil:
 
 ## Listevisninger: én standardvisning per liste
 
-Hver liste på området har én visning fra malen: standardvisningen. Den har samme navn som standardvisningen SharePoint lager på områdets språk:
+Hver liste på området har én visning fra malen: standardvisningen. Den har samme navn som standardvisningen SharePoint lager på områdets språk, og ligger på adressen `AllItems.aspx`, som lenken i menyen går til:
 
 | Områdets språk | Listene | Biblioteket `PnP Templates` |
 |--|--|--|
@@ -198,50 +212,40 @@ Hver liste på området har én visning fra malen: standardvisningen. Den har sa
 
 Malen finner visningen på området etter navnet. Finnes det en visning med samme navn, sletter malen den og lager den på nytt med kolonnene i malen. Andre visninger lar malen være. Derfor erstatter malen SharePoints egen standardvisning i stedet for å legge til en visning til. På et område med et annet språk enn norsk og engelsk heter SharePoints visning noe annet, og den blir stående ved siden av malens.
 
-Lag en egen visning hvis dere vil ha andre kolonner, et filter eller en annen sortering. Endrer dere standardvisningen, gir neste oppgradering den et nytt navn, og malen lager standardvisningen på nytt.
+Standardvisningen hører til malen. Endringer dere gjør i den, blir overskrevet neste gang malen anvendes. Lag en egen visning med et annet navn hvis dere vil ha andre kolonner, et filter eller en annen sortering.
 
-### Tidligere versjoner ga listene to visninger
+### Tidligere versjoner ga listene flere visninger
 
-Tidligere versjoner av malen ga visningen et annet navn enn SharePoint: `AllItems` fra januar 2026, `Alle elementer` fra mars 2025 til januar 2026 og `All Items` før det. Malen la derfor til sin visning ved siden av SharePoints, og listene fikk to eller flere visninger, for eksempel «Alle elementer» og «AllItems». I `Site Templates` ble malens visning heller ikke standardvisningen, fordi `DefaultView` var stavet feil.
+Tidligere versjoner av malen ga visningen et annet navn enn SharePoint: `AllItems` fra januar 2026, `Alle elementer` fra mars 2025 til januar 2026 og `All Items` før det. Malen la derfor til sin visning ved siden av SharePoints, og listene fikk to eller flere visninger, for eksempel «Alle elementer» og «AllItems». Testversjoner av 1.3.0 kunne også lage kopier som heter «Alle elementer (tilpasset)» eller «Alle elementer (tilpasset) 2».
 
 ### Dette gjør `deploy.ps1` når malen anvendes
 
 `deploy.ps1` kjører `Source/Scripts/ListViews.ps1` hver gang malen anvendes, ved ny installasjon og ved oppgradering:
 
 1. Skriptet setter navnet på standardvisningen ut fra språket på området.
-2. Rett før malen sjekker skriptet visningen malen skal erstatte. Er den endret, får den navnet «Alle elementer (tilpasset)» («All Items (customized)» på engelsk) og blir stående. Malen lager så en ny standardvisning.
-3. Rett etter malen fjerner skriptet visningene tidligere versjoner av malen laget, hvis ingen har endret dem. Det gjelder visninger som heter `AllItems`, `All Items`, `Alle elementer` eller `All Documents`, og som ikke er standardvisningen nå.
+2. Rett før malen fjerner skriptet de andre visningene med et standardnavn: `AllItems`, `All Items`, `Alle elementer`, `All Documents` og `Alle dokumenter`, og kopiene med «(tilpasset)» eller «(customized)» i navnet. Visningen med navnet malen bruker, fjerner malen selv. Da blir adressen `AllItems.aspx` ledig, og malen lager standardvisningen der.
+3. Rett etter malen sjekker skriptet at hver liste har én standardvisning, at den er standardvisningen i listen, og at den ligger på `AllItems.aspx`.
 
-En visning regnes som uendret når den har de samme kolonnene i samme rekkefølge, samme sortering og filter og like mange elementer per side som én av disse:
+Visninger dere har laget selv med andre navn, røres ikke.
 
-- visningen i malen
-- en visning en tidligere versjon av malen hadde, se `Source/Scripts/ListViews.psd1`
-- standardvisningen SharePoint lager i en ny liste
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `List views`. Visningene som er fjernet, står samlet på én linje med `OK`. Er noe galt etter malen, gir sjekken en `WARNING` for listen. Kjør oppgraderingen på nytt. Står den fortsatt, retter dere visningene i listen for hånd.
 
-Har visningen visningsformatering, totaler eller en annen visningstype, for eksempel tavle, regnes den som endret. En kolonne som er slettet fra listen, teller ikke, fordi SharePoint fjerner den fra visningene også. Visninger dere har laget selv med andre navn, røres ikke. En visning på adressen `AllItems.aspx` fjernes aldri, fordi lenkene i menyen går dit.
-
-**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `List views`. En visning som har fått nytt navn, gir en `WARNING`. En endret visning fra en tidligere versjon av malen blir stående, med `OK` og «Kept». Slett den for hånd hvis ingen bruker den. Gamle visninger på `AllItems.aspx` står samlet på én linje med `OK` («kept for the menu»). De gjør ingen skade. Slett dem for hånd hvis dere vil ha én visning per liste.
-
-**Hvis sjekken før malen feiler**, stopper `deploy.ps1` før malen anvendes. Da er ingen visning erstattet. Kjør oppgraderingen på nytt.
-
-**Sikkerhetskopi:** Visninger havner ikke i papirkurven. Skriptet lagrer hver visning det gir nytt navn eller fjerner, i `Source/Scripts/logs/listviews-<tidspunkt>/<liste> - <visning> - <id>.json`. Filen har kolonnene, spørringen, antall elementer per side, visningsformateringen og hele visningsskjemaet. Slik lager du en fjernet visning på nytt:
+**Sikkerhetskopi:** Visninger havner ikke i papirkurven. Skriptet lagrer hver visning det fjerner, i `Source/Scripts/logs/listviews-<tidspunkt>/<liste> - <visning> - <id>.json`. Filen har kolonnene, spørringen, antall elementer per side, visningsformateringen og hele visningsskjemaet. Slik lager du en fjernet visning på nytt, med et annet navn:
 
 ```powershell
 $view = Get-Content '<fil>.json' -Raw | ConvertFrom-Json
-Add-PnPView -List $view.List -Title $view.Title -Fields $view.Fields -Query $view.Query -RowLimit $view.RowLimit -Paged
+Add-PnPView -List $view.List -Title 'Mitt utvalg' -Fields $view.Fields -Query $view.Query -RowLimit $view.RowLimit -Paged
 ```
 
-**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell. Kjør det med `-WhatIf` for å se hvilke visninger som blir fjernet:
+**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell. Kjør det med `-WhatIf` for å se hvilke visninger neste oppgradering fjerner:
 
 ```powershell
 cd Source/Scripts
 $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
-./ListViews.ps1 -Action AfterTemplate -SiteConnection $site -WhatIf
+./ListViews.ps1 -Action BeforeTemplate -SiteConnection $site -WhatIf
 ```
 
-Kjør samme kommando uten `-WhatIf` for å fjerne dem. `-Action BeforeTemplate` gir de endrede visningene nytt navn. Kjør den bare rett før du anvender malen selv.
-
-**Svarer du `n` på spørsmålet om malen**, eller bruker du `-Force` eller `-SkipSharepointSite`, anvendes ikke malen. Da endrer skriptet ingen visninger.
+Kjør det uten `-WhatIf` bare rett før du anvender malen selv. Ellers mangler listene standardvisningen til malen er anvendt.
 
 ## Forsiden: ny side, og `Home.aspx` blir stående
 
@@ -258,6 +262,14 @@ Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang. I
 Har området siden fra før i et eldre design, og ingen har redigert den, bytter `deploy.ps1` den ut med det nye designet. Har dere redigert den, blir den stående, og oppsummeringen viser en `INFO` om `FrontPage.ps1 -Replace`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden).
 
 **Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Front page`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden) for innholdet, reglene og hvordan du kjører `FrontPage.ps1` alene.
+
+## Bestillergruppen: én gruppe for dem som bestiller
+
+Fra 1.3.0 lager `deploy.ps1` SharePoint-gruppen `Bestillingsportalen-bestillere` på bestillingsområdet. Gruppen har Lese på området og Bidra på `Provisioning Requests` og `Guest Requests`. Forsiden lenker til den under «Hvem kan bestille?».
+
+Tilgangene dere har gitt brukerne fra før, blir stående. Skriptet legger ingen inn i gruppen. Etter oppgraderingen kan dere legge brukerne inn i gruppen og fjerne de gamle tilgangene. Se [Steg 2](./Configuration-guide.md#steg-2-gi-brukerne-tilgang-til-å-bestille).
+
+Gruppen lages bare når du svarer `y` på spørsmålet om å anvende malen. Resultatet står på linjen `Requesters group` i oppsummeringen.
 
 ## Manuell opprydding etter oppgradering: Key Vault og Entra ID-appen
 
