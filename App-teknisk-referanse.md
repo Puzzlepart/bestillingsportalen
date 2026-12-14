@@ -569,7 +569,7 @@ Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoi
 | `guestRequestSiteUrl`   | Området som inneholder `Guest Requests`. |
 | `guestRequestListTitle` | Listenavn; standard er `Guest Requests`. |
 
-Egenskapen `inviteAccessLevel` er fjernet i 1.3.0. Bare eiere av området ser webdelen. Sider som har lagret en annen verdi, viser likevel webdelen bare for eiere.
+Egenskapen `inviteAccessLevel` er fjernet i 1.3.0. Bare eiere av området kan invitere gjester. Andre brukere av området ser en melding om det i stedet for skjemaet. Feiler tilgangssjekken, for eksempel for en gjest, viser webdelen ingenting. Sider som har lagret en annen verdi for `inviteAccessLevel`, oppfører seg på samme måte.
 
 ### Profil og rolle
 

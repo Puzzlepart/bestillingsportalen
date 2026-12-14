@@ -103,6 +103,7 @@ declare interface IProvisionWebPartsStrings {
   FixedRoleGroupsFieldDescription: string
 
   InviteButton: string
+  InviteNotOwnerMessage: string
   InviteDrawerHeader: string
   InviteDrawerDescription: string
   GuestPickerLabel: string

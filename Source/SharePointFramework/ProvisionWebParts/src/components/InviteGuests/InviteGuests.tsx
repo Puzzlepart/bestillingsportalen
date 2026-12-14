@@ -3,6 +3,8 @@ import {
   Button,
   FluentProvider,
   IdPrefixProvider,
+  MessageBar,
+  MessageBarBody,
   Toast,
   ToastBody,
   ToastTitle,
@@ -17,6 +19,7 @@ import * as strings from 'ProvisionWebPartsStrings'
 import styles from './InviteGuests.module.scss'
 import { InviteGuestsContext } from './context'
 import { useInviteGuests } from './useInviteGuests'
+import { getInviteGuestsView, type InviteAccess } from './inviteAccess'
 import { InviteDrawer } from './InviteDrawer'
 import { InviteStatus } from './InviteStatus'
 import { WebPartTitle } from '../WebPartTitle'
@@ -74,23 +77,21 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       return undefined
     }
   })
-  const [canInvite, setCanInvite] = React.useState<boolean>(false)
-  const [accessChecked, setAccessChecked] = React.useState<boolean>(false)
+  const [access, setAccess] = React.useState<InviteAccess>(undefined)
+  const view = getInviteGuestsView(access)
+  const canInvite = view === 'invite'
   const state = useInviteGuests({ service, siteUrl, siteTitle })
 
   // Only owners of the site can invite guests: the AddGuestToSite runbook
-  // refuses requests from anyone else, so the web part is shown to owners only.
+  // refuses requests from anyone else. See getInviteGuestsView for what others see.
   React.useEffect(() => {
     let cancelled = false
     void (async () => {
       try {
         const level = await siteService.getCurrentUserAccessLevel()
-        if (cancelled) return
-        setCanInvite(level === 'Owner')
+        if (!cancelled) setAccess(level)
       } catch {
-        if (!cancelled) setCanInvite(false)
-      } finally {
-        if (!cancelled) setAccessChecked(true)
+        if (!cancelled) setAccess('error')
       }
     })()
     return () => {
@@ -99,8 +100,8 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
   }, [siteService])
 
   React.useEffect(() => {
-    if (preselectGroupId !== undefined && accessChecked && canInvite) setDrawerOpen(true)
-  }, [preselectGroupId, accessChecked, canInvite])
+    if (preselectGroupId !== undefined && canInvite) setDrawerOpen(true)
+  }, [preselectGroupId, canInvite])
 
   const onDrawerOpenChange = React.useCallback((open: boolean) => {
     setDrawerOpen(open)
@@ -220,12 +221,29 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
     ]
   )
 
-  // Render nothing until the access check resolves, and nothing at all for users
-  // who don't own the site. This deliberately swallows
-  // access-related errors (e.g. a guest 403-ing on the status list / site groups)
-  // — only users allowed to invite ever see the web part or its error state.
-  if (!accessChecked || !canInvite) {
+  // Render nothing until the access check resolves, and nothing when it fails. This
+  // deliberately swallows access-related errors (e.g. a guest 403-ing on the site
+  // groups). Users of the site who are not owners see a message instead of the
+  // invite UI, so the page is not just empty.
+  if (view === 'checking' || view === 'hidden') {
     return null
+  }
+
+  if (view === 'notOwner') {
+    return (
+      <IdPrefixProvider value={fluentProviderId}>
+        <FluentProvider theme={webLightTheme}>
+          <div className={styles.inviteGuests}>
+            <div className={styles.titleRow}>
+              <WebPartTitle title={title} description={description} />
+            </div>
+            <MessageBar intent='info'>
+              <MessageBarBody>{strings.InviteNotOwnerMessage}</MessageBarBody>
+            </MessageBar>
+          </div>
+        </FluentProvider>
+      </IdPrefixProvider>
+    )
   }
 
   return (

@@ -136,7 +136,7 @@ Godkjenning utføres ikke inne i Bestillingsportalen-appen. Godkjenneren svarer 
 
 ## Invitere eksterne gjester
 
-Webdelen **Gjesteinvitasjon** kan plasseres på SharePoint-områder der organisasjonen tillater selvbetjent gjesteinvitasjon. Bare eiere av området ser webdelen og kan invitere gjester.
+Webdelen **Gjesteinvitasjon** kan plasseres på SharePoint-områder der organisasjonen tillater selvbetjent gjesteinvitasjon. Bare eiere av området kan invitere gjester. Andre brukere av området ser en melding om det i webdelen.
 
 ![Gjesteinvitasjon](./Images/Gjesteinvitasjonswebdel.png)
 

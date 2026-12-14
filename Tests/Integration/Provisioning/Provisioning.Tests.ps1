@@ -1,6 +1,7 @@
 # Orders against the test tenant. Each Context places its orders in BeforeAll, waits for
-# all of them, and checks one order per It. The orders are Approved from the start, as the
-# web part writes them when auto approval is on: EnableAutoApproval is never changed, so
+# all of them, and checks one order per It. The orders are Approved from the start, and
+# New-BpTestOrder approves each one in the list, as ProcessApprovalRequest does after an
+# approval (content approval, GHSA-hqv3-3828-74v5). EnableAutoApproval is never changed, so
 # other people's orders in the same installation are not approved by the run.
 #
 # While a Context runs, the settings it needs are set for the whole installation. They are
@@ -143,6 +144,11 @@ Describe 'Bestillinger' -Tag Provisioning {
             $orders['PROV-CLASS-02'] = New-BpTestOrder -CaseId 'PROV-CLASS-02' -SpaceTypeInternal 'Team Site' -Fields @{ Classification = $classOpen }
             $orders['PROV-F10-01'] = New-BpTestOrder -CaseId 'PROV-F10-01' -SpaceTypeInternal 'Office 365 Group' -Fields @{ Classification = $unlisted }
             if ($shared.TeamGroupId) {
+                # A team is cloned only from a row in 'Teams Templates' (GHSA-hqv3-3828-74v5),
+                # so the run adds a clone row for the team of PROV-TEAM-01
+                $cloneTitle = "$((Get-BpTestName -CaseId 'PROV-F10-03').Title) klone"
+                $cloneRow = Add-PnPListItem -List 'Teams Templates' -Values @{ Title = $cloneTitle; TemplateId = $shared.TeamGroupId; AdminCenterTemplate = $false } -Connection (Get-BpConnection)
+                Add-BpLedgerEntry -Kind ListItem -CaseId 'PROV-F10-03' -Id "$($cloneRow.Id)" -List 'Teams Templates' -Title $cloneTitle
                 $orders['PROV-F10-03'] = New-BpTestOrder -CaseId 'PROV-F10-03' -SpaceTypeInternal 'Microsoft Teams Team' -Fields @{ TeamsTemplate = $shared.TeamGroupId; TeamsTemplateTitle = 'BPTEST klone'; AdminCenterTemplate = $false; Classification = $unlisted }
             }
             $done = @{}
@@ -177,6 +183,82 @@ Describe 'Bestillinger' -Tag Provisioning {
             $result = $done[$order.Id]
             Assert-FailedFast $order $result
             $result.StatusReason | Should -Match 'Failed to clone the team'
+        }
+    }
+
+    # GHSA-hqv3-3828-74v5: Status is a field the requester can edit. Only an approval in the
+    # list (content approval) lets ProcessProvisionRequest create anything, and the Teams
+    # template comes from 'Teams Templates', not from the order.
+    Context 'Godkjenning i listen' {
+        BeforeAll {
+            $contentApproval = Test-BpContentApproval
+            $orders = [ordered]@{}
+            if ($contentApproval) {
+                # Status Approved without an approval in the list, as a requester can set it
+                $orders['PROV-APPR-02'] = New-BpTestOrder -CaseId 'PROV-APPR-02' -SpaceTypeInternal 'Office 365 Group' -NotApprovedInList
+
+                # Approved in the list while it was not sent in, then changed by the requester:
+                # the change sets the approval back to Pending
+                $orders['PROV-APPR-03'] = New-BpTestOrder -CaseId 'PROV-APPR-03' -SpaceTypeInternal 'Office 365 Group' -Status 'Not Submitted'
+                Approve-BpListItem -Id $orders['PROV-APPR-03'].Id
+                $approvedBefore = Get-BpModerationStatus -Id $orders['PROV-APPR-03'].Id
+                Set-PnPListItem -List 'Provisioning Requests' -Identity $orders['PROV-APPR-03'].Id -Values @{ Status = 'Approved'; Stage = 'Approved' } -Connection (Get-BpConnection) | Out-Null
+                $orders['PROV-APPR-03'].Created = Get-Date
+                $pendingAfterEdit = Get-BpModerationStatus -Id $orders['PROV-APPR-03'].Id
+
+                # A Teams template that is not in 'Teams Templates'
+                $orders['PROV-TMPL-01'] = New-BpTestOrder -CaseId 'PROV-TMPL-01' -SpaceTypeInternal 'Microsoft Teams Team' -Fields @{ TeamsTemplate = "bptest-ukjent-mal-$((Get-BpTestRun).RunId)"; TeamsTemplateTitle = 'BPTEST ukjent mal'; AdminCenterTemplate = $false }
+            }
+            $done = @{}
+            if ($orders.Contains('PROV-TMPL-01')) {
+                foreach ($o in (Wait-BpTestOrder -Id @($orders['PROV-TMPL-01'].Id) -TimeoutMinutes $config.OrderTimeoutMinutes)) { $done[$o.Id] = $o }
+            }
+
+            # Not provisioned: the trigger starts a run, which stops at Verify_approval
+            function Assert-NotProvisioned([pscustomobject]$Order) {
+                $runs = Wait-BpLogicAppRunsForItem -Name 'ProcessProvisionRequest' -ItemId $Order.Id -Since $Order.Created
+                Write-BpTestFact -CaseId $Order.CaseId -Text "Kjøringer i ProcessProvisionRequest: $(($runs | ForEach-Object { "$($_.Name) $($_.Status)" }) -join ', ')"
+                foreach ($r in $runs) {
+                    $r.Status | Should -Be 'Cancelled' -Because "kjøringen $($r.Name) skal stoppe i Verify_approval"
+                    (Get-BpLogicAppAction -Name 'ProcessProvisionRequest' -RunName $r.Name -Action 'Terminate_-_not_approved').Status | Should -Be 'Succeeded'
+                }
+                $now = Get-BpTestOrder -Id $Order.Id
+                $now.Status | Should -Be 'Approved' -Because 'bestillingen blir stående som den er'
+                Get-BpModerationStatus -Id $Order.Id | Should -Be 2 -Because 'godkjenningsstatusen i listen er Venter'
+                (Get-BpGroupsByAlias -Alias $Order.Alias).Count | Should -Be 0
+                Get-PnPTenantSite -Identity $Order.SiteUrl -Connection (Get-BpConnection) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+            }
+        }
+
+        AfterAll {
+            # The two orders that were not provisioned would otherwise stay Approved and show
+            # in Test-Installation's list of orders that are Approved but not approved in the list
+            foreach ($id in @('PROV-APPR-02', 'PROV-APPR-03')) {
+                if ($orders -and $orders.Contains($id)) {
+                    Set-PnPListItem -List 'Provisioning Requests' -Identity $orders[$id].Id -Values @{ Status = 'Rejected'; Stage = 'Rejected'; StatusReason = "Testbestilling $id fra integrasjonstestene: skulle ikke provisjoneres." } -Connection (Get-BpConnection) | Out-Null
+                }
+            }
+        }
+
+        It 'PROV-APPR-02: Status Approved uten godkjenning i listen provisjoneres ikke' {
+            if (-not $contentApproval) { Set-ItResult -Skipped -Because 'innholdsgodkjenning er ikke slått på for Provisioning Requests (før 1.3.0)'; return }
+            Assert-NotProvisioned $orders['PROV-APPR-02']
+        }
+
+        It 'PROV-APPR-03: en endring etter godkjenning i listen opphever godkjenningen' {
+            if (-not $contentApproval) { Set-ItResult -Skipped -Because 'innholdsgodkjenning er ikke slått på for Provisioning Requests (før 1.3.0)'; return }
+            $approvedBefore | Should -Be 0 -Because 'testen godkjente bestillingen i listen før endringen'
+            $pendingAfterEdit | Should -Be 2 -Because 'en endring setter godkjenningsstatusen tilbake til Venter'
+            Assert-NotProvisioned $orders['PROV-APPR-03']
+        }
+
+        It 'PROV-TMPL-01: en Teams-mal som ikke står i Teams Templates, feiler før noe blir opprettet' {
+            if (-not $contentApproval) { Set-ItResult -Skipped -Because 'innholdsgodkjenning er ikke slått på for Provisioning Requests (før 1.3.0)'; return }
+            $order = $orders['PROV-TMPL-01']
+            $null = Get-Facts $order
+            $result = $done[$order.Id]
+            Assert-FailedFast $order $result
+            $result.StatusReason | Should -Match 'Teams Templates'
         }
     }
 

@@ -51,7 +51,7 @@ Describe 'Tenant-detaljer' -Tag Static {
                 if ($domain -in 'contoso.com', 'fabrikam.com', 'example.com', 'example.org' -or $domain -like 'odata.*') { continue }
                 "${path}: e-postadresse $($m.Value)"
             }
-            foreach ($m in [regex]::Matches($text, '\b([A-Za-z0-9-]+)(?:-admin|-my)?\.(?:sharepoint|onmicrosoft)\.com', 'IgnoreCase')) {
+            foreach ($m in [regex]::Matches($text, '\b([A-Za-z0-9-]+?)(?:-admin|-my)?\.(?:sharepoint|onmicrosoft)\.com', 'IgnoreCase')) {
                 if ($m.Groups[1].Value -notin 'contoso', 'fabrikam') { "${path}: tenant-adresse $($m.Value)" }
             }
             foreach ($m in [regex]::Matches($text, "(?i)$company")) {

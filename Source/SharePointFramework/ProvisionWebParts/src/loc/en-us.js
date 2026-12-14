@@ -103,6 +103,7 @@ define([], function () {
     "FixedRoleGroupsFieldLabel": "Fixed roles",
     "FixedRoleGroupsFieldDescription": "Groups shown first in the group picker, without the prefix \"<site title> – \", e.g. \"External project manager\". Separate with comma or newline. Groups with the partner marker from Samarbeidsparter are shown under \"Partners\".",
     "InviteButton": "Invite guests",
+    "InviteNotOwnerMessage": "Only owners of the site can invite guests. Contact an owner of the site if you want to invite someone.",
     "InviteDrawerHeader": "Invite guests to this site",
     "InviteDrawerDescription": "Enter one or more email addresses. Each guest receives an invitation and shows up in the list below once processed.",
     "GuestPickerLabel": "Email address",

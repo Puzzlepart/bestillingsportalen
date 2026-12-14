@@ -103,6 +103,7 @@ define([], function () {
     "FixedRoleGroupsFieldLabel": "Faste roller",
     "FixedRoleGroupsFieldDescription": "Grupper som vises øverst i gruppevalget, uten prefikset «<områdetittel> – », f.eks. «Ekstern prosjektleder». Skill med komma eller linjeskift. Grupper med part-markøren fra Samarbeidsparter vises under «Samarbeidsparter».",
     "InviteButton": "Inviter gjester",
+    "InviteNotOwnerMessage": "Bare eiere av området kan invitere gjester. Ta kontakt med en eier av området hvis du vil invitere noen.",
     "InviteDrawerHeader": "Inviter gjester til området",
     "InviteDrawerDescription": "Skriv inn én eller flere e-postadresser. Hver gjest får en invitasjon og listet opp under når den er behandlet.",
     "GuestPickerLabel": "E-postadresse",
