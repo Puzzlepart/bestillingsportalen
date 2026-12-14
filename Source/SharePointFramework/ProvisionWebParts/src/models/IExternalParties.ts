@@ -38,6 +38,11 @@ export interface IPartyType {
   folders: string[]
   /** Role on the party's own library: a built-in key or the name of a role definition. */
   ownLibraryRole: PartyRole
+  /**
+   * Whether «Opprett eget bibliotek» is ticked when an owner starts «Ny part»
+   * with this type. Missing means ticked, as before the setting existed.
+   */
+  ownLibraryDefault?: boolean
   /** Icon (emoji) suggested for new parties of this type. */
   icon?: string
 }

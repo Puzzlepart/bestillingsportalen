@@ -43,12 +43,21 @@ describe('parsePartTypes', () => {
         libraryTitle: '{name} (Rådgiver)',
         libraryUrl: '{code}',
         folders: [],
-        ownLibraryRole: 'Reader'
+        ownLibraryRole: 'Reader',
+        ownLibraryDefault: true
       }
     ])
     const fromObject = parsePartTypes('{"partTypes":[{"key":"a","label":"A","ownLibraryRole":7}]}')
     // A value that is not text falls back to Contributor. Any text is a role name.
     expect(fromObject[0].ownLibraryRole).toBe('Contributor')
+  })
+
+  it('ticks «Opprett eget bibliotek» unless the type says false', () => {
+    const types = parsePartTypes(
+      '[{"key":"a","label":"A"},{"key":"b","label":"B","ownLibraryDefault":true},' +
+        '{"key":"c","label":"C","ownLibraryDefault":false},{"key":"d","label":"D","ownLibraryDefault":"false"}]'
+    )
+    expect(types.map((t) => t.ownLibraryDefault)).toEqual([true, true, false, true])
   })
 
   it('reads the icon a type suggests, and drops one that cannot be stored', () => {

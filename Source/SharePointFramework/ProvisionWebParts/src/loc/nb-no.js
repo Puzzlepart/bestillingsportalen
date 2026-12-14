@@ -721,7 +721,8 @@ define([], function () {
       "EndedMessage": "{0} er avsluttet.",
       "OpCheckParty": "Kontrollerer at {0} er en samarbeidspart",
       "OpDeleteGroup": "Sletter gruppen for {0}",
-      "ErrorNotAParty": "Gruppen «{0}» er ikke en samarbeidspart, så den slettes ikke."
+      "ErrorNotAParty": "Gruppen «{0}» er ikke en samarbeidspart, så den slettes ikke.",
+      "ErrorOwnerGroupMissing": "Området har ingen eiergruppe, så partgruppen kan ikke få eiergruppen som eier. Ingenting er opprettet. Be en administrator om å angi eiergruppen for området, og prøv igjen."
     }
   }
 })

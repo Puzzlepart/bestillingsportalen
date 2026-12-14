@@ -15,6 +15,12 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **Før noe skjer:** Panelet viser hva som fjernes, hvor mange medlemmer som mister tilgangen, og at gruppen slettes for godt. Det sier også at eget bibliotek og eventuell menylenke beholdes, og at bibliotekets kode ikke kan brukes til en ny part. Saker i flytbibliotekene som er knyttet til parten, mister partens tilgang når gruppen slettes, og panelet varsler om det. Eieren må krysse av for at gruppen slettes, før knappen kan brukes.
   - **Bare parter slettes:** Gruppen slettes bare når den har markøren `Samarbeidspart:` og samme ID som parten. Den faste rollen og vanlige grupper slettes aldri. Det sjekkes først, før noen tilgang fjernes.
   - **Kan kjøres på nytt:** Stegene vises med status, og hvert steg skrives i aktivitetsloggen (`removeRole` og `deleteGroup`). Feiler et steg, fortsetter «Prøv igjen» der det stoppet. Er gruppen allerede slettet, er steget «Var allerede på plass».
+- **Samarbeidsparter: eget bibliotek per type**: En type i `partTypes` kan bestemme om «Opprett eget bibliotek» er huket av når eieren starter «Ny part», med `ownLibraryDefault`. Uten innstillingen er boksen huket av som før. Bare `false` slår det av. Fortsetter eieren en part som allerede har eget bibliotek, er boksen alltid huket av, så biblioteksteget ikke hoppes over.
+  - **Eksempel for konsulentprosjekter:** [Teknisk referanse](./App-teknisk-referanse.md#eksempel-konsulentprosjekter) har innstillingene som Prosjektportalen-tillegget for konsulentprosjekter bruker, med forklaring.
+
+### Feilrettinger
+
+- **Samarbeidsparter: område uten eiergruppe**: Hadde området ingen eiergruppe, ble partgruppen opprettet med den som opprettet den som eier, uten melding. Nå stopper «Ny part» i første steg, før noe er opprettet, og sier at området mangler eiergruppe.
 
 ## 1.3.0 - 14.12.2026
 

@@ -86,7 +86,8 @@ export class PartyOperationError extends Error {
       | 'LibraryUrlInUse'
       | 'LibraryTitleInUse'
       | 'RoleMissing'
-      | 'NotAParty',
+      | 'NotAParty'
+      | 'OwnerGroupMissing',
     message: string
   ) {
     super(message)
@@ -119,7 +120,15 @@ export interface INewPartyContext {
 export const buildNewPartyOperations = (
   writer: IPartiesWriter,
   definition: INewPartyDefinition,
-  options: { externalProjectManager?: IPrincipalRef; navigationHeading?: string },
+  options: {
+    externalProjectManager?: IPrincipalRef
+    navigationHeading?: string
+    /**
+     * False when the site has no owner group to make the group's owner. The
+     * first step then stops before anything is created. Undefined skips the check.
+     */
+    hasOwnerGroup?: boolean
+  },
   context: INewPartyContext = {}
 ): IOperation[] => {
   const { groupTitle, library } = definition
@@ -128,6 +137,9 @@ export const buildNewPartyOperations = (
       id: 'check',
       label: { action: 'check', target: definition.name },
       run: async () => {
+        if (options.hasOwnerGroup === false) {
+          throw new PartyOperationError('OwnerGroupMissing', groupTitle)
+        }
         const group = await writer.findGroup(groupTitle)
         if (group && !hasMarker(group.description)) {
           throw new PartyOperationError('GroupExists', groupTitle)

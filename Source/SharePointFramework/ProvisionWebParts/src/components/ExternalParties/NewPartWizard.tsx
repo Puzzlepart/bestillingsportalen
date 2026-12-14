@@ -95,7 +95,8 @@ export const NewPartWizard: React.FC = () => {
   const [step, setStep] = React.useState<Step>(1)
   const [name, setName] = React.useState('')
   const [typeKey, setTypeKey] = React.useState(types[0]?.key)
-  const [ownLibrary, setOwnLibrary] = React.useState(true)
+  // undefined follows the type's ownLibraryDefault until the owner ticks or unticks it.
+  const [ownLibraryChoice, setOwnLibrary] = React.useState<boolean>()
   const [code, setCode] = React.useState<string>()
   // undefined follows the icon the type suggests. An empty string is «no icon».
   const [icon, setIcon] = React.useState<string>()
@@ -109,26 +110,42 @@ export const NewPartWizard: React.FC = () => {
   const effectiveCode = code ?? suggestLibraryCode(name)
   // Without icons, new parties get none: not the one the type suggests either.
   const effectiveIcon = config.allowIcons ? (icon ?? type?.icon ?? '') : ''
-  const definition = React.useMemo(
-    () =>
+  const define = React.useCallback(
+    (withLibrary: boolean) =>
       defineNewParty(
-        { name, type, ownLibrary, code: effectiveCode, icon: effectiveIcon },
+        { name, type, ownLibrary: withLibrary, code: effectiveCode, icon: effectiveIcon },
         site.title,
         site.serverRelativeUrl,
         config.groupPrefix
       ),
-    [name, type, ownLibrary, effectiveCode, effectiveIcon, site, config.groupPrefix]
+    [name, type, effectiveCode, effectiveIcon, site, config.groupPrefix]
   )
+  // The definition with a library gives the group title and the library URL the
+  // party would have, whether or not the box is ticked.
+  const withLibrary = React.useMemo(() => define(true), [define])
 
   // A party with the same group and type is one a run did not finish, or one that
   // is complete. «Opprett part» then continues: every step checks what is in place.
   const existingParty = data.parties.find(
-    (p) => p.title.toLowerCase() === definition.groupTitle.toLowerCase()
+    (p) => p.title.toLowerCase() === withLibrary.groupTitle.toLowerCase()
   )
   const resume =
     !!existingParty &&
     !existingParty.isExternalProjectManager &&
     existingParty.type.toLowerCase() === (type?.label || '').toLowerCase()
+  // When continuing a party that has its own library, the box starts ticked even
+  // if the type does not tick it, so the library step is not skipped.
+  const resumeHasLibrary =
+    resume &&
+    (!!data.rows.find((r) => r.party.id === existingParty.id)?.ownLibrary ||
+      snapshot.targets.some(
+        (t) => t.key.toLowerCase() === withLibrary.library?.serverRelativeUrl.toLowerCase()
+      ))
+  const ownLibrary = ownLibraryChoice ?? (resumeHasLibrary || type?.ownLibraryDefault !== false)
+  const definition = React.useMemo(
+    () => (ownLibrary ? withLibrary : define(false)),
+    [ownLibrary, withLibrary, define]
+  )
   const nameKey = validatePartyName(name)
   const nameError = nameKey ?? (existingParty && !resume ? 'InUse' : undefined)
   const libraryUrl = definition.library?.serverRelativeUrl.toLowerCase()
@@ -192,7 +209,11 @@ export const NewPartWizard: React.FC = () => {
       ...buildNewPartyOperations(
         services.writer,
         definition,
-        { externalProjectManager: eplRef, navigationHeading: config.navigationHeading },
+        {
+          externalProjectManager: eplRef,
+          navigationHeading: config.navigationHeading,
+          hasOwnerGroup: !!site.ownerGroupId
+        },
         context
       ),
       ...buildAccessOperations(services.writer, plan, party, eplRef)

@@ -160,6 +160,24 @@ const definition = defineNewParty(
 )
 
 describe('buildNewPartyOperations', () => {
+  it('stops before anything is created when the site has no owner group', async () => {
+    const writer = new FakeWriter()
+    const result = await runOperations(
+      buildNewPartyOperations(writer, definition, { hasOwnerGroup: false })
+    )
+    expect(result.ok).toBe(false)
+    expect(result.states[0]).toEqual(
+      expect.objectContaining({ status: 'failed', errorCode: 'OwnerGroupMissing' })
+    )
+    expect(result.states.slice(1).every((s) => s.status === 'pending')).toBe(true)
+    expect(writer.calls).toEqual([])
+
+    const withOwner = await runOperations(
+      buildNewPartyOperations(writer, definition, { hasOwnerGroup: true })
+    )
+    expect(withOwner.ok).toBe(true)
+  })
+
   it('creates group, library, access and link, and does nothing on a second run', async () => {
     const writer = new FakeWriter()
     const context: INewPartyContext = {}

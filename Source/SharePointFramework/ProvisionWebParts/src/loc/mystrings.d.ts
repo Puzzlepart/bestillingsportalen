@@ -732,6 +732,7 @@ declare interface IProvisionWebPartsStrings {
     OpCheckParty: string
     OpDeleteGroup: string
     ErrorNotAParty: string
+    ErrorOwnerGroupMissing: string
   }
 }
 

@@ -223,7 +223,7 @@ Oversikten viser tilgang på biblioteker og mapper på første nivå, slik den e
 1. Velg **Ny part**.
 2. Skriv navnet på parten, for eksempel «Leverandør A».
 3. Velg type.
-4. La **Opprett eget bibliotek for parten** være avkrysset hvis parten skal ha sitt eget bibliotek.
+4. Huk av for **Opprett eget bibliotek for parten** hvis parten skal ha sitt eget bibliotek. Om boksen er huket av fra start, bestemmer typen. Fortsetter du en part som allerede har eget bibliotek, er den alltid huket av.
 5. Kontroller koden. Den blir en del av adressen til biblioteket og kan ikke endres senere.
 6. Les «Dette opprettes», og velg **Neste: gi tilganger**.
 7. Huk av for bibliotekene og mappene parten skal få tilgang til, og velg tilgangsnivå for hver: Bidra, Lese eller et annet nivå oppsettet på området tilbyr, for eksempel Ekstern Bidra.

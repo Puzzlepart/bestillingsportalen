@@ -127,6 +127,8 @@ export const parsePartTypes = (json: string | undefined): IPartyType[] => {
           ownLibraryRole: isPartyRole(t.ownLibraryRole)
             ? normalizePartyRole(t.ownLibraryRole)
             : 'Contributor',
+          // Only an explicit false turns it off, so a typo keeps the default.
+          ownLibraryDefault: t.ownLibraryDefault !== false,
           icon: normalizePartyIcon(t.icon)
         })
       )

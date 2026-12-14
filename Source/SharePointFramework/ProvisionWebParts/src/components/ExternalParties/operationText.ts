@@ -76,6 +76,8 @@ export const operationErrorText = (state: IOperationState): string | undefined =
       return format(strings.Parties.ErrorRoleMissing, state.error)
     case 'NotAParty':
       return format(strings.Parties.ErrorNotAParty, state.error)
+    case 'OwnerGroupMissing':
+      return strings.Parties.ErrorOwnerGroupMissing
     default:
       return state.error
   }

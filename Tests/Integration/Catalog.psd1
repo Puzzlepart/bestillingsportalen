@@ -335,6 +335,15 @@
             Guards   = @('#58')
         }
         @{
+            Id       = 'STAT-PART-01'
+            Level    = 'Static'
+            Title    = 'Samarbeidsparter: eget bibliotek per type og manglende eiergruppe'
+            Changes  = 'Ingenting'
+            Expected = 'partyConfig leser ownLibraryDefault, veiviseren følger den, og Ny part stopper med OwnerGroupMissing før noe opprettes når området mangler eiergruppe. Jest-testene finnes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
             Id       = 'STAT-F21-01'
             Level    = 'Static'
             Title    = 'Listen på forsiden er middels høy, og siden har ikke kommentarer'
@@ -1129,6 +1138,16 @@
             Guards   = @('testsettet')
             Planned  = $true
             Source   = 'M2-06 i milepælsplanen for konsulentmodulen'
+        }
+        @{
+            Id       = 'MAN-PART-05'
+            Level    = 'Manual'
+            Title    = 'Samarbeidsparter: «Opprett eget bibliotek» følger typen'
+            Changes  = 'Ingenting. Egenskapen settes i redigeringsmodus og lagres ikke.'
+            Expected = 'Uten ownLibraryDefault er boksen på. Med false er den av, uten kodefelt og bibliotekrad. Med false og navnet på en part som finnes med eget bibliotek blir den på. På norsk og engelsk.'
+            Cleanup  = 'Redigeringen forkastes.'
+            Guards   = @('testsettet')
+            Planned  = $true
         }
         @{
             Id       = 'MAN-GUEST-01'

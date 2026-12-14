@@ -721,7 +721,8 @@ define([], function () {
       "EndedMessage": "{0} is ended.",
       "OpCheckParty": "Checking that {0} is a partner",
       "OpDeleteGroup": "Deleting the group for {0}",
-      "ErrorNotAParty": "The group \"{0}\" is not a partner, so it is not deleted."
+      "ErrorNotAParty": "The group \"{0}\" is not a partner, so it is not deleted.",
+      "ErrorOwnerGroupMissing": "The site has no owners group, so the partner group cannot get it as owner. Nothing was created. Ask an administrator to set the site's owners group, and try again."
     }
   }
 })

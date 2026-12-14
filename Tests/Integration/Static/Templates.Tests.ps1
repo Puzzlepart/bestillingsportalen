@@ -77,6 +77,18 @@ Describe 'Maler og webdeler' -Tag Static {
         (Get-Content -LiteralPath (Join-Path $folder 'partyOperations.test.ts') -Raw -Encoding utf8) | Should -Match "'RoleMissing'"
     }
 
+    It 'STAT-PART-01: eget bibliotek følger typen, og manglende eiergruppe stopper Ny part' {
+        $parties = Join-Path $source 'SharePointFramework' 'ProvisionWebParts' 'src' 'services' 'parties'
+        $wizard = Join-Path $source 'SharePointFramework' 'ProvisionWebParts' 'src' 'components' 'ExternalParties' 'NewPartWizard.tsx'
+        (Get-Content -LiteralPath (Join-Path $parties 'partyConfig.ts') -Raw -Encoding utf8) | Should -Match '\bownLibraryDefault\b'
+        $wizardText = Get-Content -LiteralPath $wizard -Raw -Encoding utf8
+        $wizardText | Should -Match 'ownLibraryDefault !== false'
+        $wizardText | Should -Match '\bhasOwnerGroup\b'
+        (Get-Content -LiteralPath (Join-Path $parties 'partyOperations.ts') -Raw -Encoding utf8) | Should -Match "'OwnerGroupMissing'"
+        (Get-Content -LiteralPath (Join-Path $parties 'partyConfig.test.ts') -Raw -Encoding utf8) | Should -Match '\bownLibraryDefault\b'
+        (Get-Content -LiteralPath (Join-Path $parties 'partyOperations.test.ts') -Raw -Encoding utf8) | Should -Match "'OwnerGroupMissing'"
+    }
+
     It 'STAT-F24-01: tekst fra bestillingen escapes før den settes inn i JSON i Logic Appene' {
         # A Logic App that builds JSON as text with @{...} must escape what the person who ordered
         # typed: a " or a \ or a line break in the title or description makes the JSON invalid.

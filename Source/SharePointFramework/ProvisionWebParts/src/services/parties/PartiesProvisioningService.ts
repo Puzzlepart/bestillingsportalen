@@ -79,7 +79,9 @@ export class PartiesProvisioningService implements IPartiesWriter {
 
   public async ensureGroupOwner(groupId: number): Promise<boolean> {
     const ownerId = this.site.ownerGroupId
-    if (!ownerId || (await this._groupOwnerId(groupId)) === ownerId) return false
+    // Without an owner group the creator stays owner. Say so instead of skipping silently.
+    if (!ownerId) throw new PartyOperationError('OwnerGroupMissing', String(groupId))
+    if ((await this._groupOwnerId(groupId)) === ownerId) return false
     const result = await spPost<{ ErrorInfo?: { ErrorMessage?: string } | null }[]>(
       SPQueryable([this.sp.web, `${this.site.absoluteUrl}/_vti_bin/client.svc/ProcessQuery`]).using(
         // Added after the default JSON headers, so this one wins.
