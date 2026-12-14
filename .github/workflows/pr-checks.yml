@@ -1,6 +1,7 @@
 # Checks a pull request before it is merged: that the SPFx solution builds and its tests
-# pass, that the ARM templates are valid JSON, that the PnP templates are valid XML and
-# that the PowerShell scripts parse. Runs on pull requests to any branch.
+# pass, that the ARM templates are valid JSON, that the PnP templates are valid XML, that
+# the PowerShell scripts parse, and that the Static integration tests pass. Runs on pull
+# requests to any branch.
 #
 # Each check runs only when the pull request changes files it covers. The others are
 # skipped rather than left out, and a skipped job counts as passed - so a pull request
@@ -34,6 +35,7 @@ jobs:
       json: ${{ steps.filter.outputs.json }}
       xml: ${{ steps.filter.outputs.xml }}
       powershell: ${{ steps.filter.outputs.powershell }}
+      integration: ${{ steps.filter.outputs.integration }}
     steps:
       # Gets the pull request's changed files from the API, without a checkout
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -54,6 +56,10 @@ jobs:
             powershell:
               - '.github/workflows/pr-checks.yml'
               - '**/*.ps1'
+            integration:
+              - '.github/workflows/pr-checks.yml'
+              - 'Tests/**'
+              - 'Source/**'
 
   spfx:
     name: SPFx build and tests
@@ -127,3 +133,28 @@ jobs:
       - name: Parse every .ps1 file
         shell: pwsh
         run: ./.github/scripts/check-syntax.ps1 -Check PowerShell
+
+  integration:
+    name: Integration tests (Static)
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The tests are written for Pester 5. The version is pinned, so a new major version
+      # cannot change how they run.
+      - name: Install Pester
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
+
+      # Without a tenant: the source is read, and the scripts run against fakes. The report
+      # goes to the job summary.
+      - name: Run the Static tests in Tests/Integration
+        shell: pwsh
+        run: ./Tests/Integration/Invoke-BpIntegrationTests.ps1 -Tag Static

@@ -303,7 +303,7 @@ Synlighet i klienten er ikke tilgangskontroll. Beskytt innstillingslistene med S
 
 ### Tillatelser for sluttbrukere
 
-Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). Oppsettet er beskrevet i Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
+Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). `deploy.ps1` lager SharePoint-gruppen `Bestillingsportalen-bestillere` (`Bestillingsportalen Requesters` på engelske områder) med tillatelsene i de tre første radene. Brukerne legges inn i den, se Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
 
 | Hvor                                                     | Minste tillatelse | Hvorfor                                                                                                                                                                                                                             |
 | -------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -314,7 +314,7 @@ Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillat
 
 `Legg til` alene er ikke tilstrekkelig på `Provisioning Requests`: opprettelsen lykkes, men oppdateringen av personfeltene feiler, og et element uten eiere blir liggende igjen fordi oppryddingen heller ikke har rettighet til å slette. `Rediger` fungerer, men gir også rett til å administrere listen.
 
-Listene arver tillatelser fra området, med unntak av `PnP Templates`. Tilgangen må derfor gis ved å bryte arv på den enkelte listen. Merk at det ikke er satt elementnivå-sikkerhet: statusflaten filtrerer på bestiller i klienten, men alle med lesetilgang kan lese alle bestillinger, og alle med Bidra kan i praksis endre eller slette andres elementer via SharePoint.
+Listene arver tillatelser fra området, med unntak av `PnP Templates`, `Provisioning Requests` og `Guest Requests`. `deploy.ps1` bryter arven på de to siste med en kopi av områdets tillatelser, og gir bestillergruppen Bidra der. Navnet på gruppen står i `RequestersGroup` i `Source/Scripts/FrontPage.psd1`, og funksjonen er `EnsureRequestersGroup` i `deploy.ps1`. Merk at det ikke er satt elementnivå-sikkerhet: statusflaten filtrerer på bestiller i klienten, men alle med lesetilgang kan lese alle bestillinger, og alle med Bidra kan i praksis endre eller slette andres elementer via SharePoint.
 
 Unntaket er `Guest Requests`. Der kan brukerne bare endre og slette elementer de har opprettet selv. `deploy.ps1` setter innstillingen. Alle med lesetilgang kan fortsatt lese alle gjesteforespørsler, slik at eierne av et område ser hverandres forespørsler. Bidra på `Guest Requests` gir ikke tilgang til andre områder: `AddGuestToSite` gir bare tilgang når den som opprettet forespørselen, eier målområdet. Se [Kontroll på serversiden](#kontroll-på-serversiden).
 

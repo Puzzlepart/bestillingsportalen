@@ -792,8 +792,8 @@ function ConfigureSharePointSite {
             # One standard view per list. The template's view takes the title SharePoint
             # gives the standard view in the site's language ('Alle elementer'), so PnP
             # replaces that view instead of adding one more. ListViews.ps1 sets the title,
-            # keeps a view the template would replace if someone has changed it, and
-            # removes the views earlier versions of the template left behind.
+            # removes the other standard views (from earlier versions) before the template,
+            # and checks the result after it.
             $templateFile = Join-Path $packageRootPath $templatePath
             $listViewsScript = Join-Path $PSScriptRoot 'ListViews.ps1'
             $listViewsArgs = @{
@@ -1191,6 +1191,103 @@ function GrantServiceAccountAccess {
         return
     }
     RecordDeployStatus -Component $componentName -Status 'OK' -Detail "$upn - group owner, member and site collection admin"
+}
+
+# The SharePoint group for the people who order. Administrators add users - or a group from
+# Entra ID, such as everyone in the organisation - to it, instead of giving each list its own
+# permissions. The group gets Read on the site, and Contribute on 'Provisioning Requests' and
+# 'Guest Requests': what the order and invite web parts need (see 'Tillatelser for
+# sluttbrukere' in App-teknisk-referanse.md). The owners group of the site owns it, so the
+# owners decide who is in it.
+#
+# The name, in the site's language, is RequestersGroup in FrontPage.psd1; the front page
+# links to the group by that name. A group with the name in another language in that file is
+# used as it is, so a site whose language changed does not get a second group.
+#
+# Runs on every site step where the template is applied. Answering n to the template, or -Force
+# against a site that exists, promises to leave the site untouched, so then it only says so.
+# The group is made once; after that only what is missing is added.
+# A list that inherits the site's permissions gets its own, with the site's copied, so no one
+# loses access. Nothing is ever removed. Expects the default PnP connection on the site.
+function GetRoleKinds($Securable, [int]$PrincipalId) {
+    # Get-PnPProperty returns the collection as one object: foreach enumerates it, @() would not
+    $assignments = Get-PnPProperty -ClientObject $Securable -Property RoleAssignments
+    foreach ($assignment in $assignments) {
+        Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings | Out-Null
+        if ($assignment.Member.Id -eq $PrincipalId) {
+            return @($assignment.RoleDefinitionBindings | ForEach-Object { "$($_.RoleTypeKind)" })
+        }
+    }
+    return @()
+}
+
+function EnsureRequestersGroup {
+    $componentName = "Requesters group"
+    if ($global:skipApplyTemplate) {
+        RecordDeployStatus -Component $componentName -Status 'SKIPPED' -Detail "The PnP template was not applied, so the site was left untouched. Run deploy.ps1 again and answer y, or make the group by hand (Configuration-guide.md, Steg 2)"
+        return
+    }
+    try {
+        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'FrontPage.psd1')
+        $web = Get-PnPWeb -Includes Language
+        $texts = $manifest.Languages[[int]$web.Language]
+        if ($null -eq $texts) { $texts = $manifest.Languages[$manifest.FallbackLanguage] }
+        $knownNames = @($manifest.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+        $roles = @(Get-PnPRoleDefinition)
+        $read = $roles | Where-Object { "$($_.RoleTypeKind)" -eq 'Reader' } | Select-Object -First 1
+        $contribute = $roles | Where-Object { "$($_.RoleTypeKind)" -eq 'Contributor' } | Select-Object -First 1
+        if (-not $read -or -not $contribute) { throw "the site has no Read or Contribute permission level" }
+    }
+    catch {
+        RecordDeployStatus -Component $componentName -Status 'FAILED' -Detail "$(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). Make the group by hand as described in Configuration-guide.md, Steg 2"
+        return
+    }
+
+    Write-Host "Checking the group for the people who order..." -ForegroundColor Yellow
+    $done = @()
+    $problems = @()
+    try {
+        $group = @(Get-PnPGroup) | Where-Object { $knownNames -contains $_.Title } | Select-Object -First 1
+        if (-not $group) {
+            $owners = Get-PnPGroup -AssociatedOwnerGroup
+            $group = New-PnPGroup -Title $texts.RequestersGroup -Description $texts.RequestersGroupDescription -Owner $owners.Title
+            $done += "made the group"
+        }
+        if ((GetRoleKinds (Get-PnPWeb) $group.Id) -notcontains 'Reader') {
+            Set-PnPWebPermission -Group $group.Title -AddRole $read.Name | Out-Null
+            $done += "$($read.Name) on the site"
+        }
+    }
+    catch {
+        RecordDeployStatus -Component $componentName -Status 'FAILED' -Detail "$(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). Make the group by hand as described in Configuration-guide.md, Steg 2"
+        return
+    }
+
+    foreach ($listName in @($requestsListName, $guestRequestsListName)) {
+        try {
+            $list = Get-PnPList -Identity $listName -Includes HasUniqueRoleAssignments -ErrorAction Stop
+            if (-not $list) { throw "the list was not found" }
+            if (-not $list.HasUniqueRoleAssignments) {
+                Set-PnPList -Identity $listName -BreakRoleInheritance -CopyRoleAssignments | Out-Null
+                $done += "own permissions on '$listName' (the site's copied)"
+            }
+            if ((GetRoleKinds $list $group.Id) -notcontains 'Contributor') {
+                Set-PnPListPermission -Identity $listName -Group $group.Title -AddRole $contribute.Name | Out-Null
+                $done += "$($contribute.Name) on '$listName'"
+            }
+        }
+        catch {
+            $problems += "'$listName': $(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.'))"
+        }
+    }
+
+    $what = if ($done.Count -gt 0) { "'$($group.Title)': $($done -join ', ')" } else { "'$($group.Title)' - already in place" }
+    if ($problems.Count -gt 0) {
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "$what. Not done: $($problems -join '; '). Give the group $($contribute.Name) on the list by hand"
+        return
+    }
+    Write-Host "Group for the people who order: $what" -ForegroundColor Green
+    RecordDeployStatus -Component $componentName -Status 'OK' -Detail $what
 }
 
 function UploadFiles ($targetFolder, $sourcePath, $sourceFolder, $libraryName) {
@@ -4052,6 +4149,7 @@ if (-not $SkipSharepointSite) {
     }
     RecordDeployStatus -Component "SharePoint site + PnP template" -Status 'OK'
     GrantServiceAccountAccess
+    EnsureRequestersGroup
     EnsureGuestRequestsItemSecurity
 }
 else {
@@ -4112,6 +4210,7 @@ else {
     # (seen at a customer 22.10.2026). Checks before it writes, so on an installation
     # where the access is in place it only reads.
     GrantServiceAccountAccess
+    RecordDeployStatus -Component "Requesters group" -Status 'SKIPPED' -Detail "-SkipSharepointSite"
 }
 
 # -SharePointOnly ends here: the SharePoint-side steps of a full deployment, then out -

@@ -828,6 +828,44 @@ function CheckFrontPage {
     RecordCheck -Name $name -Status OK -Detail $frontPageText
 }
 
+# The group for the people who order, which deploy.ps1 makes (EnsureRequestersGroup): Read on
+# the site, and Contribute on 'Provisioning Requests' and 'Guest Requests'. Found by its name in
+# any language in FrontPage.psd1. A WARNING, not MISSING: an installation can give the users
+# these permissions in its own way.
+function CheckRequestersGroup {
+    $name = "SharePoint: group for the people who order"
+    if (-not (RequireSiteConnection $name)) { return }
+    $names = @($frontPage.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+    $group = @(Get-PnPGroup -Connection $script:siteConnection -ErrorAction Stop) | Where-Object { $names -contains "$($_.Title)" } | Select-Object -First 1
+    $fix = "Run deploy.ps1 -Upgrade, which makes the group and gives it its permissions - or give the users Read on the site and Contribute on 'Provisioning Requests' and 'Guest Requests' (Configuration-guide.md, Steg 2)"
+    if (-not $group) {
+        RecordCheck -Name $name -Status WARNING -Detail "No group named $($names -join ' or ')" -Fix $fix
+        return
+    }
+    $missing = @()
+    $targets = @(
+        @{ Label = 'Read on the site'; Securable = (Get-PnPWeb -Connection $script:siteConnection -ErrorAction Stop); Kind = 'Reader' }
+        @{ Label = "Contribute on 'Provisioning Requests'"; Securable = (Get-PnPList -Identity 'Provisioning Requests' -Connection $script:siteConnection -ErrorAction Stop); Kind = 'Contributor' }
+        @{ Label = "Contribute on 'Guest Requests'"; Securable = (Get-PnPList -Identity 'Guest Requests' -Connection $script:siteConnection -ErrorAction Stop); Kind = 'Contributor' }
+    )
+    foreach ($target in $targets) {
+        $kinds = @()
+        # Get-PnPProperty returns the collection as one object: foreach enumerates it, @() would not
+        $assignments = Get-PnPProperty -ClientObject $target.Securable -Property RoleAssignments -Connection $script:siteConnection
+        foreach ($assignment in $assignments) {
+            Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -Connection $script:siteConnection | Out-Null
+            if ($assignment.Member.Id -eq $group.Id) { $kinds = @($assignment.RoleDefinitionBindings | ForEach-Object { "$($_.RoleTypeKind)" }) }
+        }
+        if ($kinds -notcontains $target.Kind) { $missing += $target.Label }
+    }
+    if ($missing.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "'$($group.Title)' lacks $($missing -join ', ')" -Fix $fix
+        return
+    }
+    $members = @(Get-PnPGroupMember -Group $group -Connection $script:siteConnection -ErrorAction Stop).Count
+    RecordCheck -Name $name -Status OK -Detail "'$($group.Title)': $members member(s), Read on the site, Contribute on 'Provisioning Requests' and 'Guest Requests'"
+}
+
 # The app catalog connection serves the registry and the SPFx checks. Resolved on the
 # -admin connection, as deploy.ps1 does.
 function ConnectAppCatalog {
@@ -2054,6 +2092,7 @@ try {
         RunCheck "SharePoint: classification" { CheckSiteClassification }
         RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
         RunCheck "SharePoint: front page" { CheckFrontPage }
+        RunCheck "SharePoint: group for the people who order" { CheckRequestersGroup }
         ConnectAppCatalog
         RunCheck "SharePoint: registered in $registryKey" { CheckRegistry }
         ResolveServiceAccount

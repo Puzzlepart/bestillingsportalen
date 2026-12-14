@@ -198,8 +198,8 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 
 | Hvem | Tilgang | Kommentar |
 |--|--|--|
-| Sluttbrukere (bestillere) | Lesetilgang (`Visitors`) til Bestillingsportalen-området, samt `Edit` på `Provisioning Requests`-listen (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
-| Brukere av `InviteGuests`-webdelen | Bidra på `Guest Requests`-listen på Bestillingsportalen-området. Listen har elementnivåtillatelser: brukerne kan bare endre og slette egne elementer. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). Tilgangen gir ikke rett til å invitere gjester til områder brukeren ikke eier: `AddGuestToSite` kontrollerer hver forespørsel. |
+| Sluttbrukere (bestillere) | Medlem av SharePoint-gruppen `Bestillingsportalen-bestillere`, som `deploy.ps1` lager. Gruppen har Lese på Bestillingsportalen-området og Bidra på `Provisioning Requests` og `Guest Requests` (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
+| Brukere av `InviteGuests`-webdelen | Bidra på `Guest Requests`-listen på Bestillingsportalen-området. Listen har elementnivåtillatelser: brukerne kan bare endre og slette egne elementer. Bestillergruppen har Bidra der. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). Tilgangen gir ikke rett til å invitere gjester til områder brukeren ikke eier: `AddGuestToSite` kontrollerer hver forespørsel. |
 | Godkjennere | Mottar godkjennings-e-post eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
 | Administratorer av løsningen | Full kontroll på Bestillingsportalen-området (eierne av området); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Knappen «Innstillinger» i bestillingsskjemaet og Teams-konfigurasjonen i Teams-appen vises bare for dem. Innstillingen `AdminGroupId` ble fjernet i 1.3.0. |
 
