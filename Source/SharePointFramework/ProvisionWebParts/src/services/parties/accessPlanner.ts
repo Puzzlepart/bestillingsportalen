@@ -144,3 +144,23 @@ export const currentDesiredAccess = (
   }
   return result
 }
+
+/**
+ * The plan for «Avslutt part»: a remove for every place the party has a
+ * direct role assignment (the site, libraries, folders, its own library
+ * included). buildEndPartyOperations deletes the group after these steps.
+ * Every assignment is counted, whatever the role, so a custom role is removed
+ * too. Pure: reads nothing and changes nothing.
+ */
+export const planEndParty = (snapshot: IAccessSnapshot, partyId: number): IAccessPlan => {
+  const changes: IAccessChange[] = []
+  const steps: AccessStep[] = []
+  for (const target of snapshot.targets) {
+    if (!target.hasUniqueRoleAssignments) continue
+    const has = (snapshot.assignments[target.key] || []).some((a) => a.principalId === partyId)
+    if (!has) continue
+    changes.push({ kind: 'remove', target, breaksInheritance: false })
+    steps.push({ type: 'remove', target })
+  }
+  return { changes, steps, rejected: [] }
+}

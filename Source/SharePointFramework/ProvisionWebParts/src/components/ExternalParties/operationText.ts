@@ -43,6 +43,10 @@ export const operationText = (label: IOperationLabel): string => {
       return format(strings.Parties.OpSetIcon, target)
     case 'updateNavigationLink':
       return format(strings.Parties.OpUpdateNavigation, target)
+    case 'checkParty':
+      return format(strings.Parties.OpCheckParty, target)
+    case 'deleteGroup':
+      return format(strings.Parties.OpDeleteGroup, target)
     default:
       return target
   }
@@ -70,6 +74,8 @@ export const operationErrorText = (state: IOperationState): string | undefined =
       return format(strings.Parties.ErrorLibraryTitleInUse, state.error)
     case 'RoleMissing':
       return format(strings.Parties.ErrorRoleMissing, state.error)
+    case 'NotAParty':
+      return format(strings.Parties.ErrorNotAParty, state.error)
     default:
       return state.error
   }

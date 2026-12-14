@@ -1,13 +1,14 @@
 /* eslint-disable require-await */
 import { type IAccessSnapshot, type IAccessTarget, RoleKind } from '../../models/IExternalParties'
 import { builtinRoleKind } from './accessModel'
-import { planAccessChanges } from './accessPlanner'
+import { planAccessChanges, planEndParty } from './accessPlanner'
 import { toLogItem } from './activityLogItem'
 import { type IActivityLogEntry, runOperations } from './operationRunner'
 import { DEFAULT_PART_TYPES } from './partyConfig'
 import { defineNewParty } from './partyNaming'
 import {
   buildAccessOperations,
+  buildEndPartyOperations,
   buildNewPartyOperations,
   buildSetIconOperations,
   type INewPartyContext,
@@ -118,6 +119,12 @@ class FakeWriter implements IPartiesWriter {
     this._call(`describe ${groupId}: ${description}`)
     this.groups.forEach((group) => {
       if (group.id === groupId) group.description = description
+    })
+  }
+  public async deleteGroup(groupId: number) {
+    this._call(`deleteGroup ${groupId}`)
+    this.groups.forEach((group, title) => {
+      if (group.id === groupId) this.groups.delete(title)
     })
   }
   public async findNavigationLink(url: string) {
@@ -543,5 +550,156 @@ describe('buildSetIconOperations', () => {
     const gone = await runOperations(buildSetIconOperations(new FakeWriter(), party, '🚚'))
     expect(gone.ok).toBe(false)
     expect(gone.states[0].errorCode).toBe('GroupMissing')
+  })
+})
+
+describe('buildEndPartyOperations', () => {
+  const title = 'Kai – Leverandør A'
+  const party = { id: PARTY, title, name: 'Leverandør A' }
+  const snapshot: IAccessSnapshot = {
+    targets: [target('Docs', true), target('Docs/01', true, 7), target('LevA', true)],
+    assignments: {
+      Docs: [
+        {
+          principalId: PARTY,
+          principalTitle: title,
+          principalType: 8,
+          roles: [{ kind: RoleKind.Reader, name: 'Lese' }]
+        }
+      ],
+      'Docs/01': [
+        {
+          principalId: PARTY,
+          principalTitle: title,
+          principalType: 8,
+          // A custom role, as Ekstern Bidra, is removed too.
+          roles: [{ kind: RoleKind.None, name: 'Ekstern Bidra' }]
+        }
+      ],
+      LevA: [
+        {
+          principalId: PARTY,
+          principalTitle: title,
+          principalType: 8,
+          roles: [{ kind: RoleKind.Contributor, name: 'Bidra' }]
+        },
+        {
+          principalId: EPL,
+          principalTitle: 'EPL',
+          principalType: 8,
+          roles: [{ kind: RoleKind.Reader, name: 'Lese' }]
+        }
+      ]
+    },
+    webAssignments: []
+  }
+  const setup = (): FakeWriter => {
+    const writer = new FakeWriter()
+    writer.groups.set(title, { id: PARTY, description: 'Samarbeidspart: Leverandør.' })
+    writer.roles.set(`Docs:${PARTY}`, [{ kind: RoleKind.Reader, name: 'Lese' }])
+    writer.roles.set(`Docs#7:${PARTY}`, [{ kind: RoleKind.None, name: 'Ekstern Bidra' }])
+    writer.roles.set(`LevA:${PARTY}`, [{ kind: RoleKind.Contributor, name: 'Bidra' }])
+    writer.roles.set(`LevA:${EPL}`, [{ kind: RoleKind.Reader, name: 'Lese' }])
+    return writer
+  }
+
+  it('removes every access, deletes the group last, and logs each step', async () => {
+    const writer = setup()
+    const entries: IActivityLogEntry[] = []
+    const result = await runOperations(
+      buildEndPartyOperations(writer, planEndParty(snapshot, PARTY), party, EPL),
+      {
+        logger: {
+          write: async (e) => {
+            entries.push(e)
+          }
+        }
+      }
+    )
+    expect(result.ok).toBe(true)
+    expect(writer.calls).toEqual([
+      'remove Docs:20',
+      'remove Docs#7:20',
+      'remove LevA:20',
+      `deleteGroup ${PARTY}`
+    ])
+    expect(writer.groups.has(title)).toBe(false)
+    // The fixed role keeps its access on the party's library.
+    expect(writer.roles.get(`LevA:${EPL}`)).toEqual([{ kind: RoleKind.Reader, name: 'Lese' }])
+    expect(entries.map((e) => e.action)).toEqual([
+      'removeRole',
+      'removeRole',
+      'removeRole',
+      'deleteGroup'
+    ])
+    expect(entries[3]).toEqual(expect.objectContaining({ targetType: 'Group', principal: title }))
+  })
+
+  it('continues after a failure and skips what is done', async () => {
+    const writer = setup()
+    writer.failOn = `deleteGroup ${PARTY}`
+    const ops = buildEndPartyOperations(writer, planEndParty(snapshot, PARTY), party, EPL)
+    const first = await runOperations(ops)
+    expect(first.ok).toBe(false)
+    expect(first.states.map((s) => s.status)).toEqual(['done', 'done', 'done', 'done', 'failed'])
+
+    writer.failOn = undefined
+    writer.calls = []
+    const second = await runOperations(ops)
+    expect(second.ok).toBe(true)
+    expect(second.states.map((s) => s.status)).toEqual([
+      'done',
+      'skipped',
+      'skipped',
+      'skipped',
+      'done'
+    ])
+    expect(writer.calls).toEqual([`deleteGroup ${PARTY}`])
+  })
+
+  it('gives skipped when the group is already gone', async () => {
+    const writer = setup()
+    writer.groups.delete(title)
+    writer.roles.clear()
+    const result = await runOperations(
+      buildEndPartyOperations(writer, planEndParty(snapshot, PARTY), party, EPL)
+    )
+    expect(result.ok).toBe(true)
+    expect(result.states.map((s) => s.status)).toEqual([
+      'skipped',
+      'skipped',
+      'skipped',
+      'skipped',
+      'skipped'
+    ])
+    expect(writer.calls).toEqual([])
+  })
+
+  it('never touches a plain group, another group with the title, or the fixed role', async () => {
+    const plain = setup()
+    plain.groups.set(title, { id: PARTY, description: 'Vanlig gruppe' })
+    const r1 = await runOperations(
+      buildEndPartyOperations(plain, planEndParty(snapshot, PARTY), party, EPL)
+    )
+    expect(r1.ok).toBe(false)
+    expect(r1.states[0]).toEqual(
+      expect.objectContaining({ status: 'failed', errorCode: 'NotAParty' })
+    )
+    expect(plain.calls).toEqual([])
+
+    const other = setup()
+    other.groups.set(title, { id: 99, description: 'Samarbeidspart: Leverandør.' })
+    const r2 = await runOperations(
+      buildEndPartyOperations(other, planEndParty(snapshot, PARTY), party, EPL)
+    )
+    expect(r2.states[0].errorCode).toBe('NotAParty')
+    expect(other.calls).toEqual([])
+
+    const epl = setup()
+    const r3 = await runOperations(
+      buildEndPartyOperations(epl, planEndParty(snapshot, EPL), { id: EPL, title: 'EPL' }, EPL)
+    )
+    expect(r3.states[0].errorCode).toBe('NotAParty')
+    expect(epl.calls).toEqual([])
   })
 })

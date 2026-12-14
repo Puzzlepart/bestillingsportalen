@@ -17,6 +17,8 @@ export type OperationAction =
   | 'addNavigationLink'
   | 'setIcon'
   | 'updateNavigationLink'
+  | 'checkParty'
+  | 'deleteGroup'
 
 /** Structured label, formatted by the UI so the services hold no texts. */
 export interface IOperationLabel {

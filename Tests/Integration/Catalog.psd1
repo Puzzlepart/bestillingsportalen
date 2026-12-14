@@ -1120,6 +1120,17 @@
             Source   = 'milepælsplanen for konsulentmodulen, M2-01'
         }
         @{
+            Id       = 'MAN-PART-04'
+            Level    = 'Manual'
+            Title    = 'Samarbeidsparter: avslutte en part'
+            Changes  = 'Oppretter en part med eget bibliotek og tilgang på Dokumenter, og avslutter den med Avslutt part. Ett kall avvises i nettleseren, og Prøv igjen fullfører.'
+            Expected = 'Panelet viser hva som fjernes, antall medlemmer, at gruppen slettes, at eget bibliotek og menylenke beholdes, og varselet om flytbibliotekene. Knappen krever avkrysning. Etterpå finnes ikke gruppen, bibliotekene har ikke gruppen, eget bibliotek og menylenken finnes, og ActivityLog har én rad per steg. Den faste rollen har ingen Avslutt part-knapp.'
+            Cleanup  = 'Partens eget bibliotek og menylenke slettes.'
+            Guards   = @('testsettet')
+            Planned  = $true
+            Source   = 'M2-06 i milepælsplanen for konsulentmodulen'
+        }
+        @{
             Id       = 'MAN-GUEST-01'
             Level    = 'Manual'
             Title    = 'Gjester og medlem uten eierrett'

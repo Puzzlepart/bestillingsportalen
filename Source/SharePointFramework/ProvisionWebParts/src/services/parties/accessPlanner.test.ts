@@ -1,6 +1,6 @@
 import { type IAccessSnapshot, type IAccessTarget, RoleKind } from '../../models/IExternalParties'
 import { inheritedFrom, pruneInheritedDesired } from './accessModel'
-import { currentDesiredAccess, planAccessChanges } from './accessPlanner'
+import { currentDesiredAccess, planAccessChanges, planEndParty } from './accessPlanner'
 
 const OWNERS = 3
 const EPL = 10
@@ -320,5 +320,50 @@ describe('site access and inheritance', () => {
     expect(stepTypes(change.steps)).toEqual(['change:/sites/k'])
     const remove = planAccessChanges({ snapshot: withParty, partyId: PARTY, desired: {} })
     expect(stepTypes(remove.steps)).toEqual(['remove:/sites/k'])
+  })
+})
+
+describe('planEndParty', () => {
+  const web: IAccessTarget = {
+    key: '/sites/k',
+    kind: 'web',
+    listId: '',
+    listTitle: '',
+    listUrl: '/sites/k',
+    title: 'Kai',
+    hasUniqueRoleAssignments: true,
+    isProtected: false
+  }
+  const custom = {
+    principalId: PARTY,
+    principalTitle: 'P',
+    principalType: 8,
+    roles: [{ kind: RoleKind.None, name: 'Ekstern Bidra' }]
+  }
+
+  it('removes the party everywhere it has access, the site and folders included', () => {
+    const snapshot = build(true)
+    snapshot.targets.unshift(web)
+    snapshot.assignments['/sites/k'] = [
+      ra(OWNERS, RoleKind.Administrator),
+      ra(PARTY, RoleKind.Reader)
+    ]
+    snapshot.targets.push(lib('LevB', true))
+    snapshot.assignments.LevB = [ra(OWNERS, RoleKind.Administrator), custom]
+    const plan = planEndParty(snapshot, PARTY)
+    expect(stepTypes(plan.steps)).toEqual([
+      'remove:/sites/k',
+      'remove:Dokumenter/01 Tegninger',
+      'remove:LevA',
+      'remove:LevB'
+    ])
+    expect(plan.changes.every((c) => c.kind === 'remove')).toBe(true)
+    expect(plan.rejected).toEqual([])
+  })
+
+  it('leaves out targets that inherit and other principals', () => {
+    const plan = planEndParty(build(true), EPL)
+    expect(stepTypes(plan.steps)).toEqual(['remove:LevA'])
+    expect(planEndParty(build(true), 99).steps).toEqual([])
   })
 })

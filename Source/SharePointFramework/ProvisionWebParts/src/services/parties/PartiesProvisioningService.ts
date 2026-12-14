@@ -263,6 +263,10 @@ export class PartiesProvisioningService implements IPartiesWriter {
     await node.update({ Title: title })
   }
 
+  public async deleteGroup(groupId: number): Promise<void> {
+    await this.sp.web.siteGroups.removeById(groupId)
+  }
+
   private async _groupOwnerId(groupId: number): Promise<number | undefined> {
     const group = (await this.sp.web.siteGroups
       .getById(groupId)

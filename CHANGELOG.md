@@ -11,6 +11,10 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **`ownLibraryRole`** i `partTypes` kan være navnet på et tilgangsnivå, for eksempel `"Ekstern Bidra"`.
   - **Lesing:** Egendefinerte nivåer vises med navnet sitt i oversikten, i partpanelet og i treet. De rangeres mellom Lese og Bidra, så en part med Lese og Ekstern Bidra vises med Ekstern Bidra. Et uendret nivå regnes ikke som en endring.
   - **Mangler nivået på området,** stopper steget med en melding som nevner nivået. Webdelen gir aldri Bidra i stedet.
+- **Samarbeidsparter: avslutte en part**: Partpanelet har en ny knapp, «Avslutt part». Den fjerner partens tilgang på området, på bibliotekene og på mappene, og sletter gruppen. Partens eget bibliotek og lenken til det i menyen, hvis den finnes, beholdes (M2-06).
+  - **Før noe skjer:** Panelet viser hva som fjernes, hvor mange medlemmer som mister tilgangen, og at gruppen slettes for godt. Det sier også at eget bibliotek og eventuell menylenke beholdes, og at bibliotekets kode ikke kan brukes til en ny part. Saker i flytbibliotekene som er knyttet til parten, mister partens tilgang når gruppen slettes, og panelet varsler om det. Eieren må krysse av for at gruppen slettes, før knappen kan brukes.
+  - **Bare parter slettes:** Gruppen slettes bare når den har markøren `Samarbeidspart:` og samme ID som parten. Den faste rollen og vanlige grupper slettes aldri. Det sjekkes først, før noen tilgang fjernes.
+  - **Kan kjøres på nytt:** Stegene vises med status, og hvert steg skrives i aktivitetsloggen (`removeRole` og `deleteGroup`). Feiler et steg, fortsetter «Prøv igjen» der det stoppet. Er gruppen allerede slettet, er steget «Var allerede på plass».
 
 ## 1.3.0 - 14.12.2026
 

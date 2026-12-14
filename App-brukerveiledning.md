@@ -252,6 +252,22 @@ Hvilke tilgangsnivåer du kan velge, bestemmes også av oppsettet. Som standard 
 
 **Egne tillatelser:** Biblioteker og mapper som har brutt arven, er merket med et ikon ved navnet. Hold pekeren over ikonet for forklaring. Tilgang du gir på biblioteket eller på hele området, gjelder ikke der. Huk av mappen eller biblioteket for seg hvis parten skal ha tilgang.
 
+### Avslutte en part
+
+Når en part er ferdig i prosjektet, avslutter du den. Parten mister da all tilgang på området, og gruppen slettes.
+
+1. Velg parten i oversikten, og velg **Avslutt part** i panelet.
+2. Les «Dette fjernes». Der står alle stedene parten har tilgang i dag, også partens eget bibliotek.
+3. Les varslene:
+   - Alle medlemmene av gruppen mister tilgangen.
+   - Gruppen slettes for godt og kan ikke gjenopprettes. Skal parten tilbake senere, oppretter du en ny part og inviterer personene på nytt.
+   - Saker i flytbibliotekene som er knyttet til parten, mister partens tilgang når gruppen slettes. Det samme gjelder alt annet som er delt direkte med gruppen.
+4. Kryss av for at du forstår at gruppen slettes, og velg **Avslutt part**.
+
+Partens eget bibliotek beholdes, så dokumentene blir liggende i prosjektet. Lenken til biblioteket i menyen beholdes også, hvis den finnes. Bibliotekets adresse er fortsatt i bruk. Oppretter du senere en part med eget bibliotek, må den få en annen kode.
+
+Den faste rollen, for eksempel Ekstern prosjektleder, kan ikke avsluttes her.
+
 ### Hvis et steg feiler
 
 Webdelen stopper ved steget som feilet, og viser feilmeldingen fra SharePoint. Velg **Prøv igjen**. Steg som allerede er gjort, hoppes over.

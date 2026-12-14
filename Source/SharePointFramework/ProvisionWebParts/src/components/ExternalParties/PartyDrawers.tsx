@@ -111,6 +111,9 @@ export const PartyDrawer: React.FC<{ partyId: number }> = ({ partyId }) => {
               {strings.Parties.InviteGuestsLink}
             </Button>
           )}
+          <Button onClick={() => setDrawer({ kind: 'end', partyId: party.id })}>
+            {strings.Parties.EndParty}
+          </Button>
         </>
       }>
       <div className={styles.groupLine}>

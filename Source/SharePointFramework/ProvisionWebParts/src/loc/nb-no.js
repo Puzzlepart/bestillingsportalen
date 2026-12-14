@@ -706,7 +706,22 @@ define([], function () {
       "ErrorGroupExists": "Det finnes en gruppe som heter {0}, og den er ikke en samarbeidspart. Velg et annet navn.",
       "ErrorLibraryUrlInUse": "Det finnes et annet bibliotek på {0}. Velg en annen kode.",
       "ErrorLibraryTitleInUse": "Det finnes et annet bibliotek med tittelen {0}. Velg et annet navn.",
-      "ErrorRoleMissing": "Tilgangsnivået {0} finnes ikke på området. Opprett det, eller rett navnet i webdelens innstillinger."
+      "ErrorRoleMissing": "Tilgangsnivået {0} finnes ikke på området. Opprett det, eller rett navnet i webdelens innstillinger.",
+      "EndParty": "Avslutt part",
+      "EndTitle": "Avslutt {0}",
+      "EndIntro": "Parten mister tilgangen på området, og gruppen {0} slettes.",
+      "EndPreviewTitle": "Dette fjernes",
+      "EndNoAccess": "Parten har ingen tilgang som må fjernes. Bare gruppen slettes.",
+      "EndMembers": "{0} mister tilgangen.",
+      "EndGroupDeleted": "Gruppen {0} slettes for godt og kan ikke gjenopprettes.",
+      "EndFlowLibraries": "Saker i flytbibliotekene som er knyttet til parten, mister partens tilgang når gruppen slettes. Det samme gjelder alt annet som er delt direkte med gruppen.",
+      "EndKeepsLibrary": "Eget bibliotek {0} beholdes, og lenken til det i menyen hvis den finnes. Bibliotekets kode kan ikke brukes til en ny part.",
+      "EndKeepsLibraryGeneric": "Partens eget bibliotek og lenken til det i menyen beholdes, hvis parten har det. Bibliotekets kode kan ikke brukes til en ny part.",
+      "EndConfirm": "Jeg forstår at gruppen slettes, og at det ikke kan angres.",
+      "EndedMessage": "{0} er avsluttet.",
+      "OpCheckParty": "Kontrollerer at {0} er en samarbeidspart",
+      "OpDeleteGroup": "Sletter gruppen for {0}",
+      "ErrorNotAParty": "Gruppen «{0}» er ikke en samarbeidspart, så den slettes ikke."
     }
   }
 })

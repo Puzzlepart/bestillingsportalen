@@ -717,6 +717,21 @@ declare interface IProvisionWebPartsStrings {
     ErrorLibraryUrlInUse: string
     ErrorLibraryTitleInUse: string
     ErrorRoleMissing: string
+    EndParty: string
+    EndTitle: string
+    EndIntro: string
+    EndPreviewTitle: string
+    EndNoAccess: string
+    EndMembers: string
+    EndGroupDeleted: string
+    EndFlowLibraries: string
+    EndKeepsLibrary: string
+    EndKeepsLibraryGeneric: string
+    EndConfirm: string
+    EndedMessage: string
+    OpCheckParty: string
+    OpDeleteGroup: string
+    ErrorNotAParty: string
   }
 }
 

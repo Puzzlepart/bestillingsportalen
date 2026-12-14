@@ -706,7 +706,22 @@ define([], function () {
       "ErrorGroupExists": "There is a group called {0}, and it is not a partner. Choose another name.",
       "ErrorLibraryUrlInUse": "There is another library at {0}. Choose another code.",
       "ErrorLibraryTitleInUse": "There is another library with the title {0}. Choose another name.",
-      "ErrorRoleMissing": "The permission level {0} does not exist on the site. Create it, or correct the name in the web part settings."
+      "ErrorRoleMissing": "The permission level {0} does not exist on the site. Create it, or correct the name in the web part settings.",
+      "EndParty": "End partner",
+      "EndTitle": "End {0}",
+      "EndIntro": "The partner loses its access on the site, and the group {0} is deleted.",
+      "EndPreviewTitle": "This is removed",
+      "EndNoAccess": "The partner has no access to remove. Only the group is deleted.",
+      "EndMembers": "{0} lose their access.",
+      "EndGroupDeleted": "The group {0} is deleted for good and cannot be restored.",
+      "EndFlowLibraries": "Cases in the flow libraries that are linked to the partner lose the partner's access when the group is deleted. So does everything else shared directly with the group.",
+      "EndKeepsLibrary": "The own library {0} is kept, and so is the link to it in the menu if there is one. The library's code cannot be used for a new partner.",
+      "EndKeepsLibraryGeneric": "The partner's own library and the link to it in the menu are kept, if the partner has one. The library's code cannot be used for a new partner.",
+      "EndConfirm": "I understand that the group is deleted, and that this cannot be undone.",
+      "EndedMessage": "{0} is ended.",
+      "OpCheckParty": "Checking that {0} is a partner",
+      "OpDeleteGroup": "Deleting the group for {0}",
+      "ErrorNotAParty": "The group \"{0}\" is not a partner, so it is not deleted."
     }
   }
 })

@@ -384,3 +384,11 @@
   margin-right: 4px;
   font-weight: var(--fontWeightRegular);
 }
+
+.endFacts {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

@@ -638,7 +638,7 @@ Komponent-ID er `f99f57c7-00f4-4324-9f0b-5c4d81fbdc65`, og bundelen heter `exter
 | Fil                                                                                                           | Ansvar                                                                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`webparts/externalParties`](./Source/SharePointFramework/ProvisionWebParts/src/webparts/externalParties)     | Webdelsklassen: konfigurasjon med standardverdier, tjenester, property pane og Tabster-polyfill.                                                                                                                                             |
-| [`components/ExternalParties`](./Source/SharePointFramework/ProvisionWebParts/src/components/ExternalParties) | `PartsOverview` (tabell), `PartyDrawer` og `EplDrawer` (lesing), `GrantDrawer` (Gi tilgang), `NewPartWizard` (Ny part), `AccessTree`, `AccessPreview` og `OperationProgress`. Alle paneler vises i én `OverlayDrawer` som alltid er montert. |
+| [`components/ExternalParties`](./Source/SharePointFramework/ProvisionWebParts/src/components/ExternalParties) | `PartsOverview` (tabell), `PartyDrawer` og `EplDrawer` (lesing), `GrantDrawer` (Gi tilgang), `EndPartyDrawer` (Avslutt part), `NewPartWizard` (Ny part), `AccessTree`, `AccessPreview` og `OperationProgress`. Alle paneler vises i én `OverlayDrawer` som alltid er montert. |
 | `services/parties/PartiesService`                                                                             | Eiersjekk (`ManagePermissions` og `ManageLists`), områdeinfo og parter med antall medlemmer.                                                                                                                                                 |
 | `services/parties/AccessReaderService`                                                                        | Biblioteker etter `librariesFilter`, mapper på første nivå og rolletildelinger der arven er brutt og på områdenivå. Tildelingene leses i batcher på 50.                                                                                      |
 | `services/parties/accessModel`                                                                                | Rene funksjoner for effektiv tilgang (eget nivå, så biblioteket, så området).                                                                                                                                                                |
@@ -670,6 +670,14 @@ Komponent-ID er `f99f57c7-00f4-4324-9f0b-5c4d81fbdc65`, og bundelen heter `exter
 - **Arv:** Arven brytes alltid med kopi (`breakroleinheritance(true,false)`). Den direkte Full kontroll-tildelingen SharePoint gir den som bryter arven, fjernes, med mindre brukeren har direkte tilgang på nivået over.
 - **Endre:** En endring fjerner partens tildeling og legger til den nye rollen.
 - **Fjerne:** En fjerning fjerner bare partens tildeling. Arven gjenopprettes ikke.
+
+**Avslutt part:** `planEndParty(snapshot, partyId)` gir et `remove`-steg for hvert sted parten har en direkte rolletildeling: området, bibliotekene og mappene på første nivå, også partens eget bibliotek. Alle roller telles med, også egendefinerte. `buildEndPartyOperations` kjører stegene i denne rekkefølgen:
+
+1. `checkParty`: gruppen leses med `findGroup(<tittel>)`. Den må ha samme ID som parten og markøren `Samarbeidspart:`. Ellers stopper kjøringen med koden `NotAParty`, før noe er endret. Den faste rollen avvises alltid. Finnes ikke gruppen, er steget «Var allerede på plass».
+2. `removeRole` for hvert sted, som i Gi tilgang. Den faste rollens tilgang røres ikke.
+3. `deleteGroup`: gruppen kontrolleres på nytt og slettes med `siteGroups.removeById`. En gruppe som allerede er slettet, gir «Var allerede på plass».
+
+Partens eget bibliotek, mappene i det og lenken i menyen beholdes. Bibliotekets URL er fortsatt i bruk, så en ny part med samme kode stopper med `LibraryUrlInUse`. Saker i flytbibliotekene som er delt med gruppen (for eksempel med `GtaPartId` i konsulentmalen), mister tilgangen når gruppen slettes. Webdelen leser ikke tilgang på enkeltfiler, så panelet varsler om det i stedet for å liste dem.
 
 Stegene kan kjøres på nytt: det som allerede er gjort, rapporteres som «Var allerede på plass».
 

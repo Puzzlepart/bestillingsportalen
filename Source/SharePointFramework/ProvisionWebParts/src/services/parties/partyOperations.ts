@@ -58,6 +58,8 @@ export interface IPartiesWriter {
   /** The first quick launch link to the URL, on the top level or under a heading. */
   findNavigationLink(url: string): Promise<INavigationLinkRef | undefined>
   setNavigationLinkTitle(link: INavigationLinkRef, title: string): Promise<void>
+  /** Deletes the SharePoint group. Its role assignments go with it. */
+  deleteGroup(groupId: number): Promise<void>
 }
 
 /** A quick launch link. parentId is the heading it is under, when it has one. */
@@ -83,7 +85,8 @@ export class PartyOperationError extends Error {
       | 'GroupMissing'
       | 'LibraryUrlInUse'
       | 'LibraryTitleInUse'
-      | 'RoleMissing',
+      | 'RoleMissing'
+      | 'NotAParty',
     message: string
   ) {
     super(message)
@@ -386,4 +389,51 @@ export const buildSetIconOperations = (
     })
   }
   return ops
+}
+
+/**
+ * Operations for «Avslutt part»: a check that the group is a party, the
+ * removes from planEndParty, then the group is deleted. Only a group with the
+ * party marker and the same id is touched, never the fixed role or a plain
+ * group. A group that is already gone gives skipped, so the list can be run
+ * again after a failure. The party's own library and menu link are kept.
+ */
+export const buildEndPartyOperations = (
+  writer: IPartiesWriter,
+  plan: IAccessPlan,
+  party: IPrincipalRef,
+  externalProjectManagerId?: number
+): IOperation[] => {
+  const name = party.name || party.title
+  /** The group when it is this party, undefined when it is gone. Throws for anything else. */
+  const partyGroup = async (): Promise<{ id: number } | undefined> => {
+    if (party.id === externalProjectManagerId) {
+      throw new PartyOperationError('NotAParty', party.title)
+    }
+    const group = await writer.findGroup(party.title)
+    if (!group) return undefined
+    if (group.id !== party.id || !hasMarker(group.description)) {
+      throw new PartyOperationError('NotAParty', party.title)
+    }
+    return group
+  }
+  return [
+    {
+      id: 'check-party',
+      label: { action: 'checkParty', target: name },
+      run: async () => ((await partyGroup()) ? 'done' : 'skipped')
+    },
+    ...buildAccessOperations(writer, plan, party),
+    {
+      id: 'delete-group',
+      label: { action: 'deleteGroup', target: name },
+      log: { targetType: 'Group', principal: party.title },
+      run: async () => {
+        const group = await partyGroup()
+        if (!group) return 'skipped'
+        await writer.deleteGroup(group.id)
+        return 'done'
+      }
+    }
+  ]
 }
