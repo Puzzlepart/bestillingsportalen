@@ -40,7 +40,7 @@ Describe 'Testkatalogen' -Tag Static {
             if ($c.Level -notin $levels.Keys) { "$($c.Id): ukjent nivå '$($c.Level)'" }
             elseif ($c.Id -notmatch "^$($levels[$c.Level])-[A-Z0-9]+-\d{2}$") { "$($c.Id): ID-en passer ikke til nivået $($c.Level)" }
             foreach ($t in @($c.Tags)) { if ($t -and $t -notin 'Disruptive', 'TenantWide') { "$($c.Id): ukjent tagg '$t'" } }
-            foreach ($g in @($c.Guards)) { if ("$g" -notmatch '^(F\d+|#\d+|testsettet)$') { "$($c.Id): ukjent funn eller PR '$g'" } }
+            foreach ($g in @($c.Guards)) { if ("$g" -notmatch '^(F\d+|#\d+|GHSA(-[0-9a-z]{4}){3}|testsettet)$') { "$($c.Id): ukjent funn eller PR '$g'" } }
             if ($c.Level -in 'Upgrade', 'Manual' -and -not $c.Planned) { "$($c.Id): $($c.Level) er ikke automatisert ennå, så raden må ha Planned = `$true" }
         }
         $duplicates = @($catalog.Cases | Group-Object { $_.Id } | Where-Object Count -gt 1 | ForEach-Object Name)

@@ -52,11 +52,12 @@ På et overordnet nivå fungerer `ProcessApprovalRequest` slik:
 2. Godkjenner bestillingen automatisk og stopper hvis `EnableAutoApproval` er på. Status blir `Approved`, og bestillingen blir godkjent i listen.
 3. Sender en bekreftelses-e-post til bestilleren og oppdaterer statusen på bestillingen til `Pending Approval`, eller godkjenner automatisk når `EnablePublicSpaceApprovalOnly` gjelder.
 4. Sender enten en godkjennings-e-post med Approve/Reject-knapper til godkjenner(ne) ELLER poster et Teams adaptive card i den konfigurerte kanalen. Kan godkjenningen ikke sendes, får bestillingen status `Not Submitted` med årsaken i `Comments`. Se [Når godkjenningen ikke kan sendes](#når-godkjenningen-ikke-kan-sendes).
-5. Venter på svar i inntil 60 dager og sender påminnelses-e-poster til godkjenner(ne) etter påminnelsesinnstillingene. Kommer det ikke svar innen fristen, setter `Handle_approval_timeout` eller `Handle_card_timeout` statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Ingen annen handling endrer statusen da.
-6. Sjekker at bestillingen ikke er endret mens den ventet på godkjenning. Er den endret, settes statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Et avslag gjennomføres som før.
-7. Skriver den som svarte i `Approver`-kolonnen, og oppdaterer deretter statusen til `Approved` eller `Rejected`, med godkjenner og svardato i `Comments`.
-8. Godkjenner bestillingen i listen (innholdsgodkjenning) når svaret er `Approve`. Dette er det siste som skrives til bestillingen.
-9. Sender e-post og adaptive card i Teams til bestilleren for å varsle om utfallet.
+5. Venter på svar i inntil 60 dager og sender påminnelses-e-poster til godkjenner(ne) etter påminnelsesinnstillingene, så lenge bestillingen har status `Pending Approval`. Kommer det ikke svar innen fristen, setter `Handle_approval_timeout` eller `Handle_card_timeout` statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Har bestillingen fått en annen status i mellomtiden, blir den ikke endret. Ingen annen handling endrer statusen da.
+6. Sjekker at bestillingen fortsatt har status `Pending Approval`. Har statusen endret seg, for eksempel fordi en eier har godkjent bestillingen i listen, blir svaret ikke brukt. Ingenting skrives til bestillingen, og den som svarte, får en e-post om det. Se [Godkjenne en bestilling i listen](#godkjenne-en-bestilling-i-listen).
+7. Sjekker at bestillingen ikke er endret mens den ventet på godkjenning. Er den endret, settes statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Et avslag gjennomføres som før.
+8. Skriver den som svarte i `Approver`-kolonnen, og oppdaterer deretter statusen til `Approved` eller `Rejected`, med godkjenner og svardato i `Comments`.
+9. Godkjenner bestillingen i listen (innholdsgodkjenning) når svaret er `Approve`. Dette er det siste som skrives til bestillingen.
+10. Sender e-post og adaptive card i Teams til bestilleren for å varsle om utfallet.
 
 `ProcessProvisionRequest` provisjonerer bestillinger som har status `Approved` og er godkjent i listen.
 
@@ -131,6 +132,8 @@ Godkjenneren godkjenner bestillingen slik den så ut da den ble sendt til godkje
 ### Godkjenne en bestilling i listen
 
 En eier kan godkjenne en bestilling direkte i listen: Merk bestillingen, velg **Godkjenn/avvis** og velg **Godkjent**. Status må være `Approved` før du godkjenner, ellers provisjoneres ingenting. Slik prøver du for eksempel en bestilling på nytt etter `Space Creation Failed`: Sett status til `Approved`, og godkjenn bestillingen i listen.
+
+Har bestillingen allerede fått et godkjenningskort i Teams eller en godkjennings-e-post, venter `ProcessApprovalRequest` fortsatt på svar. Et svar som kommer etter at status er endret, blir ikke brukt. Den som svarte, får en e-post om at svaret ikke er brukt, og bestillingen endres ikke. Kortet i Teams viser likevel «Svaret er sendt.» Det samme gjelder når status er satt til `Rejected` eller bestillingen er sendt til godkjenning på nytt. Påminnelser sendes ikke for slike bestillinger.
 
 > [!WARNING]
 > Se på versjonshistorikken før du godkjenner en bestilling som har status `Approved`, men venter på godkjenning i listen. Bestilleren kan selv ha satt status `Approved`. Er bestillingen ikke godkjent av en godkjenner, setter du status til `Submitted` i stedet. Da starter en ny godkjenningsrunde. `Test-Installation.ps1` lister slike bestillinger.
