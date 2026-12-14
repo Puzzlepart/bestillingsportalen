@@ -9,9 +9,11 @@ Godkjenningen kan konfigureres på tre måter:
 
 - **Godkjennings-e-post**: En e-post med Approve/Reject-knapper sendes til godkjenner(ne) via Office 365 Outlook-connectoren.
 - **Teams adaptivt kort**: Et adaptivt kort postes i en Teams-kanal.
-- **Av**: Med `EnableAutoApproval` godkjennes alle bestillinger automatisk og går rett til provisjonering. Se [Slå av godkjenningen](#slå-av-godkjenningen).
+- **Av**: Med `EnableAutoApproval` godkjenner `ProcessApprovalRequest` alle bestillinger automatisk, og de går rett til provisjonering. Se [Slå av godkjenningen](#slå-av-godkjenningen).
 
 Logic Appen kjører når statusen på en bestilling i **`Provisioning Requests`**-listen endres til **`Submitted`**, det vil si når brukeren sender inn bestillingen i webdelen eller Teams-appen.
+
+Bare `ProcessApprovalRequest` og eierne av området kan godkjenne en bestilling. Det er ikke nok å sette status til `Approved`: bestillingen må også være godkjent i listen (innholdsgodkjenning). Se [Innholdsgodkjenning](#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
 
 Når du installerer løsningen, sørg for å følge «Steg 1: Konfigurere godkjenningsprosess» i [Konfigurasjonsveiledningen](/Configuration-guide.md) for å sette opp godkjenning. Hvis du vil endre godkjenningsmetoden, for eksempel bytte fra godkjennings-e-post til Teams adaptive cards, følger du samme steg i veiledningen.
 
@@ -47,14 +49,17 @@ Se [Klassifisering i bestillingsskjemaet](./Configuration-guide.md#merknad-klass
 På et overordnet nivå fungerer `ProcessApprovalRequest` slik:
 
 1. Henter innstillinger fra `Provisioning Request Settings`-listen. Ved godkjenning per e-post er godkjennerne adressene i `ApproverEmail`.
-2. Godkjenner bestillingen automatisk og stopper hvis `EnableAutoApproval` er på.
+2. Godkjenner bestillingen automatisk og stopper hvis `EnableAutoApproval` er på. Status blir `Approved`, og bestillingen blir godkjent i listen.
 3. Sender en bekreftelses-e-post til bestilleren og oppdaterer statusen på bestillingen til `Pending Approval`, eller godkjenner automatisk når `EnablePublicSpaceApprovalOnly` gjelder.
 4. Sender enten en godkjennings-e-post med Approve/Reject-knapper til godkjenner(ne) ELLER poster et Teams adaptive card i den konfigurerte kanalen. Kan godkjenningen ikke sendes, får bestillingen status `Not Submitted` med årsaken i `Comments`. Se [Når godkjenningen ikke kan sendes](#når-godkjenningen-ikke-kan-sendes).
-5. Venter på svar i inntil 60 dager og sender påminnelses-e-poster til godkjenner(ne) etter påminnelsesinnstillingene. Kommer det ikke svar innen fristen, setter `Handle_approval_timeout` eller `Handle_card_timeout` statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Ingen annen handling endrer statusen da.
-6. Når en godkjenner har svart: skriver den som svarte i `Approver`-kolonnen, og oppdaterer deretter statusen til `Approved` eller `Rejected`, med godkjenner og svardato i `Comments`.
-7. Sender e-post og adaptive card i Teams til bestilleren for å varsle om utfallet.
+5. Venter på svar i inntil 60 dager og sender påminnelses-e-poster til godkjenner(ne) etter påminnelsesinnstillingene, så lenge bestillingen har status `Pending Approval`. Kommer det ikke svar innen fristen, setter `Handle_approval_timeout` eller `Handle_card_timeout` statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Har bestillingen fått en annen status i mellomtiden, blir den ikke endret. Ingen annen handling endrer statusen da.
+6. Sjekker at bestillingen fortsatt har status `Pending Approval`. Har statusen endret seg, for eksempel fordi en eier har godkjent bestillingen i listen, blir svaret ikke brukt. Ingenting skrives til bestillingen, og den som svarte, får en e-post om det. Se [Godkjenne en bestilling i listen](#godkjenne-en-bestilling-i-listen).
+7. Sjekker at bestillingen ikke er endret mens den ventet på godkjenning. Er den endret, settes statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter. Et avslag gjennomføres som før.
+8. Skriver den som svarte i `Approver`-kolonnen, og oppdaterer deretter statusen til `Approved` eller `Rejected`, med godkjenner og svardato i `Comments`.
+9. Godkjenner bestillingen i listen (innholdsgodkjenning) når svaret er `Approve`. Dette er det siste som skrives til bestillingen.
+10. Sender e-post og adaptive card i Teams til bestilleren for å varsle om utfallet.
 
-Bestillinger som blir `Approved` trigger provisjonering.
+`ProcessProvisionRequest` provisjonerer bestillinger som har status `Approved` og er godkjent i listen.
 
 Avviste bestillinger kan redigeres av brukere i webdel eller Teams app og sendes inn på nytt.
 
@@ -93,14 +98,56 @@ Slik sender du bestillingen til godkjenning på nytt:
 
 `ProcessApprovalRequest` starter innen ett minutt og sender godkjenningen. Bestilleren kan også slette bestillingen i webdelen og bestille på nytt.
 
+## Innholdsgodkjenning: bare godkjente bestillinger provisjoneres
+
+Status er et felt som bestilleren kan redigere. Fra 1.3.0 er det derfor ikke nok at status er `Approved` (sikkerhetsmeldingen GHSA-hqv3-3828-74v5). `Provisioning Requests` har innholdsgodkjenning (content approval), og `ProcessProvisionRequest` provisjonerer en bestilling bare når alt dette gjelder:
+
+- Innholdsgodkjenning er slått på for listen.
+- Bestillingen er godkjent i listen. Godkjenningsstatusen er **Godkjent** (`_ModerationStatus` er `0`).
+- Status er `Approved`.
+- Bestillingen er ikke endret etter at triggeren leste den. Resten av provisjoneringen bruker verdiene fra triggeren, så de må være den godkjente versjonen.
+
+Sjekken er det første steget i `ProcessProvisionRequest` (`Verify_approval`). Den leser bestillingen på nytt med SharePoint REST, før noe blir skrevet eller opprettet. Er bestillingen ikke godkjent, stopper kjøringen med status `Cancelled`, og ingenting skrives til bestillingen. Er innholdsgodkjenning slått av, får bestillingen status `Space Creation Failed` og en forklaring i `StatusReason`.
+
+### Hvem kan godkjenne
+
+Bare brukere med tillatelsen **Godkjenne elementer** (Approve Items) kan godkjenne en bestilling i listen. Det er eierne av området (Full kontroll) og områdesamlingsadministratorene. Tjenestekontoen er områdesamlingsadministrator, og `ProcessApprovalRequest` godkjenner som tjenestekontoen. Sluttbrukere har **Bidra** på listen og kan ikke godkjenne. De kan bare redigere og slette bestillinger de har opprettet selv. Se [Konfigurasjonsveiledningen, Steg 2](./Configuration-guide.md#steg-2-dele-sharepoint-området).
+
+### Godkjenningen må skrives sist
+
+Alle endringer av et element i en liste med innholdsgodkjenning setter godkjenningsstatusen tilbake til **Venter**. Det gjelder også endringer som tjenestekontoen gjør med SharePoint-connectoren, selv om den er områdesamlingsadministrator. Bare selve godkjenningen gir status **Godkjent**. Det får disse følgene:
+
+- `ProcessApprovalRequest` skriver godkjenner, status og kommentarer først og godkjenner bestillingen til slutt. Godkjenningen skjer med SharePoint REST (`ValidateUpdateListItem` med `_ModerationStatus` satt til `0`) gjennom SharePoint-connectoren.
+- Godkjenningen gir en ny versjon av elementet. Den trigger `ProcessProvisionRequest`. Har en tidligere endring alt trigget en kjøring, stopper den kjøringen med `Cancelled`, fordi bestillingen er endret etter at triggeren leste den. Kjøringen som godkjenningen trigget, provisjonerer bestillingen.
+- Når `ProcessProvisionRequest` setter status `Space Creation`, og senere `Space Created` eller `Space Creation Failed`, går godkjenningsstatusen tilbake til **Venter**. Det er riktig: status er ikke lenger `Approved`, og ingen ny kjøring provisjonerer noe.
+- Endrer bestilleren bestillingen etter godkjenningen, for eksempel ved å sette status til `Approved` igjen, går godkjenningsstatusen til **Venter**. Bestillingen provisjoneres ikke på nytt.
+
+### Endringer mens bestillingen venter på godkjenning
+
+Godkjenneren godkjenner bestillingen slik den så ut da den ble sendt til godkjenning. Når svaret kommer, sammenligner `ProcessApprovalRequest` tidspunktet for siste endring (`Modified`) med tidspunktet da status ble satt til `Pending Approval`. Er bestillingen endret i mellomtiden, godkjennes den ikke. Status settes tilbake til `Submitted` med en forklaring i `Comments`, og en ny godkjenningsrunde starter. Rett før godkjenningen sjekker Logic Appen det samme en gang til: er bestillingen endret etter Logic Appens egen siste endring, godkjennes den ikke.
+
+> [!NOTE]
+> Mellom den første sjekken og godkjenningen går det noen sekunder. En endring i nettopp det tidsrommet oppdages ikke av den første sjekken. Bestilleren må da endre bestillingen i det samme øyeblikket som godkjenneren svarer.
+
+### Godkjenne en bestilling i listen
+
+En eier kan godkjenne en bestilling direkte i listen: Merk bestillingen, velg **Godkjenn/avvis** og velg **Godkjent**. Status må være `Approved` før du godkjenner, ellers provisjoneres ingenting. Slik prøver du for eksempel en bestilling på nytt etter `Space Creation Failed`: Sett status til `Approved`, og godkjenn bestillingen i listen.
+
+Har bestillingen allerede fått et godkjenningskort i Teams eller en godkjennings-e-post, venter `ProcessApprovalRequest` fortsatt på svar. Et svar som kommer etter at status er endret, blir ikke brukt. Den som svarte, får en e-post om at svaret ikke er brukt, og bestillingen endres ikke. Kortet i Teams viser likevel «Svaret er sendt.» Det samme gjelder når status er satt til `Rejected` eller bestillingen er sendt til godkjenning på nytt. Påminnelser sendes ikke for slike bestillinger.
+
+> [!WARNING]
+> Se på versjonshistorikken før du godkjenner en bestilling som har status `Approved`, men venter på godkjenning i listen. Bestilleren kan selv ha satt status `Approved`. Er bestillingen ikke godkjent av en godkjenner, setter du status til `Submitted` i stedet. Da starter en ny godkjenningsrunde. `Test-Installation.ps1` lister slike bestillinger.
+
 ## Slå av godkjenningen
 
 Sett **`EnableAutoApproval`** til `true` i `Provisioning Request Settings` for å slå av godkjenningen. Da godkjennes alle bestillinger automatisk:
 
-- Webdelen og Teams-appen oppretter bestillingen med status `Approved`, så den går rett til provisjonering.
-- Kommer en bestilling inn som `Submitted` på en annen måte, for eksempel lagt rett i listen, godkjenner `ProcessApprovalRequest` den automatisk. Bestilleren får ikke e-posten om at bestillingen er sendt til godkjenning, og `Comments` får teksten «Auto approved - approval is turned off (EnableAutoApproval).».
+- Webdelen og Teams-appen oppretter bestillingen med status `Submitted`, som ellers. Bestillinger som legges rett i listen, skal også ha status `Submitted`.
+- `ProcessApprovalRequest` godkjenner bestillingen automatisk: Status blir `Approved`, og bestillingen blir godkjent i listen. Deretter går den rett til provisjonering. Bestilleren får ikke e-posten om at bestillingen er sendt til godkjenning, og `Comments` får teksten «Godkjent automatisk - godkjenning er slått av (EnableAutoApproval).».
 
-Alt annet enn tom verdi og `false` slår innstillingen på, både i webdelen og i Logic Appen. Automatisk godkjente bestillinger har ingen godkjenner, så `NotifyApproverOnSpaceCreated` har ingen effekt for dem.
+Før 1.3.0 opprettet webdelen bestillingen med status `Approved` når `EnableAutoApproval` var på. Det gjør den ikke lenger: en bestilling med status `Approved` som ikke er godkjent i listen, blir ikke provisjonert. Se [Innholdsgodkjenning](#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
+
+Alt annet enn tom verdi og `false` slår innstillingen på. Automatisk godkjente bestillinger har ingen godkjenner, så `NotifyApproverOnSpaceCreated` har ingen effekt for dem.
 
 ## Godkjenning kun av `Public`-områder
 
@@ -111,6 +158,8 @@ En innstilling i `Provisioning Request Settings` aktiverer/deaktiverer funksjona
 Oppdater verdien på innstillingen **`EnablePublicSpaceApprovalOnly`** til `true` eller `false`.
 
 Dette er designet for organisasjoner der `Private`-områder anses å ha lavere risiko enn `Public`-områder.
+
+En bestilling som godkjennes automatisk fordi den er `Private`, godkjennes også i listen. Er synligheten endret til `Public` før godkjenningen, godkjennes den ikke. Da settes den tilbake til `Submitted`, og en ny godkjenningsrunde starter.
 
 **Merk: Dette alternativet er kanskje ikke tilgjengelig i den installerte versjonen av Bestillingsportalen.** Kjør en [oppgradering](Upgrade.md) (eller re-appliser PnP-malen) — manglende standardinnstillinger, inkludert **`EnablePublicSpaceApprovalOnly`**, opprettes da automatisk med standardverdi uten at eksisterende innstillinger endres. Aktiver eller deaktiver deretter funksjonaliteten ved å sette `Value` på elementet til `true` eller `false` i `Provisioning Request Settings`-listen.
 

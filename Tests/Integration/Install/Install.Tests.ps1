@@ -22,6 +22,25 @@ Describe 'Installasjonen' -Tag Install {
         $ti.ExitCode | Should -Be 0
     }
 
+    It 'INST-SEC-01: Provisioning Requests har innholdsgodkjenning og elementnivåtillatelser' {
+        # GHSA-hqv3-3828-74v5: without content approval ProcessProvisionRequest provisions nothing,
+        # and without item-level permissions a requester can change other people's orders
+        $list = Get-PnPList -Identity 'Provisioning Requests' -Includes EnableModeration, DraftVersionVisibility, ReadSecurity, WriteSecurity -Connection (Get-BpConnection)
+        Write-BpTestFact -CaseId 'INST-SEC-01' -Text "EnableModeration $($list.EnableModeration), DraftVersionVisibility $($list.DraftVersionVisibility), ReadSecurity $($list.ReadSecurity), WriteSecurity $($list.WriteSecurity)"
+        $list.EnableModeration | Should -BeTrue
+        "$($list.DraftVersionVisibility)" | Should -Be 'Reader' -Because 'utkast må være synlige for alle som kan lese listen, også tjenestekontoen og forsiden'
+        $list.ReadSecurity | Should -Be 1 -Because 'alle kan lese alle bestillinger'
+        $list.WriteSecurity | Should -Be 2 -Because 'brukerne kan bare endre og slette sine egne bestillinger'
+    }
+
+    It 'INST-SEC-02: brukerne kan bare endre sine egne elementer i Guest Requests' {
+        # GHSA-gh2j-hpwr-4jjg
+        $list = Get-PnPList -Identity 'Guest Requests' -Includes WriteSecurity -Connection (Get-BpConnection) -ErrorAction SilentlyContinue
+        if (-not $list) { Set-ItResult -Skipped -Because 'installasjonen har ikke listen Guest Requests'; return }
+        Write-BpTestFact -CaseId 'INST-SEC-02' -Text "WriteSecurity $($list.WriteSecurity)"
+        $list.WriteSecurity | Should -Be 2
+    }
+
     It 'INST-GRP-01: bestillergruppen har Lese på området og Bidra på bestillinger og gjesteforespørsler' {
         # deploy.ps1 makes the group (EnsureRequestersGroup), with the name in FrontPage.psd1
         $connection = Get-BpConnection

@@ -903,6 +903,35 @@ function Get-BpLogicAppAction {
     return [pscustomobject]@{ Status = "$($a.properties.status)"; Code = "$($a.properties.code)"; Outputs = $outputs }
 }
 
+# The runs a Logic App's list trigger started for one list item since a time, oldest first.
+# The trigger outputs of each run say which item it was started for.
+function Get-BpLogicAppRunsForItem {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][int]$ItemId, [Parameter(Mandatory)][datetime]$Since)
+    $workflow = Get-BpWorkflowPath $Name
+    $from = $Since.ToUniversalTime().AddSeconds(-30).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $runs = @((Invoke-BpArm -Path "$workflow/runs?api-version=2019-05-01&`$filter=startTime ge $from").value)
+    $mine = foreach ($r in $runs) {
+        $uri = "$($r.properties.trigger.outputsLink.uri)"
+        if (-not $uri) { continue }
+        $out = Invoke-RestMethod -Uri $uri
+        if ("$($out.body.ID)" -ne "$ItemId") { continue }
+        [pscustomobject]@{ Name = $r.name; Status = "$($r.properties.status)"; StartTime = [datetime]$r.properties.startTime }
+    }
+    return , @($mine | Sort-Object StartTime)
+}
+
+# Waits until the trigger has started a run for the item and every run for it has finished.
+function Wait-BpLogicAppRunsForItem {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][int]$ItemId, [Parameter(Mandatory)][datetime]$Since, [int]$TimeoutMinutes = 10)
+    $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 20
+        $runs = Get-BpLogicAppRunsForItem -Name $Name -ItemId $ItemId -Since $Since
+        if ($runs.Count -gt 0 -and -not @($runs | Where-Object Status -in 'Running', 'Waiting')) { return , $runs }
+    }
+    throw "$Name startet ingen kjøring for element $ItemId som ble ferdig innen $TimeoutMinutes minutter"
+}
+
 # The log lines of a runbook's jobs since a time, matching a pattern.
 function Get-BpRunbookJobLines {
     param([Parameter(Mandatory)][string]$Runbook, [Parameter(Mandatory)][datetime]$Since, [string]$Pattern = '.')
@@ -950,8 +979,11 @@ function New-BpTestOrder {
         [Parameter(Mandatory)][string]$CaseId,
         [Parameter(Mandatory)][ValidateSet('Office 365 Group', 'Microsoft Teams Team', 'Team Site', 'Communication Site')][string]$SpaceTypeInternal,
         [hashtable]$Fields = @{},
-        [ValidateSet('Approved', 'Submitted')][string]$Status = 'Approved',
-        [string]$TitleSuffix = ''
+        [ValidateSet('Approved', 'Submitted', 'Not Submitted')][string]$Status = 'Approved',
+        [string]$TitleSuffix = '',
+        # Leaves an Approved order unapproved in the list, as when the requester sets Status
+        # to Approved without an approver (GHSA-hqv3-3828-74v5). Only for the tests of that.
+        [switch]$NotApprovedInList
     )
     $run = Get-BpTestRun
     $conn = Get-BpConnection
@@ -998,10 +1030,49 @@ function New-BpTestOrder {
     # A field set to $null in $Fields is left out, as the web part leaves out what it has no value for
     foreach ($k in $Fields.Keys) { if ($null -eq $Fields[$k]) { $values.Remove($k) } else { $values[$k] = $Fields[$k] } }
     $item = Add-PnPListItem -List $script:RequestsList -Values ([hashtable]$values) -Connection $conn
-    $order = [pscustomobject]@{ Id = [int]$item.Id; CaseId = $CaseId; Title = "$($values.Title)"; Alias = $name.Alias; SiteUrl = $siteUrl; Status = $Status; SpaceTypeInternal = $SpaceTypeInternal; Created = (Get-Date) }
+    $order = [pscustomobject]@{ Id = [int]$item.Id; CaseId = $CaseId; Title = "$($values.Title)"; Alias = $name.Alias; SiteUrl = $siteUrl; Status = $Status; SpaceTypeInternal = $SpaceTypeInternal; Created = (Get-Date); ApprovedInList = $false }
     Add-BpLedgerEntry -Kind Request -CaseId $CaseId -Id "$($order.Id)" -Url $siteUrl -List $script:RequestsList -Title $order.Title
-    Write-Host "  Bestilling $($order.Id) ($CaseId): $SpaceTypeInternal -> $siteUrl, $Status" -ForegroundColor Cyan
+    # With content approval on the list, ProcessProvisionRequest provisions only what an
+    # approver has approved in the list. The run approves its own Approved orders, as
+    # ProcessApprovalRequest does after an approval - the last write to the order.
+    if ($Status -eq 'Approved' -and -not $NotApprovedInList -and (Test-BpContentApproval)) {
+        Approve-BpListItem -Id $order.Id
+        $order.ApprovedInList = $true
+    }
+    Write-Host "  Bestilling $($order.Id) ($CaseId): $SpaceTypeInternal -> $siteUrl, $Status$(if ($order.ApprovedInList) { ', godkjent i listen' })" -ForegroundColor Cyan
     return $order
+}
+
+# Content approval on 'Provisioning Requests' (GHSA-hqv3-3828-74v5): an approver sets the
+# approval status, and every other change sets it back to Pending. _ModerationStatus is a
+# number in every site language: 0 Approved, 1 Rejected, 2 Pending, 3 Draft, 4 Scheduled.
+function Test-BpContentApproval {
+    param([string]$List = $script:RequestsList)
+    $conn = Get-BpConnection
+    $l = Get-PnPList -Identity $List -Connection $conn
+    return [bool](Get-PnPProperty -ClientObject $l -Property EnableModeration -Connection $conn)
+}
+
+function Get-BpModerationStatus {
+    param([Parameter(Mandatory)][int]$Id, [string]$List = $script:RequestsList)
+    $f = (Get-PnPListItem -List $List -Id $Id -Fields '_ModerationStatus' -Connection (Get-BpConnection)).FieldValues
+    if ($null -eq $f['_ModerationStatus']) { return $null }
+    return [int]$f['_ModerationStatus']
+}
+
+# Approves an item in the list as an approver does, with the same call as
+# ProcessApprovalRequest: ValidateUpdateListItem with _ModerationStatus 0.
+function Approve-BpListItem {
+    param([Parameter(Mandatory)][int]$Id, [string]$List = $script:RequestsList)
+    $conn = Get-BpConnection
+    $l = Get-PnPList -Identity $List -Connection $conn
+    $body = @{ formValues = @(@{ FieldName = '_ModerationStatus'; FieldValue = '0' }); bNewDocumentUpdate = $false }
+    $r = Invoke-PnPSPRestMethod -Method Post -Url "/_api/web/lists(guid'$($l.Id)')/items($Id)/ValidateUpdateListItem" -Content $body -ContentType 'application/json;odata=nometadata' -Connection $conn
+    $values = @(if ($r.value) { $r.value } elseif ($r.d) { $r.d.ValidateUpdateListItem.results })
+    $errors = @($values | Where-Object { $_.HasException } | ForEach-Object { "$($_.FieldName): $($_.ErrorMessage)" })
+    if ($errors) { throw "Kunne ikke godkjenne element $Id i ${List}: $($errors -join '; ')" }
+    $status = Get-BpModerationStatus -Id $Id -List $List
+    if ($status -ne 0) { throw "Element $Id i $List har godkjenningsstatus $status etter godkjenningen, ikke 0 (Godkjent)" }
 }
 
 function Get-BpTestOrder {
@@ -1090,6 +1161,6 @@ Export-ModuleMember -Function @(
     'ConvertFrom-BpChecklist', 'Invoke-BpTestInstallation',
     'Connect-BpTestSite', 'Get-BpConnection', 'Connect-BpSpace', 'Invoke-BpGraph', 'Invoke-BpAzCli', 'Get-BpAzAccount', 'Get-BpAzToken', 'Invoke-BpArm',
     'Get-BpClassificationList', 'Set-BpClassificationList', 'Set-BpGroupSettingValue',
-    'Start-BpLogicAppRun', 'Get-BpLogicAppAction', 'Get-BpRunbookJobLines',
-    'Get-BpProvisioningType', 'Get-BpRegionalDefaults', 'New-BpTestOrder', 'Get-BpTestOrder', 'Wait-BpTestOrder', 'Get-BpGroupsByAlias', 'Get-BpSpaceFacts'
+    'Start-BpLogicAppRun', 'Get-BpLogicAppAction', 'Get-BpLogicAppRunsForItem', 'Wait-BpLogicAppRunsForItem', 'Get-BpRunbookJobLines',
+    'Get-BpProvisioningType', 'Get-BpRegionalDefaults', 'New-BpTestOrder', 'Test-BpContentApproval', 'Get-BpModerationStatus', 'Approve-BpListItem', 'Get-BpTestOrder', 'Wait-BpTestOrder', 'Get-BpGroupsByAlias', 'Get-BpSpaceFacts'
 )

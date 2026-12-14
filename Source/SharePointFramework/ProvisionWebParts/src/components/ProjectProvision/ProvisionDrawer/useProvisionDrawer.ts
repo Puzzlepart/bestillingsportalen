@@ -104,7 +104,6 @@ export const useProvisionDrawer = () => {
   const enableExpirationDate = getGlobalSetting('EnableExpirationDate')
   const enableReadOnlyGroup = getGlobalSetting('EnableReadOnlyGroup')
   const enableInternalChannel = getGlobalSetting('EnableInternalChannel')
-  const enableAutoApproval = getGlobalSetting('EnableAutoApproval')
   const managedPath = getGlobalSetting('SPOManagedPath')
 
   const minimumOwners = parseMinimumOwners(getGlobalSetting('MinimumOwners'))
@@ -295,8 +294,11 @@ export const useProvisionDrawer = () => {
       ParentSite: context.props.parentMode ? parentSite?.SPWebURL : '',
       Prefix: spaceNames.prefix,
       Suffix: spaceNames.suffix,
-      Status: enableAutoApproval ? 'Approved' : 'Submitted',
-      Stage: enableAutoApproval ? 'Approved' : 'Submitted',
+      // Always Submitted, also with EnableAutoApproval: ProcessApprovalRequest approves the
+      // request (Status and content approval) on the server. A request the requester sets to
+      // Approved is never provisioned (GHSA-hqv3-3828-74v5).
+      Status: 'Submitted',
+      Stage: 'Submitted',
       RequestKey: getGUID()
     }
 

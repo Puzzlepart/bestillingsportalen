@@ -84,7 +84,13 @@ Slik legger du inn brukerne:
 
 Eierne av området eier gruppen. Bare de kan endre hvem som er med.
 
-Ikke gi brukerne Rediger på området eller listene. Rediger gir også rett til å endre og slette listene.
+> [!IMPORTANT]
+> Bestillergruppen har **`Contribute`** (Bidra). Gi ikke sluttbrukerne `Edit` (Redigere) eller mer på `Provisioning Requests` (sikkerhetsmeldingen GHSA-hqv3-3828-74v5):
+>
+> - `Edit` gir også rett til å administrere listen. Med den kan brukeren redigere andres bestillinger og slå av innholdsgodkjenningen.
+> - `Design` og `Full Control` gir rett til å godkjenne bestillinger i listen. Det skal bare eierne av området ha.
+>
+> Listen har innholdsgodkjenning og elementnivåtillatelser: alle med tilgang kan lese alle bestillinger, men bare redigere og slette sine egne. En bestilling blir bare provisjonert når `ProcessApprovalRequest` eller en eier har godkjent den. Se [Innholdsgodkjenning](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres). `deploy.ps1` setter opp listen. På en eksisterende installasjon bytter `deploy.ps1 -Upgrade` også `Edit` ut med `Contribute` på listen. `Test-Installation.ps1` advarer når noen andre enn eierne og medlemmene av området har `Edit` eller mer.
 
 > Administratorer som skal se kjørehistorikken til godkjenningen, trenger ikke lenger tilgang til en flyt i Power Automate. De trenger rollen **Reader** (se) eller **Logic App Operator** (se og kjøre på nytt) på ressursgruppen, og finner kjøringene under `ProcessApprovalRequest` i Azure-portalen.
 
@@ -94,7 +100,7 @@ Ikke gi brukerne Rediger på området eller listene. Rediger gir også rett til 
 
 Gruppen lages ikke med `-SkipSharepointSite`, med `-Force` mot et område som finnes, eller når du svarer `n` på spørsmålet om å anvende malen. Da lar skriptet området være urørt, og oppsummeringen viser `SKIPPED`. `Test-Installation.ps1` sier fra med en `WARNING` under «SharePoint: group for the people who order» når gruppen mangler eller ikke har tillatelsene.
 
-Har dere gitt brukerne tilgang på en annen måte, for eksempel Rediger til gruppen Besøkende på `Provisioning Requests`, blir den tilgangen stående. Flytt brukerne inn i bestillergruppen, og fjern den gamle tilgangen selv.
+Har dere gitt brukerne tilgang på en annen måte, for eksempel Bidra til gruppen Besøkende på `Provisioning Requests`, blir den tilgangen stående. Rediger byttes ut med Bidra, se merknaden over. Flytt brukerne inn i bestillergruppen, og fjern den gamle tilgangen selv.
 
 ### Lage gruppen for hånd
 
@@ -179,7 +185,7 @@ Skal bestillinger gå rett til provisjonering uten godkjenning, slår du av godk
 
 Rediger listeelementet `EnableAutoApproval` og sett `Value`-kolonnen til `true`.
 
-Når brukere sender inn bestillinger via webdelen eller Teams-appen, settes statusen til `Approved`, og provisjoneringen starter umiddelbart. Kommer en bestilling inn som `Submitted` på en annen måte, godkjenner `ProcessApprovalRequest` den automatisk. Se [Slå av godkjenningen](./Approval-flow.md#slå-av-godkjenningen).
+Bestillinger sendes inn med status `Submitted` som ellers. `ProcessApprovalRequest` godkjenner dem automatisk, og provisjoneringen starter umiddelbart. Se [Slå av godkjenningen](./Approval-flow.md#slå-av-godkjenningen).
 
 ## Språk og tidssone på nye områder (valgfritt)
 

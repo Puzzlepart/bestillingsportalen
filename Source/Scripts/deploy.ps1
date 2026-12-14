@@ -343,6 +343,8 @@ $global:upgrade = $false
 $global:skipApplyTemplate = $false
 $script:requestsSiteCreated = $false # Set by CreateRequestsSharePointSite when this run created the site
 $script:serviceAccountDeferred = $false # Set by ValidateServiceAccount: -SharePointOnly without a service account
+$script:requestsModerationTurnedOn = $false # Set by SecureRequestsList: content approval was turned on by this run
+$script:requestsAwaitingApproval = 0 # Set by SecureRequestsList: requests in Submitted or Pending Approval when it was
 
 # Validates if a parameter in the json file is valid
 function IsValidParam {
@@ -792,8 +794,8 @@ function ConfigureSharePointSite {
             # One standard view per list. The template's view takes the title SharePoint
             # gives the standard view in the site's language ('Alle elementer'), so PnP
             # replaces that view instead of adding one more. ListViews.ps1 sets the title,
-            # keeps a view the template would replace if someone has changed it, and
-            # removes the views earlier versions of the template left behind.
+            # removes the other standard views (from earlier versions) before the template,
+            # and checks the result after it.
             $templateFile = Join-Path $packageRootPath $templatePath
             $listViewsScript = Join-Path $PSScriptRoot 'ListViews.ps1'
             $listViewsArgs = @{
@@ -1080,6 +1082,36 @@ function ConfigureFrontPage {
     }
 }
 
+# Guest Requests must use item-level permissions "edit only your own items"
+# (WriteSecurity 2). Everyone who uses the Invite guests web part needs Contribute on
+# the list, and without this setting they can change or delete other people's
+# requests. Set on every run that touches the site, also when the template is skipped,
+# so existing installations get it on -Upgrade. Users with Override List Behaviors -
+# the site owners and the service account - still edit every item, so the Logic Apps
+# are not affected. A failure is a warning with the manual steps, not a failed deploy.
+# Expects the default PnP connection on the site.
+function EnsureGuestRequestsItemSecurity {
+    $componentName = "Guest Requests: users edit only their own items"
+    try {
+        $list = Get-PnPList -Identity $guestRequestsListName -ErrorAction Stop
+        if ($null -eq $list) { throw "The list '$guestRequestsListName' was not found" }
+        $current = Get-PnPProperty -ClientObject $list -Property WriteSecurity
+        if ($current -eq 2) {
+            RecordDeployStatus -Component $componentName -Status 'OK' -Detail 'Already set'
+            return
+        }
+        $list.WriteSecurity = 2
+        $list.Update()
+        Invoke-PnPQuery
+        Write-Host "Guest Requests: users can now edit only their own items (WriteSecurity was $current)" -ForegroundColor Green
+        RecordDeployStatus -Component $componentName -Status 'OK' -Detail "Set (WriteSecurity was $current)"
+    }
+    catch {
+        Write-Host "WARN: Could not set item-level permissions on Guest Requests ($(($_.Exception.Message -split "`r?`n")[0]))." -ForegroundColor Yellow
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "Set it by hand: Guest Requests > List settings > Advanced settings > Create and Edit access = 'Create items and edit items that were created by the user'. ($(($_.Exception.Message -split "`r?`n")[0]))"
+    }
+}
+
 # Gives the service account its access to the requests site: OWNER and MEMBER of the
 # Microsoft 365 group (owner does not imply member, and the approval Logic App's delegated
 # connections and the Teams welcome message run as this account and need actual access), and site collection
@@ -1161,6 +1193,165 @@ function GrantServiceAccountAccess {
         return
     }
     RecordDeployStatus -Component $componentName -Status 'OK' -Detail "$upn - group owner, member and site collection admin"
+}
+
+# GHSA-hqv3-3828-74v5: a request must not be able to approve itself. Sets up the
+# 'Provisioning Requests' list so that only approvers can approve a request:
+#
+#   - Content approval (EnableModeration). Only users with the Approve Items permission
+#     (Owners, site collection admins - among them the service account) can set an
+#     item's approval status to Approved, and every other change sets it back to
+#     Pending. ProcessProvisionRequest only provisions requests whose content is
+#     approved - without content approval it provisions nothing.
+#   - Draft item security 'any user who can read items' (DraftVersionVisibility 0),
+#     so requesters keep seeing their requests while they wait for approval.
+#   - Item-level permissions: read all items (ReadSecurity 1; the web part checks the
+#     site alias against every request), create and edit only your own
+#     (WriteSecurity 2).
+#   - End users get Contribute on the list, not Edit: Edit includes Manage Lists, which
+#     ignores the item-level permissions and can turn content approval off again. Only
+#     where the list has its own permissions (Configuration-guide.md, Steg 2), and not
+#     for the site's Owners and Members groups. Roles above Edit are only reported -
+#     they may be the portal's own administrators.
+#
+# Existing requests are not touched: SharePoint gives the items that are already in
+# the list the approval status Approved when content approval is turned on, and none
+# of them is written to. Runs on every site step, also with -SkipSharepointSite and
+# when the template is not applied: without it, no request is provisioned after the
+# upgrade. Reads before it writes, so on a secured list it only reads.
+function SecureRequestsList {
+    $componentName = "Provisioning Requests: content approval and permissions"
+    Write-Host "Securing the '$requestsListName' list (content approval, item-level permissions, end users Contribute)..." -ForegroundColor Yellow
+
+    try {
+        $list = Get-PnPList -Identity $requestsListName -Includes EnableModeration, DraftVersionVisibility, ReadSecurity, WriteSecurity, HasUniqueRoleAssignments, ItemCount -ErrorAction Stop
+        if (-not $list) { throw "the list was not found" }
+    }
+    catch {
+        $reason = ($_.Exception.Message -split "`r?`n")[0]
+        RecordDeployStatus -Component $componentName -Status 'FAILED' -Detail "Could not read the list ($reason). ProcessProvisionRequest provisions no requests until content approval is on - see 'Oppgradere til 1.3.0' in Upgrade.md."
+        return
+    }
+
+    # Only an existing list with requests in it gets the upgrade notice
+    $script:requestsModerationTurnedOn = (-not $list.EnableModeration) -and $list.ItemCount -gt 0
+    $script:requestsAwaitingApproval = 0
+    $changes = @()
+    try {
+        if (-not $list.EnableModeration) {
+            $list.EnableModeration = $true
+            $changes += "content approval turned on"
+        }
+        if ("$($list.DraftVersionVisibility)" -ne 'Reader') {
+            $list.DraftVersionVisibility = [Microsoft.SharePoint.Client.DraftVisibilityType]::Reader
+            $changes += "draft items visible to readers"
+        }
+        if ($list.ReadSecurity -ne 1) {
+            $list.ReadSecurity = 1
+            $changes += "read access: all items"
+        }
+        if ($list.WriteSecurity -ne 2) {
+            $list.WriteSecurity = 2
+            $changes += "create and edit: own items only"
+        }
+        if ($changes.Count -gt 0) {
+            $list.Update()
+            Invoke-PnPQuery -ErrorAction Stop
+        }
+    }
+    catch {
+        $reason = ($_.Exception.Message -split "`r?`n")[0]
+        RecordDeployStatus -Component $componentName -Status 'FAILED' -Detail "Could not change the list settings ($reason). Set them by hand under List settings: Versioning settings -> 'Require content approval for submitted items' = Yes and 'Who should see draft items' = any user who can read items; Advanced settings -> Read access 'Read all items', Create and Edit access 'Create items and edit items that were created by the user'. ProcessProvisionRequest provisions no requests until content approval is on."
+        return
+    }
+
+    if ($script:requestsModerationTurnedOn) {
+        try {
+            $script:requestsAwaitingApproval = @(Get-PnPListItem -List $requestsListName -PageSize 500 -Fields 'Status' -ErrorAction Stop |
+                    Where-Object { $_['Status'] -eq 'Submitted' -or $_['Status'] -eq 'Pending Approval' }).Count
+        }
+        catch { $script:requestsAwaitingApproval = $null }
+    }
+
+    $warnings = @()
+    if (-not $list.HasUniqueRoleAssignments) {
+        $permissionsDetail = "the list inherits the site's permissions - give end users Contribute on the list as described in Configuration-guide.md, Steg 2"
+    }
+    else {
+        try {
+            $ownerGroupId = (Get-PnPGroup -AssociatedOwnerGroup -ErrorAction Stop).Id
+            $memberGroupId = (Get-PnPGroup -AssociatedMemberGroup -ErrorAction Stop).Id
+            $contribute = Get-PnPRoleDefinition -ErrorAction Stop | Where-Object { "$($_.RoleTypeKind)" -eq 'Contributor' } | Select-Object -First 1
+            if (-not $contribute) { throw "the site has no Contribute permission level" }
+
+            $roleAssignments = Get-PnPProperty -ClientObject $list -Property RoleAssignments
+            $downgraded = @()
+            foreach ($assignment in $roleAssignments) {
+                Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings | Out-Null
+                $member = $assignment.Member
+                if ($member.Id -eq $ownerGroupId -or $member.Id -eq $memberGroupId) { continue }
+
+                $bindings = @($assignment.RoleDefinitionBindings)
+                $edit = $bindings | Where-Object { "$($_.RoleTypeKind)" -eq 'Editor' } | Select-Object -First 1
+                if ($edit) {
+                    if (-not ($bindings | Where-Object { $_.Id -eq $contribute.Id })) {
+                        $assignment.RoleDefinitionBindings.Add($contribute)
+                    }
+                    $assignment.RoleDefinitionBindings.Remove($edit)
+                    $assignment.Update()
+                    Invoke-PnPQuery -ErrorAction Stop
+                    $downgraded += $member.Title
+                    $bindings = @($bindings | Where-Object { $_.Id -ne $edit.Id }) + $contribute
+                }
+
+                # What is left above Contribute: Approve Items approves requests, Manage
+                # Lists ignores the item-level permissions and the list settings.
+                $elevated = @($bindings | Where-Object {
+                        $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::ApproveItems) -or
+                        $_.BasePermissions.Has([Microsoft.SharePoint.Client.PermissionKind]::ManageLists)
+                    } | ForEach-Object { $_.Name })
+                if ($elevated.Count -gt 0) {
+                    $warnings += "'$($member.Title)' has $($elevated -join ', ') on the list and can approve requests or change the list's settings - only the portal's administrators should"
+                }
+            }
+            if ($downgraded.Count -gt 0) { $changes += "Edit replaced by Contribute for: $($downgraded -join ', ')" }
+            $permissionsDetail = "the list has its own permissions"
+        }
+        catch {
+            $reason = ($_.Exception.Message -split "`r?`n")[0]
+            $warnings += "could not check or change the permissions on the list ($reason) - make sure end users have Contribute, not Edit, as described in Configuration-guide.md, Steg 2"
+            $permissionsDetail = "permissions not checked"
+        }
+    }
+
+    $changed = if ($changes.Count -gt 0) { "Changed: $($changes -join '; ')." } else { "Already in place." }
+    if ($warnings.Count -gt 0) {
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "$changed Permissions: $permissionsDetail. $($warnings -join ' | ')"
+        return
+    }
+    RecordDeployStatus -Component $componentName -Status 'OK' -Detail "$changed Content approval, own items only; $permissionsDetail."
+}
+
+# Shown at the end of the run when this run turned content approval on (an upgrade from
+# 1.2.0 or earlier). Approval runs that were started before the upgrade still run the old
+# ProcessApprovalRequest: they set Status to Approved without approving the content, so
+# ProcessProvisionRequest does not provision those requests. The same goes for requests
+# that the old web part saved as Approved with EnableAutoApproval.
+function WriteContentApprovalUpgradeNotice {
+    if (-not $script:requestsModerationTurnedOn) { return }
+    Write-Host ""
+    Write-Host "IMPORTANT (GHSA-hqv3-3828-74v5): content approval is now turned on for '$requestsListName'." -ForegroundColor Yellow
+    Write-Host "  - Existing requests are not changed. SharePoint marks the items that were already in the list as approved." -ForegroundColor Yellow
+    Write-Host "  - Only requests that an approver has approved are provisioned. Setting Status to Approved in the list is no longer enough." -ForegroundColor Yellow
+    $waiting = if ($null -eq $script:requestsAwaitingApproval) { "Requests" } elseif ($script:requestsAwaitingApproval -gt 0) { "$script:requestsAwaitingApproval request(s)" } else { $null }
+    if ($waiting) {
+        Write-Host "  - $waiting in 'Submitted' or 'Pending Approval': an approval that was started before the upgrade sets Status to Approved" -ForegroundColor Yellow
+        Write-Host "    without approving the content, and the request is then NOT provisioned. Set such a request back to 'Submitted' to start a new" -ForegroundColor Yellow
+        Write-Host "    approval, or approve it in the list as an owner (select it -> Approve/reject -> Approved)." -ForegroundColor Yellow
+    }
+    Write-Host "  - Test-Installation.ps1 lists the requests with Status Approved that are waiting for content approval." -ForegroundColor Yellow
+    Write-Host "See 'Oppgradere til 1.3.0' in Upgrade.md." -ForegroundColor Yellow
+    Write-Host ""
 }
 
 # The SharePoint group for the people who order. Administrators add users - or a group from
@@ -2984,7 +3175,7 @@ function DeployLogicApps {
     
     Write-Host "ProcessProvisionRequest" -ForegroundColor Yellow
 
-    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processprovisionrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "automationAccountName=$automationAccountName" "requestsSiteUrl=$requestsSiteUrl" "requestsListId=$global:requestsListId" "location=$($global:location)" "requestsSettingsListId=$global:requestsSettingsListId" "tenantName=$($parameters.spoTenantName.Value)" "serviceAccountUPN=$($parameters.serviceAccountUPN.value)" "uamiName=$uamiName" "spoRootSiteUrl=$global:tenantUrl" --output none
+    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processprovisionrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "automationAccountName=$automationAccountName" "requestsSiteUrl=$requestsSiteUrl" "requestsListId=$global:requestsListId" "location=$($global:location)" "requestsSettingsListId=$global:requestsSettingsListId" "teamsTemplatesListId=$global:teamsTemplatesListId" "tenantName=$($parameters.spoTenantName.Value)" "serviceAccountUPN=$($parameters.serviceAccountUPN.value)" "uamiName=$uamiName" "spoRootSiteUrl=$global:tenantUrl" --output none
     RecordAzResult "Logic App: ProcessProvisionRequest" -DeploymentName "processprovisionrequest"
 
     Write-Host "ProcessGuestRequest" -ForegroundColor Yellow
@@ -4120,12 +4311,16 @@ if (-not $SkipSharepointSite) {
     RecordDeployStatus -Component "SharePoint site + PnP template" -Status 'OK'
     GrantServiceAccountAccess
     EnsureRequestersGroup
+    EnsureGuestRequestsItemSecurity
+    SecureRequestsList
 }
 else {
     # If we're skipping site creation/configuration, we need to get the list ids
     Write-Host "Skipping SharePoint site creation" -ForegroundColor Yellow
     RecordDeployStatus -Component "SharePoint site + PnP template" -Status 'SKIPPED'
     ConnectPnP $requestsSiteUrl
+    # A security setting, so it is applied even when the site step is skipped
+    EnsureGuestRequestsItemSecurity
     $context = Get-PnPContext
     
     $siteRequestsList = Get-PnPList $requestsListName
@@ -4177,6 +4372,9 @@ else {
     # (seen at a customer 22.10.2026). Checks before it writes, so on an installation
     # where the access is in place it only reads.
     GrantServiceAccountAccess
+    # Not part of the skipped site step either: ProcessProvisionRequest provisions no
+    # requests until content approval is on (GHSA-hqv3-3828-74v5).
+    SecureRequestsList
     RecordDeployStatus -Component "Requesters group" -Status 'SKIPPED' -Detail "-SkipSharepointSite"
 }
 
@@ -4216,6 +4414,8 @@ if ($SharePointOnly) {
     Write-Host ""
 
     WriteTeamsAppManualUploadNotice
+
+    WriteContentApprovalUpgradeNotice
 
     if ((GetFailedDeployComponents).Count -gt 0) {
         Write-Host "### SHAREPOINT-ONLY DEPLOYMENT COMPLETED WITH ERRORS - SEE SUMMARY ABOVE ###" -ForegroundColor Red
@@ -4288,6 +4488,8 @@ if ($global:upgrade) {
     WriteDeploymentReport
 
     WriteTeamsAppManualUploadNotice
+
+    WriteContentApprovalUpgradeNotice
 
     if (ApprovalFlowMayBeActive) { WriteApprovalFlowMigrationNotice }
 
@@ -4424,6 +4626,8 @@ Write-Host "then follow Configuration-guide.md for approval setup and a verifica
 Write-Host ""
 
 WriteTeamsAppManualUploadNotice
+
+WriteContentApprovalUpgradeNotice
 
 if (ApprovalFlowMayBeActive) { WriteApprovalFlowMigrationNotice }
 

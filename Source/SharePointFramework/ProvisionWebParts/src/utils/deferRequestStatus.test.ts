@@ -15,7 +15,7 @@ describe('deferRequestStatus', () => {
     expect(result.fieldUpdates).toEqual([owners, { FieldName: 'Status', FieldValue: 'Submitted' }])
   })
 
-  it('defers Approved (auto approval) the same way', () => {
+  it('defers any other status the same way', () => {
     const result = deferRequestStatus({ Status: 'Approved', Stage: 'Approved' }, [owners])
     expect(result.itemProperties).toEqual({ Status: DEFERRED_REQUEST_STATUS, Stage: 'Approved' })
     expect(result.fieldUpdates).toContainEqual({ FieldName: 'Status', FieldValue: 'Approved' })

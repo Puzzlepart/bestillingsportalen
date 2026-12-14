@@ -28,8 +28,7 @@ interface IAccessPreviewProps {
 const PERMISSION_LABEL_KEYS: Record<SPPermissionLevel, keyof typeof strings> = {
   Read: 'SPPermissionRead',
   Contribute: 'SPPermissionContribute',
-  Edit: 'SPPermissionEdit',
-  'Full Control': 'SPPermissionFullControl'
+  Edit: 'SPPermissionEdit'
 }
 
 const formatTemplate = (template: string, ...values: string[]): string =>

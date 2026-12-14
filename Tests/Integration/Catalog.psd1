@@ -11,7 +11,8 @@
 #   Changes   Hva tilfellet endrer eller lager i tenanten.
 #   Expected  Hva som skal skje.
 #   Cleanup   Hvordan det ryddes.
-#   Guards    Funnene (F<n>) og PR-ene (#<n>) tilfellet sikrer mot.
+#   Guards    Funnene (F<n>), PR-ene (#<n>) og sikkerhetsmeldingene (GHSA-xxxx-xxxx-xxxx)
+#             tilfellet sikrer mot.
 #   Tags      Valgfritt. Disruptive: endrer en innstilling alle bestillinger bruker, og
 #             kjøres derfor alene til slutt. TenantWide: endrer hele tenanten, og kjøres
 #             bare med -AllowTenantWide og et skrevet ja.
@@ -20,7 +21,7 @@
 #   Source    Valgfritt. Hvor tilfellet kommer fra i testrunden for 1.3.0.
 @{
     # Funn fra testrunden for 1.3.0 som er rettet. Hvert funn må stå i Guards på minst én rad.
-    FixedFindings = @('F2', 'F3', 'F8', 'F9', 'F10', 'F12', 'F14', 'F17', 'F18', 'F21', 'F24')
+    FixedFindings = @('F2', 'F3', 'F8', 'F9', 'F10', 'F12', 'F14', 'F17', 'F18', 'F21', 'F24', 'F25', 'GHSA-gh2j-hpwr-4jjg', 'GHSA-hqv3-3828-74v5')
 
     Cases         = @(
         # ------------------------------------------------------------------
@@ -343,6 +344,114 @@
             Guards   = @('F24', '#113')
         }
         @{
+            Id       = 'STAT-GUEST-01'
+            Level    = 'Static'
+            Title    = 'Bare eiere av området kan invitere gjester'
+            Changes  = 'Ingenting'
+            Expected = 'AddGuestToSite avviser alle som ikke eier målområdet, også PoC-en fra sikkerhetsmeldingen, og godtar administratorer for områdesamlingen, eiergruppen og eiere av Microsoft 365-gruppen, også via Entra-grupper.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+        }
+        @{
+            Id       = 'STAT-GUEST-02'
+            Level    = 'Static'
+            Title    = 'En eier kan ikke gi gjesten administrative rettigheter'
+            Changes  = 'Ingenting'
+            Expected = 'AddGuestToSite avviser Full kontroll, tillatelsesnivåer med ManagePermissions, eiergruppen og grupper med slike rettigheter, og rollen Owner i Microsoft 365-gruppen.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+        }
+        @{
+            Id       = 'STAT-GUEST-03'
+            Level    = 'Static'
+            Title    = 'Mål som aldri får gjester'
+            Changes  = 'Ingenting'
+            Expected = 'AddGuestToSite avviser OneDrive, administrasjonssenteret, app-kataloger, adresser uten https og Bestillingsportalen-området.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+        }
+        @{
+            Id       = 'STAT-GUEST-04'
+            Level    = 'Static'
+            Title    = 'Forespørselen må være uendret og fra den som opprettet den'
+            Changes  = 'Ingenting'
+            Expected = 'AddGuestToSite avviser en forespørsel som er endret etter innsending, der Requested By er en annen enn den som opprettet elementet, eller som kommer fra en eldre Logic App uten element-ID.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+        }
+        @{
+            Id       = 'STAT-GUEST-05'
+            Level    = 'Static'
+            Title    = 'ProcessGuestRequest kontrollerer før invitasjonen'
+            Changes  = 'Ingenting'
+            Expected = 'Authorize_Guest_Request kjører runbooken med authorizeOnly = true og element-ID-en, en avvist forespørsel avslutter kjøringen, og Process_Guests kjører bare når kontrollen lyktes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+        }
+        @{
+            Id       = 'STAT-GUEST-06'
+            Level    = 'Static'
+            Title    = 'Verdier fra forespørselen escapes i OData-filtre'
+            Changes  = 'Ingenting'
+            Expected = 'Hver verdi fra triggerBody() i et $filter dobler enkle anførselstegn, og URL-kodes når filteret står i en adresse.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+        }
+        @{
+            Id       = 'STAT-GUEST-07'
+            Level    = 'Static'
+            Title    = 'deploy.ps1 sikrer Guest Requests også uten områdetrinnet'
+            Changes  = 'Ingenting'
+            Expected = 'EnsureGuestRequestsItemSecurity kalles både når områdetrinnet kjører og når det hoppes over.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+        }
+        @{
+            Id       = 'STAT-APPR-01'
+            Level    = 'Static'
+            Title    = 'ProcessProvisionRequest krever godkjenning i listen'
+            Changes  = 'Ingenting'
+            Expected = 'Verify_approval er det eneste steget som starter kjøringen. Den krever innholdsgodkjenning, godkjenningsstatus 0, Status Approved og uendret Modified, og ellers lager kjøringen ingenting.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+        }
+        @{
+            Id       = 'STAT-APPR-02'
+            Level    = 'Static'
+            Title    = 'ProcessApprovalRequest godkjenner i listen som siste skriving'
+            Changes  = 'Ingenting'
+            Expected = 'Godkjenningen settes med ValidateUpdateListItem og _ModerationStatus 0, og ingen steg etter den skriver til bestillingen.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+        }
+        @{
+            Id       = 'STAT-APPR-03'
+            Level    = 'Static'
+            Title    = 'Teams-malen kommer fra Teams Templates'
+            Changes  = 'Ingenting'
+            Expected = 'Malen slås opp uten OData-filter, TeamsTemplate fra bestillingen leses bare der, AdminCenterTemplate fra bestillingen leses ikke, og Clone_team bruker Template Id fra raden.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+        }
+        @{
+            Id       = 'STAT-APPR-04'
+            Level    = 'Static'
+            Title    = 'deploy.ps1 sikrer Provisioning Requests også uten områdetrinnet'
+            Changes  = 'Ingenting'
+            Expected = 'SecureRequestsList kalles både når områdetrinnet kjører og når det hoppes over.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+        }
+        @{
+            Id       = 'STAT-APPR-05'
+            Level    = 'Static'
+            Title    = 'Et svar på godkjenningen brukes bare mens bestillingen venter'
+            Changes  = 'Ingenting'
+            Expected = 'Etter et svar på kortet eller e-posten leses bestillingen på nytt. Er Status ikke Pending Approval, får den som svarte, en e-post, kjøringen stopper, og ingenting skrives til bestillingen. Tidsavbrudd og påminnelser gjør bare noe når bestillingen fortsatt venter på godkjenning.'
+            Cleanup  = 'Ingen'
+            Guards   = @('F25', 'GHSA-hqv3-3828-74v5')
+        }
+        @{
             Id       = 'STAT-FP-01'
             Level    = 'Static'
             Title    = 'Forsiden ved ny installasjon'
@@ -422,6 +531,51 @@
             Expected = 'WARNING med feilen fra malen, og forsiden byttes.'
             Cleanup  = 'Ingen'
             Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-VIEW-01'
+            Level    = 'Static'
+            Title    = 'Gamle standardvisninger fjernes før malen'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'BeforeTemplate fjerner AllItems, All Items og kopiene med (tilpasset), med sikkerhetskopi. Malens egen visning, skjulte visninger og visninger med andre navn blir stående. Én OK-linje.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-02'
+            Level    = 'Static'
+            Title    = '-WhatIf fjerner ingen visninger'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Ingen visning fjernes, og ingen resultater.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-03'
+            Level    = 'Static'
+            Title    = 'Én standardvisning på AllItems.aspx etter malen'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'AfterTemplate gir én OK-linje og fjerner ingenting.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-04'
+            Level    = 'Static'
+            Title    = 'Feil adresse eller to standardvisninger etter malen'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'WARNING for hver liste: standardvisningen er ikke på AllItems.aspx, eller listen har to standardvisninger.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
+        }
+        @{
+            Id       = 'STAT-VIEW-05'
+            Level    = 'Static'
+            Title    = 'Én visning per liste i malen'
+            Changes  = 'Ingenting'
+            Expected = 'Hver liste i @.xml har én visning med DefaultView="TRUE", standardnavnet som parameter og adressen AllItems.aspx.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#119')
         }
         @{
             Id       = 'STAT-FP-10'
@@ -504,6 +658,26 @@
             Guards   = @('testsettet')
             Minutes  = 1
             Source   = 'sammenlign.py'
+        }
+        @{
+            Id       = 'INST-SEC-01'
+            Level    = 'Install'
+            Title    = 'Provisioning Requests har innholdsgodkjenning og elementnivåtillatelser'
+            Changes  = 'Ingenting. Leser listeinnstillingene.'
+            Expected = 'EnableModeration er på, utkast er synlige for alle som kan lese listen, ReadSecurity = 1 og WriteSecurity = 2.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+            Minutes  = 1
+        }
+        @{
+            Id       = 'INST-SEC-02'
+            Level    = 'Install'
+            Title    = 'Brukerne kan bare endre sine egne gjesteforespørsler'
+            Changes  = 'Ingenting. Leser listeinnstillingene.'
+            Expected = 'WriteSecurity = 2 på Guest Requests. Hoppes over når listen ikke finnes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+            Minutes  = 1
         }
 
         # ------------------------------------------------------------------
@@ -636,12 +810,42 @@
             Id       = 'PROV-F10-03'
             Level    = 'Provisioning'
             Title    = 'Kloning med klasse som ikke står i ClassificationList'
-            Changes  = 'Bestiller en kloning av teamet fra PROV-TEAM-01, som skal feile.'
+            Changes  = 'Legger inn en klonerad for teamet fra PROV-TEAM-01 i Teams Templates, og bestiller en kloning som skal feile.'
             Expected = 'Space Creation Failed innen få minutter, med «Failed to clone the team» i StatusReason. Ingen gruppe er igjen.'
-            Cleanup  = 'Ingenting skal være igjen. Ellers slettes gruppen.'
-            Guards   = @('F10', '#100')
+            Cleanup  = 'Ingenting skal være igjen. Ellers slettes gruppen. Kloneraden i Teams Templates legges i papirkurven.'
+            Guards   = @('F10', '#100', 'GHSA-hqv3-3828-74v5')
             Minutes  = 3
             Source   = 'resultater 1.3.0, F10 punkt 4'
+        }
+        @{
+            Id       = 'PROV-APPR-02'
+            Level    = 'Provisioning'
+            Title    = 'Status Approved uten godkjenning i listen'
+            Changes  = 'Lager en bestilling med Status Approved som ikke er godkjent i listen.'
+            Expected = 'ProcessProvisionRequest stopper i Verify_approval med Cancelled. Bestillingen står fortsatt som Approved med godkjenningsstatus Venter, og ingen gruppe eller område er laget.'
+            Cleanup  = 'Bestillingen settes til Rejected etter testen.'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+            Minutes  = 3
+        }
+        @{
+            Id       = 'PROV-APPR-03'
+            Level    = 'Provisioning'
+            Title    = 'Endring etter godkjenning i listen'
+            Changes  = 'Godkjenner en bestilling i listen og endrer den etterpå til Status Approved, som bestilleren kan.'
+            Expected = 'Endringen setter godkjenningsstatusen tilbake til Venter, og kjøringen stopper i Verify_approval uten å lage noe.'
+            Cleanup  = 'Bestillingen settes til Rejected etter testen.'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+            Minutes  = 3
+        }
+        @{
+            Id       = 'PROV-TMPL-01'
+            Level    = 'Provisioning'
+            Title    = 'Teams-mal som ikke står i Teams Templates'
+            Changes  = 'Bestiller et team med en mal-ID som ikke finnes i listen.'
+            Expected = 'Space Creation Failed innen få minutter med Teams Templates i StatusReason. Ingen gruppe er laget.'
+            Cleanup  = 'Ingenting skal være igjen.'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+            Minutes  = 3
         }
         @{
             Id       = 'PROV-SYNC-01'
@@ -823,9 +1027,9 @@
             Level    = 'Manual'
             Title    = 'Godkjenning i e-post'
             Changes  = 'Bestiller med PostToTeams = false.'
-            Expected = 'E-posten går til ApproverEmail med klasse og ekstern deling, og godkjenning gir Space Created.'
+            Expected = 'E-posten går til ApproverEmail med klasse og ekstern deling. Godkjenning gir godkjenningsstatus Godkjent i listen og Space Created.'
             Cleanup  = 'Gruppen slettes.'
-            Guards   = @('#87', '#90', '#94')
+            Guards   = @('#87', '#90', '#94', 'GHSA-hqv3-3828-74v5')
             Planned  = $true
             Source   = 'testplan 1.3.0, A3'
         }
@@ -905,6 +1109,28 @@
             Guards   = @('#58')
             Planned  = $true
             Source   = 'testplan 1.3.0, oppgave 9 steg 2 og 3'
+        }
+        @{
+            Id       = 'MAN-APPR-04'
+            Level    = 'Manual'
+            Title    = 'En vanlig bruker setter Status til Approved'
+            Changes  = 'En bruker med Bidra endrer sin egen bestilling til Status Approved, og prøver å godkjenne den i listen.'
+            Expected = 'Brukeren får ikke godkjent bestillingen i listen, og den blir ikke provisjonert. En eier som godkjenner den i listen, får den provisjonert.'
+            Cleanup  = 'Bestillingen settes til Rejected.'
+            Guards   = @('GHSA-hqv3-3828-74v5')
+            Planned  = $true
+            Source   = 'PR-en for GHSA-hqv3-3828-74v5, testplanen'
+        }
+        @{
+            Id       = 'MAN-GUEST-02'
+            Level    = 'Manual'
+            Title    = 'Gjesteinvitasjon med eier og medlem'
+            Changes  = 'Inviterer en testkonto som gjest, først som eier av området og så som medlem.'
+            Expected = 'Eieren ser webdelen, og gjesten får tilgang. Medlemmet ser ikke webdelen, og en forespørsel medlemmet legger inn i listen, får status Failed med en ErrorMessage om at bare eiere kan invitere. Et medlem med Bidra får ikke satt Author med ValidateUpdateListItem.'
+            Cleanup  = 'Gjesten fjernes.'
+            Guards   = @('GHSA-gh2j-hpwr-4jjg')
+            Planned  = $true
+            Source   = 'PR-en for GHSA-gh2j-hpwr-4jjg, «Ikke testet»'
         }
         @{
             Id       = 'MAN-TEAMS-01'

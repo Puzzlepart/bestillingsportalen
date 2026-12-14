@@ -13,14 +13,11 @@ export type InviteStatusDisplayMode = 'inline' | 'dialog'
 
 export type InviteMode = 'Single' | 'Multi'
 
-export type InviteAccessLevel = 'Owner' | 'Member' | 'Anyone'
-
 export interface IInviteGuestsProps {
   title: string
   description?: string
   displayMode: InviteStatusDisplayMode
   inviteMode: InviteMode
-  inviteAccessLevel: InviteAccessLevel
   perGuestProfileMode: FeatureToggleMode
   perGuestRoleMode: FeatureToggleMode
   defaultM365GroupRole: M365GroupRole

@@ -26,7 +26,14 @@ export type SPGroupAction = 'None' | 'AddToExisting' | 'CreateNew'
 // values above.
 export type SPGroupActionUI = SPGroupAction | 'Preset'
 
-export type SPPermissionLevel = 'Read' | 'Contribute' | 'Edit' | 'Full Control'
+// Guests can never get Full Control: the AddGuestToSite runbook refuses it,
+// along with any group that holds Full Control or the right to manage
+// permissions. The UI only produces these three levels.
+export type SPPermissionLevel = 'Read' | 'Contribute' | 'Edit'
+
+// What the SPPermissionLevel CHOICE field may hold. Items written before the
+// lock can carry 'Full Control', so reads stay wide.
+export type SPPermissionLevelStored = SPPermissionLevel | 'Full Control'
 
 export interface IGuestRequest {
   Id: number
@@ -43,7 +50,7 @@ export interface IGuestRequest {
   M365GroupRole?: M365GroupRoleStored
   SPGroupAction?: SPGroupAction
   SPGroupName?: string
-  SPPermissionLevel?: SPPermissionLevel
+  SPPermissionLevel?: SPPermissionLevelStored
   RequestedBy?: {
     Id: number
     Title: string
