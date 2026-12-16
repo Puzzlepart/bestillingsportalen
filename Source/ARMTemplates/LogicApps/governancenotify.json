@@ -909,7 +909,8 @@
                                     },
                                     "runAfter": {
                                         "Get_team_status_before_response": [
-                                            "Succeeded"
+                                            "Succeeded",
+                                            "Failed"
                                         ]
                                     }
                                 },
