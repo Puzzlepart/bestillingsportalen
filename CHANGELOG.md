@@ -2,6 +2,13 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
+## Uutgitt
+
+### Ny funksjonalitet
+
+- **Teams governance (valgfri modul)**: Livssyklusstyring av team etter at de er opprettet. Team med sluttdato får varsel 30 dager før, påminnelse etter 14 dager uten svar og arkiveres når sluttdatoen er passert. Eierne kan forlenge sluttdatoen direkte fra kortet. Team uten sluttdato får en årlig gjennomgang der en eier bekrefter bruk eller avslutter teamet, og de arkiveres hvis ingen svarer. Automatisk sletting etter arkivering finnes, men er av som standard. Team uten eiere rapporteres ukentlig til IT. Varslene er adaptive kort i en gruppechat med eierne, og svarene behandles direkte fra kortet. Modulen består av fire nye Logic Apps (`GovernanceSync`, `GovernanceEndDate`, `GovernanceAnnualReview`, `GovernanceNotify`) i samme ressursgruppe, og av listene `Teams Governance` og `Governance Log`. Den installeres med den nye parameteren `enableGovernance`, som også gir managed identityen `TeamSettings.ReadWrite.All` og `Chat.Create`. Den installeres avslått og i tørrkjøringsmodus, og styres med `Governance*`-innstillingene i `Provisioning Request Settings`. Frister, omfang (alle grupper eller bare portalbestilte), maks antall varsler per kjøring og språk (bokmål, nynorsk, engelsk) kan konfigureres. Modulen bygger på en løsning utviklet for Hå kommune, men er bygget om uten SAS-URL mellom flytene, uten hardkodede miljøverdier og uten `Chat.ReadWrite.All`/`Mail.Send`. I tillegg settes status tilbake hvis et kort ikke kan postes, og rene M365-grupper forsøkes ikke arkivert. Se [Teams governance](Teams-governance.md).
+- **`ExpirationDate` overskrives ikke lenger av Entra ID sin utløpsdato når Teams governance er på**: `Store_expiration_date` i `ProcessProvisionRequest` satte bestillingens utløpsdato til datoen fra gruppeutløpspolicyen. Med governance på er `ExpirationDate` sluttdatoen bestilleren valgte, og den beholdes. Uten governance er oppførselen uendret.
+
 ## 1.3.0 - 14.12.2026
 
 ### Sikkerhet
