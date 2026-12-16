@@ -77,7 +77,8 @@ graph TD
     C -->|Success| VE{Viva Engage Community?}
     VE -->|Ja| S[End: konfigurasjon ikke nødvendig]
 
-    VE -->|Nei| CL[Invoke-Step SetSensitivityLabel]
+    VE -->|Nei| WT[Invoke-Step WaitForTenantSite]
+    WT --> CL[Invoke-Step SetSensitivityLabel]
     CL --> CE[Invoke-Step SetExternalSharing]
     CE --> NS[Invoke-Step DisableNoScript]
 

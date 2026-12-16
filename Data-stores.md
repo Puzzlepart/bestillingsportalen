@@ -8,6 +8,8 @@ Bestillingsportalen bruker en rekke SharePoint-lister for ulike formål. Nedenfo
 
 Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsportalen webdel eller Teams app. Listeelementer kan i prinsippet oppdateres av en administrator utenfor webdel/Teams app, men dette anbefales ikke siden flere felt styres av arbeidsflyten.
 
+Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere egne). Alle endringer setter godkjenningsstatusen tilbake til Venter, og bare godkjente bestillinger provisjoneres. Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
+
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
 | Title | Single line of text | Tittel på bestillingen (vises som navn på samarbeidsområdet). |
@@ -15,9 +17,8 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | BusinessJustification | Note | Forretningsmessig begrunnelse for hvorfor området trengs. |
 | AdditionalInfo | Note | Ekstra informasjon som brukeren oppgir i bestillingen. |
 | Requirements | Note | Kravene brukeren har valgt i anbefalingssteget. |
-| RequirementIds | Text | Intern lagring av valgte krav-ID-er. |
-| SpaceType | Choice | Type samarbeidsområde: `Team Site`, `Office 365 Group`, `Microsoft Teams Team`, `Communication Site`, `Hub Site`, `Viva Engage Community`. |
-| SpaceTypeInternal | Text | Intern referanse til områdetypen (skjult i skjema). |
+| SpaceType | Choice | Typens visningsnavn (`Title` i `Provisioning Types`), for eksempel «Gruppeområde». Webdelen skriver navnet selv om det ikke er et av valgene i kolonnen. Logic Appene viser det i e-poster og Teams-kort og sender det til runbookene som `spaceType`, men bruker det ikke til å velge hva som opprettes. |
+| SpaceTypeInternal | Text | Typens internnavn (`InternalTitle` i `Provisioning Types`): `Team Site`, `Office 365 Group`, `Project`, `Microsoft Teams Team`, `Communication Site`, `Hub Site` eller `Viva Engage Community`. Logic Appene og runbookene velger hva som opprettes, ut fra denne kolonnen (skjult i skjema). |
 | SpaceDisplayName | Text | Visningsnavn for samarbeidsområdet. |
 | SpaceImage | Note | Logo/områdebilde lagret som base64. |
 | Owners | UserMulti | Eiere av det bestilte området. |
@@ -49,11 +50,10 @@ Denne listen lagrer detaljene om alle bestillinger gjort gjennom Bestillingsport
 | JoinHub | Yes/No | Indikerer om området skal tilknyttes en hub. |
 | HubSite | Text | ID til valgt hub-område. |
 | HubSiteTitle | Text | Tittel på valgt hub-område. |
-| HubSiteJustification | Note | Begrunnelse for hub-tilknytning. |
-| BusinessUnit | Lookup | Forretningsenhet knyttet til bestillingen (oppslag mot Business Units-listen). |
 | Teamify | Yes/No | Indikerer om området skal Teams-aktiveres. |
 | InternalChannel | Yes/No | Indikerer om området skal ha en intern kanal i Teams. |
 | ReadOnlyGroup | Yes/No | Indikerer om området skal ha en spesifikk gruppe med lesetilgang. |
+| Classification | Text | Klassen bestilleren valgte, blant verdiene i innstillingen `SiteClassifications` (f.eks. `Åpen`, `Intern`, `Fortrolig`). Tom når feltet ikke vises. Settes på gruppen og området bare når `ApplyClassificationToSpace` er `true`. Se [Klassifisering i bestillingsskjemaet](./Configuration-guide.md#merknad-klassifisering-i-bestillingsskjemaet). |
 | SensitivityLabelId | Text | ID til valgt sensitivitetsmerke. |
 | SensitivityLabelName | Text | Navn på valgt sensitivitetsmerke. |
 | SensitivityLabelLibraryId | Text | ID til sensitivitetsmerke for dokumentbibliotek. |
@@ -86,18 +86,20 @@ Denne listen lagrer gjesteforespørsler opprettet via `InviteGuests`-webdelen. H
 | GuestId | Text | Entra ID-id til den inviterte gjesten (populeres etter vellykket invitasjon). |
 | InviteRedeemUrl | Note | Innløsings-URL gjesten kan bruke for å akseptere invitasjonen. |
 | ErrorMessage | Note | Feilmelding hvis `Status=Failed`. Vises i tooltip på badge i webdel-DataGrid. |
-| RequestedBy | User | Brukeren som initierte invitasjonen via webdelen. |
+| RequestedBy | User | Brukeren som initierte invitasjonen via webdelen. Må være den samme som den som opprettet elementet (`Created By`), ellers avviser `AddGuestToSite` forespørselen. Gjestens sponsor hentes fra `Created By`, ikke fra dette feltet. |
 | FirstName | Single line of text | Fornavn (valgfri) — fra Graph-oppslag eller manuell input i drawer-en. Brukes i `invitedUserDisplayName` på invitasjonen og PATCH-es som `givenName` på Entra-brukeren. |
 | LastName | Single line of text | Etternavn (valgfri) — PATCH-es som `surname` på Entra-brukeren. |
 | Company | Single line of text | Selskap (valgfri) — PATCH-es som `companyName` på Entra-brukeren. |
-| M365GroupRole | Choice | `None`/`Visitor`/`Member`/`Owner` (default `Visitor`) — rollen gjesten skal ha på området. På M365-gruppe-koblede områder håndteres `Owner`/`Member` via Graph-cmdletene; `Visitor` (og alle roller på ikke-gruppekoblede områder) via SP associated-gruppene. |
-| SPGroupAction | Choice | `None`/`AddToExisting`/`CreateNew` — valgfri SharePoint-brukergruppe-tilføyelse. |
+| M365GroupRole | Choice | `None`/`Visitor`/`Member`/`Owner` (default `Visitor`) — rollen gjesten skal ha på området. Webdelen setter bare `None` eller `Member`. På M365-gruppe-koblede områder håndteres `Member` via Graph-cmdletene; `Visitor` (og alle roller på ikke-gruppekoblede områder) via SP associated-gruppene. `AddGuestToSite` avviser `Owner`. |
+| SPGroupAction | Choice | `None`/`AddToExisting`/`CreateNew` — valgfri SharePoint-brukergruppe-tilføyelse. `AddGuestToSite` avviser `AddToExisting` til eiergruppen og til grupper med Full kontroll eller rett til å administrere tillatelser. |
 | SPGroupName | Single line of text | Navn på eksisterende eller ny SP-gruppe (avhengig av `SPGroupAction`). |
-| SPPermissionLevel | Choice | `Read`/`Contribute`/`Edit`/`Full Control` — tilgangsnivå når `SPGroupAction = CreateNew`. |
+| SPPermissionLevel | Choice | `Read`/`Contribute`/`Edit`/`Full Control` — tilgangsnivå når `SPGroupAction = CreateNew`. `Full Control` finnes bare for eldre elementer: `AddGuestToSite` avviser verdien. |
+
+Listen har elementnivåtillatelser: brukere med Bidra kan lese alle elementer, men bare endre og slette sine egne (`WriteSecurity=2`). Tillatelsene på listen avgjør ikke hvem som kan invitere gjester. `AddGuestToSite` leser hvert element og kontrollerer at den som opprettet det, eier området i `SiteUrl`. Se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden).
 
 ### Provisioning Request Settings
 
-Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par.
+Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par. Versjon 1.3.0 fjernet rader og kolonner som ingen del av løsningen brukte, se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
@@ -111,14 +113,13 @@ Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen so
 | SuffixText | Text | Tekst-suffiks for navnekonvensjonen. |
 | PrefixUseAttribute | Yes/No | Om attributt skal brukes som prefiks. |
 | SuffixUseAttribute | Yes/No | Om attributt skal brukes som suffiks. |
-| BlockedWordsValue | Note | Blokkerte ord konfigurert i Entra ID, lagret som kommaseparert streng (skjult i skjema). |
-| LogoImage | Thumbnail | Logo som vises i Bestillingsportalen (overstyrer standard logo). |
+| BlockedWordsValue | Note | Blokkerte ord konfigurert i Entra ID, lagret som kommaseparert streng (skjult i skjema). Fylles av `SyncGroupSettings` på raden `CustomBlockedWords`, men leses ikke av webdelen i dag. |
 
 ### Provisioning Types
 
 Denne listen lagrer hvilke typer samarbeidsområder som kan bestilles og provisjoneres – Team Site, Office 365 Group osv. Legg ikke til nye rader i denne listen siden de ikke støttes.
 
-Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, Learn Video URL, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub og Teams Channel ID.
+Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub og Teams Channel ID.
 
 Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 
@@ -129,11 +130,9 @@ Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 | SortOrder | Number | Sorteringsrekkefølge for hvordan områdetypen vises i brukergrensesnittet. |
 | Description | Note | Beskrivelse av områdetypen vist til sluttbrukere. |
 | Allowed | Yes/No | Om områdetypen kan bestilles. Settes til `Nei` for å skjule typen. |
-| TemplateId | Text | Intern mal-ID (skal ikke endres). Gjelder enkelte typer. |
-| WebTemplateId | Text | Intern web-template-ID (skal ikke endres). Gjelder SharePoint Sites og O365 Groups. |
+| TemplateId | Text | ID-en til en rad i `Site Templates` med en PnP-mal som skal brukes for typen. Se [PnP-maler](./PnP-templates.md). |
 | Image | Hyperlink or Picture | Bilde som vises for områdetypen på «Velg mal»-skjermen. |
 | Icon | Hyperlink or Picture | Ikon som vises for områdetypen. |
-| Learn Video URL | Hyperlink | URL til en video som forklarer denne typen område (f.eks. YouTube). |
 | Prefix Text | Single line of text | Tekst-prefiks som legges til foran navnet på området. |
 | Prefix Use Attribute | Yes/No | Om attributt fra brukerens profil skal brukes som prefiks. |
 | Prefix Attribute | Choice | Attributt å bruke for prefiks: `Department`, `Company`, `Office`, `StateOrProvince`, `CountryOrRegion`, `JobTitle`. |
@@ -166,22 +165,19 @@ Denne listen lagrer SharePoint Site Templates (tidligere Site Designs) som finne
 | PreviewImage | Hyperlink or Picture | URL til forhåndsvisningsbilde for malen. |
 | WebTemplate | Single line of text | Intern web-template-ID (1 for Team Site uten gruppe, 64 for gruppetilknyttet Team Site, 68 for Communication/Hub site). |
 | Store | Single line of text | Store-verdi for malen (gjelder kun «out of the box»-maler). |
-| Enabled | Yes/No | Om malen skal vises i webdel/Teams app. |
-| VisibleTo | Person | Brukere/grupper som skal se denne Site Templaten. Blank = synlig for alle. |
 | ApplyPnPTemplate | Yes/No | Om en PnP-mal skal anvendes sammen med denne Site Templaten. Se [PnP Templates](/PnP-templates.md). |
 | PnPTemplateURL | Hyperlink | URL til en PnP-mal lagret i «PnP Templates»-biblioteket. |
 | ThemeName | Single line of text | Navn på et SharePoint-tema som skal anvendes, f.eks. `Blue`. |
 
 ### Teams Templates
 
-Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Center-maler og Teams som skal klones.
+Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Center-maler og Teams som skal klones. Logic Appen `GetTeamsTemplates` legger til, oppdaterer og sletter radene for Admin Center-malene ukentlig. Rader for kloning har `Admin Center Template` = Nei og røres ikke. Se [Teams-maler](./Teams-templates.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
 | Title | Single line of text | Navn på malen. |
 | Description | Note | Beskrivelse av malen. |
-| Template Id | Single line of text | ID til malen fra Teams Admin Center. |
-| Team Id | Single line of text | ID til teamet som skal klones som mal (Office 365 Unified Group-ID). |
+| Template Id | Single line of text | ID til malen fra Teams Admin Center, eller Group ID til teamet som skal klones. Se [Teams-maler](./Teams-templates.md). |
 | Admin Center Template | Yes/No | Om malen er en Microsoft Team Template (Admin Center). `Ja` for Admin Center-maler, `Nei` for kloning. |
 | PrefixAttribute | Choice | Attributt for prefiks. |
 | SuffixAttribute | Choice | Attributt for suffiks. |
@@ -194,27 +190,12 @@ Denne listen lagrer Teams-maler som brukes for å opprette Teams, både Admin Ce
 
 Denne listen lagrer Hub Sites som finnes i tenanten. En Logic App (`GetHubSites`) synkroniserer disse fra tenanten til listen.
 
-**Endre ikke verdier direkte i denne listen (med unntak av `Enabled` og `isPP365`).**
+**Endre ikke verdier direkte i denne listen.** Kolonnen `HubSiteId` gir ID-en du setter i `Default Hub` på en type i `Provisioning Types`.
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
 | Title | Single line of text | Tittel på Hub Site. |
 | HubSiteId | Single line of text | ID til Hub Site. |
-| Owner | Single line of text | Eier av Hub Site (foreløpig ikke i bruk). |
-| SecondOwner | Single line of text | Sekundær eier av Hub Site (foreløpig ikke i bruk). |
-| isPP365 | Yes/No | Indikerer om Hub-området er et Prosjektportalen 365-område. |
-| Enabled | Yes/No | Om Hub Site skal vises som valg i webdel/Teams app. |
-
-### Business Units
-
-Denne listen lagrer forretningsenheter som kan velges under bestilling. Se [Business Units](/Business-units.md) for mer informasjon.
-
-| Kolonnenavn | Type | Beskrivelse |
-|---|---|---|
-| Title | Single line of text | Navn på forretningsenheten. |
-| Prefix | Single line of text | Prefiks som legges til foran områdets navn. |
-| Suffix | Single line of text | Suffiks som legges til etter områdets navn. |
-| Approvers | Person or Group | Godkjennere for bestillinger knyttet til denne enheten. |
 
 ### IP Labels
 
@@ -241,7 +222,7 @@ Denne listen lagrer oppbevaringsmerker som kan velges for SharePoint-dokumentbib
 
 ### Time Zones
 
-Denne listen lagrer alle tidssonene som kan velges og anvendes på et SharePoint-område.
+Denne listen lagrer alle tidssonene som kan anvendes på et SharePoint-område. Bestillingsskjemaet henter navnene på tidssonene herfra, og brukeren velger fra listen når webdelen har `allowRegionalChoice` på. Se [Regionale innstillinger](./Regional-settings.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
@@ -250,7 +231,7 @@ Denne listen lagrer alle tidssonene som kan velges og anvendes på et SharePoint
 
 ### Locales
 
-Denne listen lagrer alle språk/lokaler (LCID) som SharePoint Online støtter og som kan velges i webdel/Teams app.
+Denne listen lagrer alle språk/lokaler (LCID) som SharePoint Online støtter. Bestillingsskjemaet henter navnene på språkene herfra, og brukeren velger fra listen når webdelen har `allowRegionalChoice` på. Se [Regionale innstillinger](./Regional-settings.md).
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|

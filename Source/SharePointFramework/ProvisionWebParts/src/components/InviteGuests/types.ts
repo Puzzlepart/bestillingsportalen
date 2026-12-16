@@ -13,14 +13,11 @@ export type InviteStatusDisplayMode = 'inline' | 'dialog'
 
 export type InviteMode = 'Single' | 'Multi'
 
-export type InviteAccessLevel = 'Owner' | 'Member' | 'Anyone'
-
 export interface IInviteGuestsProps {
   title: string
   description?: string
   displayMode: InviteStatusDisplayMode
   inviteMode: InviteMode
-  inviteAccessLevel: InviteAccessLevel
   perGuestProfileMode: FeatureToggleMode
   perGuestRoleMode: FeatureToggleMode
   defaultM365GroupRole: M365GroupRole
@@ -48,6 +45,8 @@ export interface IInviteGuestsProps {
   showSPGroupSection: boolean
   hiddenSpGroups: string
   allowedSpGroups: string
+  /** Fixed roles shown first in the group picker, e.g. «Ekstern prosjektleder». */
+  fixedRoleGroups: string
   siteUrl: string
   siteTitle: string
   service: GuestRequestService
@@ -87,6 +86,8 @@ export interface IInviteGuestsContext {
   showSPGroupSection: boolean
   hiddenSpGroups: string
   allowedSpGroups: string
+  /** Fixed roles shown first in the group picker, e.g. «Ekstern prosjektleder». */
+  fixedRoleGroups: string
   service: GuestRequestService
   siteService: SiteService
   graphService: GraphService

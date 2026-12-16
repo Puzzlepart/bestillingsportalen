@@ -392,12 +392,16 @@ function SetAccessRequestSettings {
 }
 
 function SetSiteClassification {
-    if ($spaceTypeInternal -in "Office 365 Group", "Project") {
+    # The same group-backed types as the logic app's Check_space_type: their
+    # classification is set on the M365 group when it is created
+    if ($spaceTypeInternal -in "Office 365 Group", "Project", "Microsoft Teams Team") {
         Skip-Step "Space type '$spaceTypeInternal' carries its classification on the M365 group"
         return
     }
+    # ProcessProvisionRequest only passes a classification when the setting
+    # ApplyClassificationToSpace is true. Otherwise it stays on the request.
     if ($classification -eq "") {
-        Skip-Step "No classification on the request"
+        Skip-Step "No classification to set (none on the request, or ApplyClassificationToSpace is false)"
         return
     }
 
@@ -408,14 +412,14 @@ function SetSiteClassification {
 }
 
 function JoinOrRegisterHubSite {
-    # JoinHub comes from the provisioning type; the hub site id only reaches the
-    # request when the user picks a hub in the web part OR the provisioning type has
-    # a Default Hub configured. A type with Join Hub = true but no Default Hub has
+    # JoinHub comes from the provisioning type. The web part takes the hub site id from
+    # the type's Default Hub, or else from the hub of the site the web part is on. A type
+    # with Join Hub = true but no Default Hub, ordered from a site outside any hub, has
     # been seen producing requests with an EMPTY hub id in practice. That is a
     # configuration gap, not a provisioning failure - skip loudly instead of failing
     # the whole request with "Hub site with id '' was not found".
     if ($joinHubEnabled -and $spaceTypeInternal -ne "Hub Site" -and [string]::IsNullOrWhiteSpace($hubSiteId)) {
-        Skip-Step "JoinHub is enabled for this provisioning type, but the request carries no hub site id. Set a Default Hub on the provisioning type (Provisioning Types list) - and make sure the hub exists in the Hub Sites list with Enabled = true (run the GetHubSites logic app first, Configuration-guide.md steps 4-5)."
+        Skip-Step "JoinHub is enabled for this provisioning type, but the request carries no hub site id. Set a Default Hub on the provisioning type (Provisioning Types list, see Provisioning-types.md), or put the web part on a site that belongs to the hub."
         return
     }
 
@@ -895,6 +899,38 @@ function UpdateParentSite {
     Write-Output "Successfully updated hub site 'Prosjekter' list"
 }
 
+# A site that was created seconds ago answers on its own URL before the SharePoint admin
+# centre knows it. Every tenant-admin cmdlet then fails: Set-PnPTenantSite with "Cannot get
+# site <url>", Add-PnPHubSiteAssociation with a message that names the hub. The steps that
+# connect to the site itself work in the meantime, so the request used to end as "Space
+# Creation Failed" with a usable site that was never joined to its hub.
+#
+# This step runs first and waits until the admin centre returns the site. It gives up
+# after five minutes: the step is then recorded as failed and the run continues, so the
+# site-level steps are still applied and the summary shows what is missing.
+function WaitForTenantSite {
+    Connect-Admin
+
+    $maxAttempts = 11
+    $delaySeconds = 30
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        try {
+            $null = Get-PnPTenantSite -Identity $siteUrl
+            if ($attempt -gt 1) {
+                Write-Output "The SharePoint admin centre returned the site on attempt $attempt"
+            }
+            return
+        }
+        catch {
+            if ($attempt -eq $maxAttempts) {
+                throw "The SharePoint admin centre did not return $siteUrl after $(($maxAttempts - 1) * $delaySeconds) seconds: $($_.Exception.Message)"
+            }
+            Write-Output "The SharePoint admin centre does not know the site yet (attempt $attempt/$maxAttempts): $($_.Exception.Message) - retrying in $delaySeconds seconds"
+            Start-Sleep -Seconds $delaySeconds
+        }
+    }
+}
+
 function DisableNoScript {
     # Tenant-admin cmdlet.
     Connect-Admin
@@ -951,6 +987,10 @@ try {
         Write-Output "Site configuration not required"
     }
     else {
+        # Tenant-admin steps fail on a site the admin centre has not registered yet, so
+        # wait for it before the first of them.
+        Invoke-Step 'WaitForTenantSite'
+
         # Container-level settings first. A sensitivity label overrides the site's
         # privacy, external sharing and unmanaged-device policy, so it has to be
         # applied before the settings it governs.

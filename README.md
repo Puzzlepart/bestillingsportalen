@@ -23,7 +23,7 @@ Bestillingsportalen er en Azure-basert løsning som gir et styrt alternativ til 
 
 - SPFx-basert webdel og Teams-app (`ProjectProvision`) som lar brukere bestille samarbeidsområder. Fra og med 1.0.0 inngår webdelen i dette repoets pakke `bp-provision-web-parts` (SPFx 1.23, Fluent UI v9) – tidligere fulgte den med [Prosjektportalen 365](https://github.com/Puzzlepart/prosjektportalen365).
 - Konfigurerbar godkjenningsprosess i en Logic App: godkjennings-e-post, Teams-kanal eller ingen godkjenning.
-- SharePoint-område med støttelister som utgjør backenden for løsningen: områdetyper, maler, navnekonvensjoner, merker, forretningsenheter og innstillinger.
+- SharePoint-område med støttelister som utgjør backenden for løsningen: områdetyper, maler, navnekonvensjoner, merker og innstillinger.
 - Dashbord for bestillere som viser tidligere og pågående bestillinger med godkjenningsstatus.
 - Automatisert provisjonering via Azure Logic Apps og Azure Automation (PnP PowerShell), inkludert hub-tilknytning, PnP-maler, sensitivitets- og oppbevaringsmerker.
 - Selvbetjent invitasjon av eksterne gjester via `InviteGuests`-webdelen (samme SPFx-pakke), som kan plasseres på et hvilket som helst SharePoint-område. Invitasjoner skrives til `Guest Requests`-listen og prosesseres av `ProcessGuestRequest` Logic App.
@@ -70,7 +70,7 @@ Installasjonen gjøres av en administrator med et PowerShell-skript, etterfulgt 
 **Rekkefølge**
 
 1. **Les [Teknisk løsningsbeskrivelse](./Teknisk-losningsbeskrivelse.md).** Den beskriver hva som installeres, hvilke tilganger installasjonen og driften krever, og kan brukes som underlag for sikkerhetsvurdering før dere begynner.
-2. **Hent installasjonspakken.** Last ned `bestillingsportalen-<versjon>.zip` fra [nyeste release](https://github.com/Puzzlepart/bestillingsportalen/releases) og pakk den ut. Den har alt installasjonen trenger, med SPFx-pakken ferdig bygd. Skriptene ligger i `Source/Scripts/`. En klone av repoet går også, men bygger SPFx-pakken selv og krever Node.js.
+2. **Hent installasjonspakken.** Last ned `bestillingsportalen-<versjon>.zip` fra [nyeste release](https://github.com/Puzzlepart/bestillingsportalen/releases) og pakk den ut. Den har alt installasjonen trenger, med SPFx-pakken ferdig bygd. Skriptene ligger i `Source/Scripts/`. En klone av repoet går også, men bygger SPFx-pakken selv og krever Node.js. Klon da `main` eller en versjonstag (`git clone --branch main …`). Standardgrenen `dev` har endringer som ikke er utgitt ennå.
 3. **Følg [Installasjonsveiledningen](./Deployment-guide.md).** `GenerateParameters.ps1` lager parameterfila fra tenanten du er logget inn i, `deploy.ps1 -Preflight` sjekker alle forutsetningene uten å installere noe, og `deploy.ps1` oppretter Azure-ressursene, SharePoint-området og SPFx-pakken.
 4. **Fortsett i [Konfigurasjonsveiledningen](./Configuration-guide.md).** Den tar over med godkjenningsoppsett, deling, aktivering av Teams-appen og en verifiserende testbestilling. Før testbestillingen sjekker `Test-Installation.ps1` installasjonen punkt for punkt uten å endre noe.
 
@@ -138,7 +138,7 @@ Bestillingsportalen er lisensiert under [MIT-lisensen](./LICENSE) © SoftwareOne
 
 - [Provisioning Types](./Provisioning-types.md) – områdetypene brukerne kan bestille
 - [Site Templates](./Site-templates.md), [Teams Templates](./Teams-templates.md) og [PnP Templates](./PnP-templates.md)
-- [Navnekonvensjoner](./Naming-conventions.md) og [Forretningsenheter](./Business-units.md)
+- [Navnekonvensjoner](./Naming-conventions.md)
 - [Godkjenningsflyt](./Approval-flow.md)
 - [Sensitivitetsmerker](./Sensitivity-labels.md) og [Oppbevaringsmerker](./Retention-labels.md)
 - [Regionale innstillinger](./Regional-settings.md)

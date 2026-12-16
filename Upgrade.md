@@ -13,6 +13,82 @@ Oppgraderingsprosessen lar deg:
 - Beholde alle eksisterende listedata (provisioning types, innstillinger, bestillinger osv.)
 - Minimere nedetid og konfigurasjonsendringer
 
+## Oppgradere til 1.3.0: bare godkjente bestillinger provisjoneres
+
+1.3.0 retter sikkerhetsmeldingen GHSA-hqv3-3828-74v5. En bruker som kunne sende inn bestillinger, kunne få et område eller team opprettet uten godkjenning ved å sette status til `Approved` direkte i `Provisioning Requests`. Fra 1.3.0 provisjoneres bare bestillinger som `ProcessApprovalRequest` eller en eier av området har godkjent i listen (innholdsgodkjenning). Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
+
+`./deploy.ps1 -Upgrade` gjør dette:
+
+- Slår på innholdsgodkjenning på `Provisioning Requests`, med utkast synlige for alle som kan lese listen. Dette skjer også når du svarer `n` på spørsmålet om å anvende malen, og med `-SkipSharepointSite`. Uten innholdsgodkjenning provisjonerer `ProcessProvisionRequest` ingen bestillinger.
+- Slår på elementnivåtillatelser: alle med tilgang kan lese alle bestillinger, men bare redigere og slette sine egne.
+- Bytter `Edit` (Redigere) ut med `Contribute` (Bidra) på listen for alle unntatt eierne og medlemmene av området. Det gjelder bare når listen har egne tillatelser, slik [Konfigurasjonsveiledningen, Steg 2](./Configuration-guide.md#steg-2-dele-sharepoint-området) beskriver. Tillatelser over `Edit`, for eksempel `Full Control`, endres ikke, men gir `WARNING` i oppsummeringen.
+- Deployer de nye versjonene av `ProcessApprovalRequest` og `ProcessProvisionRequest`, og webdelen. Webdelen sender inn med status `Submitted` også når `EnableAutoApproval` er på.
+
+Dette blir ikke endret:
+
+- **Eksisterende bestillinger.** Skriptet skriver ikke til noen bestilling. Når innholdsgodkjenning slås på, får elementene som alt er i listen, godkjenningsstatus Godkjent. Bestillinger med status `Space Created`, `Space Creation Failed` eller `Rejected` blir stående som de er.
+- Områder og team som alt er opprettet.
+
+Gjør dette etter oppgraderingen:
+
+1. **Se oppsummeringen** etter linjen `Provisioning Requests: content approval and permissions`. Står den som `FAILED`, er innholdsgodkjenning ikke slått på. Slå den på for hånd: Listeinnstillinger → Versjonsinnstillinger → «Krev innholdsgodkjenning for innsendte elementer» = Ja, og «Hvem skal se utkastelementer» = alle som kan lese elementer. Står linjen som `WARNING`, ser du hvem som har tillatelser over `Contribute`.
+2. **Godkjenninger som var i gang.** En godkjenningskjøring som startet før oppgraderingen, kjører ferdig med den gamle versjonen av `ProcessApprovalRequest`. Den setter status `Approved`, men godkjenner ikke bestillingen i listen, så bestillingen blir ikke provisjonert. Skriptet sier fra hvis det sto bestillinger i `Submitted` eller `Pending Approval`. Gjør ett av dette for hver av dem:
+   - Sett bestillingen tilbake til `Submitted`. Da starter en ny godkjenningsrunde.
+   - Vent til godkjenneren har godkjent den, og godkjenn den deretter i listen: merk bestillingen, velg **Godkjenn/avvis** og **Godkjent**.
+3. **Kjør `Test-Installation.ps1`.** Den sjekker innholdsgodkjenning, elementnivåtillatelser og tillatelsene til sluttbrukerne. Den lister også bestillinger som har status `Approved`, men ikke er godkjent i listen. Se på versjonshistorikken før du godkjenner en slik bestilling: bestilleren kan selv ha satt status `Approved`.
+4. **`EnableAutoApproval` og eldre webdel.** En nettleser som fortsatt har den gamle webdelen, sender inn bestillinger med status `Approved` når `EnableAutoApproval` er på. De blir ikke provisjonert. Sett dem til `Submitted`, så godkjenner `ProcessApprovalRequest` dem automatisk.
+5. **Arver listen tillatelsene fra området?** Da endrer ikke skriptet tillatelsene. Følg [Konfigurasjonsveiledningen, Steg 2](./Configuration-guide.md#steg-2-dele-sharepoint-området), og gi sluttbrukerne `Contribute` på listen.
+6. **Teams-maler.** `ProcessProvisionRequest` slår nå opp malen i `Teams Templates` og bruker raden derfra, ikke verdien på bestillingen. Er raden en Admin Center-mal, opprettes teamet fra malen. Ellers klones teamet med `Template Id` på raden. En bestilling med en mal som ikke står i listen, får status `Space Creation Failed`. Sjekk at malene for kloning står i listen med gruppe-ID-en til teamet i `Template Id` og `Admin Center Template` = Nei. Se [Teams Templates](./Teams-templates.md).
+
+## Oppgradere til 1.3.0: det som ikke brukes, fjernes
+
+1.3.0 fjerner innstillinger, kolonner og en liste som ingen del av løsningen leser. Malen kan ikke fjerne noe fra en installasjon som finnes. Derfor kjører `deploy.ps1` skriptet `Source/Scripts/PostDeploy/1.3.0.ps1` til slutt i oppgraderingen. Det kjører når installasjonen er stemplet med en eldre versjon enn 1.3.0, eller ikke er stemplet.
+
+Skriptet fjerner dette:
+
+- 19 rader i `Provisioning Request Settings`. Se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130) for hva du bruker i stedet.
+- Kolonner som ingen leser eller skriver, i `Provisioning Request Settings`, `Provisioning Requests`, `Provisioning Types`, `Site Templates`, `Hub Sites` og `Teams Templates`.
+- Listen `Business Units` og kolonnen `BusinessUnit` på bestillingene. Godkjenning per forretningsenhet er fjernet. Ved godkjenning per e-post går forespørselen nå alltid til adressene i `ApproverEmail`.
+
+Den fullstendige listen står i `Source/Scripts/PostDeploy/1.3.0.psd1`.
+
+**Før oppgraderingen:** Sjekk om listen `Business Units` har rader. Webdelen har aldri satt forretningsenhet, så listen er tom i de fleste installasjoner. Har dere lagt inn godkjennere der, noter dem og legg dem inn i `ApproverEmail` etter oppgraderingen. De finnes også i sikkerhetskopien som skriptet lager.
+
+**Sikkerhetskopi:** Skriptet lagrer alt det fjerner i `Source/Scripts/logs/postdeploy-1.3.0-<tidspunkt>/`:
+
+- `Provisioning Request Settings.csv`: radene som fjernes, med verdi og beskrivelse.
+- `<liste> - <kolonne>.csv`: verdiene i kolonnen, én fil per kolonne. Filen lages bare når kolonnen har verdier.
+- `Business Units.csv`: hele listen, når den finnes.
+
+Radene og listen havner også i papirkurven på området. En kolonne kan ikke gjenopprettes fra papirkurven, så verdiene finnes bare i CSV-filen.
+
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Post-deploy 1.3.0`. Feiler en del, stemples ikke installasjonen med 1.3.0, og skriptet kjører igjen ved neste oppgradering. Skriptet fjerner bare det det finner, så det er trygt å kjøre flere ganger.
+
+**Med `-SkipSharepointSite`** fjerner skriptet ingenting. Oppsummeringen viser en advarsel, og `Test-Installation.ps1` sier fra under «SharePoint: removed in 1.3.0». Installasjonen stemples likevel, så du må kjøre skriptet alene etterpå. `-SharePointOnly` kjører ikke skriptet. Det gjør den fullstendige kjøringen etterpå.
+
+**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell. Kjør det først med `-WhatIf` for å se hva som blir fjernet:
+
+```powershell
+cd Source/Scripts/PostDeploy
+$site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
+./1.3.0.ps1 -SiteConnection $site -BackupFolder ../logs -WhatIf
+```
+
+Kjør samme kommando uten `-WhatIf` for å fjerne det. `<pnpAppId>` finner du i `parameters.json`.
+
+## Oppgradere til 1.3.0: bare eiere kan invitere gjester
+
+Fra 1.3.0 kontrollerer `AddGuestToSite` hver gjesteforespørsel før gjesten blir invitert. Bare eiere av et område kan invitere gjester til det, og gjester kan ikke få Full kontroll. Innstillingen «Hvem kan invitere gjester» i webdelen Gjesteinvitasjon er fjernet. Se [endringsloggen](./CHANGELOG.md#sikkerhet).
+
+1. Gi beskjed til medlemmer som inviterer gjester i dag. Etter oppgraderingen ser bare eierne av området webdelen.
+2. Kjør `./deploy.ps1 -Upgrade`. Runbooken `AddGuestToSite` og Logic Appen `ProcessGuestRequest` må oppgraderes i samme kjøring, fordi de utveksler nye parametere. Den nye runbooken avviser forespørsler fra en eldre Logic App. Skriptet setter også elementnivåtillatelser på `Guest Requests`, så brukerne bare kan endre egne elementer.
+3. Sjekk resultatet med `./Test-Installation.ps1` og samme parameterfil. Linjen «SharePoint: Guest Requests item-level permissions» skal være OK.
+4. Gå gjennom elementene i `Guest Requests`, slik [endringsloggen](./CHANGELOG.md#sikkerhet) beskriver under «Etter oppgradering». Fjern tilgang gjester ikke skal ha.
+
+En gjesteforespørsel som er under behandling mens skriptet kjører, kan få status `Failed`. Eieren kan prøve på nytt fra webdelen.
+
+Oppgraderer du uten SharePoint-administrator (se [under](#oppgradere-runbooker-og-logic-app-er-uten-sharepoint-administrator)), blir runbooken, Logic Appen og elementnivåtillatelsene oppdatert. Webdelen blir ikke oppdatert før en SharePoint-administrator kjører en vanlig `-Upgrade`. Fram til da kan den gamle webdelen vises for medlemmer, men runbooken avviser forespørsler fra andre enn eiere.
+
 ## Oppgradere til 1.2.0: godkjenningsflyten erstattes
 
 I versjoner før 1.2.0 ble bestillinger godkjent av Power Automate-flyten `Provisioning Request Approval`, som ble importert manuelt i tjenestekontoens Power Platform-miljø. Fra 1.2.0 godkjennes de av Logic Appen **`ProcessApprovalRequest`**, som `deploy.ps1` deployer. Se [Godkjenningsflyt](./Approval-flow.md).
@@ -20,12 +96,12 @@ I versjoner før 1.2.0 ble bestillinger godkjent av Power Automate-flyten `Provi
 > [!WARNING]
 > **Egne tilpasninger av flyten blir ikke med.** `ProcessApprovalRequest` er bygd på nytt fra standardflyten. Har dere endret `Provisioning Request Approval` selv, for eksempel e-posttekster, godkjennerlogikk, ekstra steg eller integrasjoner mot andre systemer, finnes ingen av endringene i Logic Appen etter oppgraderingen. Kartlegg tilpasningene **før** dere oppgraderer, og avgjør om de skal bygges inn i `Source/ARMTemplates/LogicApps/processapprovalrequest.json` etterpå. Standardflyten finnes i [v1.1.0](https://github.com/Puzzlepart/bestillingsportalen/blob/v1.1.0/Source/Flows/Bestillingsportalen-Flows_unmanaged.zip) (også i installasjonspakken i [1.1.0-releasen](https://github.com/Puzzlepart/bestillingsportalen/releases/tag/v1.1.0)), så dere kan sammenligne den med flyten i miljøet.
 
-Dette er uendret: innstillingene i `Provisioning Request Settings` (`ApproverEmail`, `PostToTeams`, `TeamsTeamID`/`TeamsChannelID`, påminnelser, forretningsenheter, `EnablePublicSpaceApprovalOnly`, `EnableAutoApproval`), godkjennerne i `Business Units`-listen og statusene bestillingene går gjennom.
+Dette er uendret: innstillingene i `Provisioning Request Settings` (`ApproverEmail`, `PostToTeams`, `TeamsTeamID`/`TeamsChannelID`, påminnelser, `EnablePublicSpaceApprovalOnly`, `EnableAutoApproval`) og statusene bestillingene går gjennom. Forretningsenhetene ble fjernet i 1.3.0, se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes).
 
 Dette er annerledes:
 
 - Godkjenning per e-post sendes med Outlook-connectorens «Send approval email» i stedet for Approvals. E-posten har Approve/Reject-knapper, men **ikke kommentarfelt**. Trenger dere begrunnelse fra godkjenneren, bruk Teams-metoden, som fortsatt har kommentarfelt. Approvals-appen i Teams brukes ikke lenger.
-- `DisableApprovalNotifications` har ingen funksjon lenger.
+- `DisableApprovalNotifications` har ingen funksjon lenger. Raden ble fjernet i 1.3.0.
 - `EnableAutoApproval` slår nå av godkjenningen også for bestillinger som kommer inn som `Submitted` utenom webdelen.
 
 **Flyten og Logic Appen starter begge når en bestilling får `Status = Submitted`.** Kjører begge samtidig, får godkjennerne doble godkjenningsforespørsler, og statusen kan bli overskrevet. Følg derfor denne rekkefølgen:
@@ -76,13 +152,14 @@ Bruk oppgraderingsmodus når du vil:
 1. **Anvendelse av PnP-mal** (valgfritt — se prompt-beskrivelsen lenger ned)
    - Site columns og content types
    - Liste-skjema og feltdefinisjoner (legger til nye lister som `Guest Requests`, nye felter osv.)
-   - Views og forms
+   - Views og forms. Standardvisningen i hver liste lages på nytt, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
    - Web parts og side-layouts
-   - **Navigasjon beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egendefinerte nav-lenker bevares
+   - **Venstremenyen beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egne lenker i venstremenyen blir stående
+   - **Toppmenyen tømmes:** Bestillingsområdet har ingen toppmeny fra 1.3.0. Malen fjerner alle lenker i toppmenyen hver gang den anvendes, også lenker dere har lagt inn selv. Legg egne lenker i venstremenyen
 
 2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering
-   - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen og kaller `ProcessGuests`
+   - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen, lar `AddGuestToSite` kontrollere forespørselen og kaller `ProcessGuests`. Oppgraderes sammen med runbooken `AddGuestToSite`, se [Oppgradere til 1.3.0](#oppgradere-til-130-bare-eiere-kan-invitere-gjester)
    - `ProcessGuests` — selve invitasjonsflyten mot Graph. Oppgraderes sammen med kalleren, siden de to utveksler felter (f.eks. bestilleren som skal registreres som gjestens sponsor)
    - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
    - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
@@ -112,7 +189,7 @@ Bruk oppgraderingsmodus når du vil:
    - IP Labels
    - Eksisterende provisioning requests
 
-   **Merk:** PnP-malen seeder standardelementer via `<pnp:DataRows>` med `UpdateBehavior="Skip"`. Eksisterende elementer røres aldri, men **manglende standardelementer legges til** når malen anvendes — det er slik nye innstillinger i en release når oppgraderte miljøer. To konsekvenser: standardelementer som bevisst er slettet (f.eks. en fjernet områdetype) kommer tilbake ved oppgradering (sett heller `Allowed` til `false`), og standardelementer må ikke gis nytt navn — `Title` er nøkkelen som avgjør om elementet finnes (unntatt Time Zones, som bruker `TimeZoneId`), så et omdøpt element re-opprettes som duplikat.
+   **Merk:** PnP-malen seeder standardelementer via `<pnp:DataRows>` med `UpdateBehavior="Skip"`. Eksisterende elementer røres aldri, men **manglende standardelementer legges til** når malen anvendes — det er slik nye innstillinger i en release når oppgraderte miljøer. To konsekvenser: standardelementer som bevisst er slettet (f.eks. en fjernet områdetype) kommer tilbake ved oppgradering (sett heller `Allowed` til `false`), og standardelementer må ikke gis nytt navn — `Title` er nøkkelen som avgjør om elementet finnes (unntatt Time Zones, som bruker `TimeZoneId`), så et omdøpt element re-opprettes som duplikat. Fra 1.3.0 seedes ikke `Teams Templates` lenger. Den listen fylles bare av Logic Appen `GetTeamsTemplates`, og rader som synkroniseringen har slettet, kommer ikke tilbake ved oppgradering.
 
 2. **Ressurser (bilder/ikoner):**
    - Bilder for Provisioning Types
@@ -124,6 +201,76 @@ Bruk oppgraderingsmodus når du vil:
    - Innholdet i `CustomerSpecific`-runbooken (organisasjonens eget utvidelsespunkt — overskrives aldri; de tre repo-eide runbookene oppdateres derimot alltid fra `Source/Runbooks/`)
    - User-assigned managed identity (app-rollene synkroniseres likevel – `AssignUamiPermissions` kjøres også i oppgraderingsmodus)
    - API Connections
+
+## Listevisninger: én standardvisning per liste
+
+Hver liste på området har én visning fra malen: standardvisningen. Den har samme navn som standardvisningen SharePoint lager på områdets språk, og ligger på adressen `AllItems.aspx`, som lenken i menyen går til:
+
+| Områdets språk | Listene | Biblioteket `PnP Templates` |
+|--|--|--|
+| Norsk | Alle elementer | Alle dokumenter |
+| Engelsk og andre språk | All Items | All Documents |
+
+Malen finner visningen på området etter navnet. Finnes det en visning med samme navn, sletter malen den og lager den på nytt med kolonnene i malen. Andre visninger lar malen være. Derfor erstatter malen SharePoints egen standardvisning i stedet for å legge til en visning til. På et område med et annet språk enn norsk og engelsk heter SharePoints visning noe annet, og den blir stående ved siden av malens.
+
+Standardvisningen hører til malen. Endringer dere gjør i den, blir overskrevet neste gang malen anvendes. Lag en egen visning med et annet navn hvis dere vil ha andre kolonner, et filter eller en annen sortering.
+
+### Tidligere versjoner ga listene flere visninger
+
+Tidligere versjoner av malen ga visningen et annet navn enn SharePoint: `AllItems` fra januar 2026, `Alle elementer` fra mars 2025 til januar 2026 og `All Items` før det. Malen la derfor til sin visning ved siden av SharePoints, og listene fikk to eller flere visninger, for eksempel «Alle elementer» og «AllItems». Testversjoner av 1.3.0 kunne også lage kopier som heter «Alle elementer (tilpasset)» eller «Alle elementer (tilpasset) 2».
+
+### Dette gjør `deploy.ps1` når malen anvendes
+
+`deploy.ps1` kjører `Source/Scripts/ListViews.ps1` hver gang malen anvendes, ved ny installasjon og ved oppgradering:
+
+1. Skriptet setter navnet på standardvisningen ut fra språket på området.
+2. Rett før malen fjerner skriptet de andre visningene med et standardnavn: `AllItems`, `All Items`, `Alle elementer`, `All Documents` og `Alle dokumenter`, og kopiene med «(tilpasset)» eller «(customized)» i navnet. Visningen med navnet malen bruker, fjerner malen selv. Da blir adressen `AllItems.aspx` ledig, og malen lager standardvisningen der.
+3. Rett etter malen sjekker skriptet at hver liste har én standardvisning, at den er standardvisningen i listen, og at den ligger på `AllItems.aspx`.
+
+Visninger dere har laget selv med andre navn, røres ikke.
+
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `List views`. Visningene som er fjernet, står samlet på én linje med `OK`. Er noe galt etter malen, gir sjekken en `WARNING` for listen. Kjør oppgraderingen på nytt. Står den fortsatt, retter dere visningene i listen for hånd.
+
+**Sikkerhetskopi:** Visninger havner ikke i papirkurven. Skriptet lagrer hver visning det fjerner, i `Source/Scripts/logs/listviews-<tidspunkt>/<liste> - <visning> - <id>.json`. Filen har kolonnene, spørringen, antall elementer per side, visningsformateringen og hele visningsskjemaet. Slik lager du en fjernet visning på nytt, med et annet navn:
+
+```powershell
+$view = Get-Content '<fil>.json' -Raw | ConvertFrom-Json
+Add-PnPView -List $view.List -Title 'Mitt utvalg' -Fields $view.Fields -Query $view.Query -RowLimit $view.RowLimit -Paged
+```
+
+**Kjøre skriptet alene:** Skriptet trenger PnP.PowerShell. Kjør det med `-WhatIf` for å se hvilke visninger neste oppgradering fjerner:
+
+```powershell
+cd Source/Scripts
+$site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection
+./ListViews.ps1 -Action BeforeTemplate -SiteConnection $site -WhatIf
+```
+
+Kjør det uten `-WhatIf` bare rett før du anvender malen selv. Ellers mangler listene standardvisningen til malen er anvendt.
+
+## Forsiden: ny side, og `Home.aspx` blir stående
+
+Fra 1.3.0 lager `deploy.ps1` siden `SitePages/Bestillingsportalen.aspx` etter SPFx-pakkene. Ved oppgradering blir den forside bare hvis forsiden er `Home.aspx`, og `Home.aspx` er slik SharePoint laget den: webdelene Nyheter, Områdeaktivitet, Hurtigkoblinger og Dokumentbibliotek, og ingen tekst. Har dere endret `Home.aspx` eller valgt en annen forside, blir forsiden stående. Oppsummeringen viser da en `INFO` med kommandoen for å bytte:
+
+```powershell
+Set-PnPHomePage -RootFolderRelativeUrl SitePages/Bestillingsportalen.aspx
+```
+
+`Home.aspx` blir aldri endret eller slettet. Malen setter heller ikke lenger forsiden tilbake til `Home.aspx` ved hver oppgradering.
+
+Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang. Ikke slett visningen: listen «Siste bestillinger» på forsiden bruker den.
+
+Har området siden fra før i et eldre design, og ingen har redigert den, bytter `deploy.ps1` den ut med det nye designet. Har dere redigert den, blir den stående, og oppsummeringen viser en `INFO` om `FrontPage.ps1 -Replace`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden).
+
+**Resultatet** står i oppsummeringen til slutt i kjøringen, på linjer som begynner med `Front page`. Se [Forsiden](./Configuration-guide.md#merknad-forsiden) for innholdet, reglene og hvordan du kjører `FrontPage.ps1` alene.
+
+## Bestillergruppen: én gruppe for dem som bestiller
+
+Fra 1.3.0 lager `deploy.ps1` SharePoint-gruppen `Bestillingsportalen-bestillere` på bestillingsområdet. Gruppen har Lese på området og Bidra på `Provisioning Requests` og `Guest Requests`. Forsiden lenker til den under «Hvem kan bestille?».
+
+Tilgangene dere har gitt brukerne fra før, blir stående. Skriptet legger ingen inn i gruppen. Etter oppgraderingen kan dere legge brukerne inn i gruppen og fjerne de gamle tilgangene. Se [Steg 2](./Configuration-guide.md#steg-2-gi-brukerne-tilgang-til-å-bestille).
+
+Gruppen lages bare når du svarer `y` på spørsmålet om å anvende malen. Resultatet står på linjen `Requesters group` i oppsummeringen.
 
 ## Manuell opprydding etter oppgradering: Key Vault og Entra ID-appen
 
@@ -297,12 +444,14 @@ Skriptet vil:
 1. **Validere parametere** – Sjekke `parameters.json`-konfigurasjonen
 2. **Koble til tjenester** – Logge inn på Azure, Azure CLI og PnP PowerShell
 3. **Prompt om PnP-mal** – Hvis området finnes, spør om template skal anvendes (se «Den interaktive prompten» over)
-4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til)
+4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til). Rett før og rett etter malen ordner `ListViews.ps1` visningene i listene, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
 5. **Hente liste-ID-er** – Hente nødvendige liste-identifikatorer for Logic App-konfigurasjon (inkl. nye `Guest Requests`-listen)
 6. **Oppdatere runbooks og runtime environment** – `runbooks.bicep` oppretter/oppdaterer PowerShell 7.4-runtime-miljøet (`bestillingsportalen-ps74` med PnP.PowerShell 3.2), og runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres automatisk.
 7. **Installere Logic Apps** – Erstatte alle ti Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
 8. **Publisere SPFx-pakker** – (Med mindre `-SkipSPFxDeploy`) Last opp den ferdig bygde `.sppkg` til tenant app-katalog. Bygges først (`npm install`/`npm run build`) bare når pakka mangler, som i en klone, eller med `-BuildSPFx`
-9. **Fullføre** – Vise deployment summary
+   - **Forsiden** – `FrontPage.ps1` lager `SitePages/Bestillingsportalen.aspx` hvis den mangler, se [Forsiden](#forsiden-ny-side-og-homeaspx-blir-stående)
+9. **Kjøre post-deploy-skript** – Kjøre skriptene i `Source/Scripts/PostDeploy/` som er nyere enn den installerte versjonen. Fra før 1.3.0 er det `1.3.0.ps1`, se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes)
+10. **Fullføre** – Stemple versjonen og vise deployment summary
 
 ### Steg 4: Verifisering etter oppgradering
 
@@ -315,6 +464,7 @@ Når oppgraderingen er fullført:
 2. **Sjekk listedata**
    - Åpne Provisioning Types-listen – verifiser at alle egendefinerte typer fortsatt finnes
    - Sjekk Provisioning Request Settings – bekreft at innstillingene er beholdt (nye standardinnstillinger fra releasen kan ha kommet til)
+   - Fra før 1.3.0: sjekk resultatet av `Post-deploy 1.3.0` i oppsummeringen. `Test-Installation.ps1` sier fra under «SharePoint: removed in 1.3.0» hvis noe av det som skulle fjernes, er igjen
    - Gjennomgå pågående eller fullførte provisioning requests
 
 3. **Test arbeidsflyten**
@@ -489,9 +639,11 @@ Bruk denne sjekklisten ved oppgradering:
 - [ ] Fra før 1.2.0: kartlegg egne tilpasninger av Power Automate-flyten `Provisioning Request Approval`, og ha den åpen i make.powerautomate.com som tjenestekontoen, klar til å skru av (se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes))
 - [ ] Kjør `./deploy.ps1 -Upgrade` (og svar på «Site already exists»-prompten — eller bruk `-Force`, som svarer nei)
 - [ ] Fra før 1.2.0: skru AV Power Automate-flyten straks oppgraderingen er ferdig
+- [ ] Fra før 1.3.0: sjekk at `Post-deploy 1.3.0` gikk OK, og legg eventuelle godkjennere fra `Business Units` inn i `ApproverEmail` (se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes))
 - [ ] Verifiser at området lastes korrekt
 - [ ] Sjekk at alle lister og data er intakte (inkl. ny `Guest Requests`-liste)
 - [ ] Fra før 1.2.0: sett bestillinger som sto i `Pending Approval` tilbake til `Submitted`
+- [ ] Fra før 1.3.0: se på bestillinger som sto i `Submitted` eller `Pending Approval` under oppgraderingen, og kjør `Test-Installation.ps1` (se [Oppgradere til 1.3.0](#oppgradere-til-130-bare-godkjente-bestillinger-provisjoneres))
 - [ ] Test `ProcessApprovalRequest` og `ProcessProvisionRequest` med en eksempel-bestilling (send inn, godkjenn, verifiser provisjonering)
 - [ ] Fra før 1.2.0: slett Power Automate-flyten og løsningen `BestillingsportalenFlows` når godkjenningen er verifisert
 - [ ] Test `ProcessGuestRequest` ved å invitere en gjest via webdelen

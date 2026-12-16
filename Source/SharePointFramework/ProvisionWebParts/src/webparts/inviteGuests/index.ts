@@ -31,7 +31,8 @@ export interface IInviteGuestsWebPartProps {
   description: string
   displayMode: 'inline' | 'dialog'
   inviteMode: 'Single' | 'Multi'
-  inviteAccessLevel: 'Owner' | 'Member' | 'Anyone'
+  // Pages saved before 1.3.0 may also store inviteAccessLevel. It is ignored:
+  // only owners of the site can invite guests (the runbook refuses others).
   perGuestProfileMode: 'Disabled' | 'Optional' | 'Enforced'
   perGuestRoleMode: 'Disabled' | 'Optional' | 'Enforced'
   // Locked to guest-safe roles — 'Member' is the standard M365 guest model
@@ -47,6 +48,7 @@ export interface IInviteGuestsWebPartProps {
   showSpActionCreateNew: boolean
   showSpActionPreset: boolean
   spGroupActionOrder: { key: string; text: string }[]
+  // 'Full Control' may be stored by older versions; it is clamped in render().
   defaultSpPermissionLevel: 'Read' | 'Contribute' | 'Edit' | 'Full Control'
   autoSelectVisitorGroup: boolean
   lockM365GroupRole: boolean
@@ -63,6 +65,7 @@ export interface IInviteGuestsWebPartProps {
   showSPGroupSection: boolean
   hiddenSpGroups: string
   allowedSpGroups: string
+  fixedRoleGroups: string
   guestRequestListTitle: string
   guestRequestSiteUrl: string
 }
@@ -124,7 +127,6 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
       description: this.properties.description,
       displayMode: this.properties.displayMode || 'dialog',
       inviteMode: this.properties.inviteMode || 'Multi',
-      inviteAccessLevel: this.properties.inviteAccessLevel || 'Owner',
       perGuestProfileMode: this.properties.perGuestProfileMode || 'Optional',
       perGuestRoleMode: this.properties.perGuestRoleMode || 'Optional',
       // Clamp pre-lock persisted values (Visitor/Owner) to the guest role.
@@ -141,7 +143,11 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
       // PropertyFieldOrder stores an ordered array of { key, text }; the React
       // layer consumes a CSV of keys (parsed in useInviteDrawer), so flatten it.
       spGroupActionOrder: (this.properties.spGroupActionOrder || []).map((i) => i.key).join(','),
-      defaultSpPermissionLevel: this.properties.defaultSpPermissionLevel || 'Read',
+      // Guests can never get Full Control, so a stored 'Full Control' falls back to the default.
+      defaultSpPermissionLevel:
+        this.properties.defaultSpPermissionLevel === 'Full Control'
+          ? 'Read'
+          : this.properties.defaultSpPermissionLevel || 'Read',
       autoSelectVisitorGroup: this.properties.autoSelectVisitorGroup !== false,
       lockM365GroupRole: this.properties.lockM365GroupRole === true,
       lockSpGroupAction: this.properties.lockSpGroupAction === true,
@@ -157,6 +163,7 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
       showSPGroupSection: this.properties.showSPGroupSection !== false,
       hiddenSpGroups: this.properties.hiddenSpGroups || '',
       allowedSpGroups: this.properties.allowedSpGroups || '',
+      fixedRoleGroups: this.properties.fixedRoleGroups || '',
       siteUrl: this.context.pageContext.web.absoluteUrl,
       siteTitle: this.context.pageContext.web.title,
       service: this._service,
@@ -249,18 +256,7 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
                   ]
                 }),
                 paneDescription('inviteModeDescription', strings.InviteModeFieldDescription),
-                PropertyPaneChoiceGroup('inviteAccessLevel', {
-                  label: strings.InviteAccessLevelFieldLabel,
-                  options: [
-                    { key: 'Owner', text: strings.InviteAccessLevelOwnerLabel },
-                    { key: 'Member', text: strings.InviteAccessLevelMemberLabel },
-                    { key: 'Anyone', text: strings.InviteAccessLevelAnyoneLabel }
-                  ]
-                }),
-                paneDescription(
-                  'inviteAccessLevelDescription',
-                  strings.InviteAccessLevelFieldDescription
-                )
+                paneDescription('inviteAccessDescription', strings.InviteAccessDescription)
               ]
             },
             {
@@ -304,8 +300,7 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
                   options: [
                     { key: 'Read', text: strings.SPPermissionRead },
                     { key: 'Contribute', text: strings.SPPermissionContribute },
-                    { key: 'Edit', text: strings.SPPermissionEdit },
-                    { key: 'Full Control', text: strings.SPPermissionFullControl }
+                    { key: 'Edit', text: strings.SPPermissionEdit }
                   ],
                   disabled: defaultSpGroupAction !== 'CreateNew'
                 }),
@@ -508,6 +503,11 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
                 PropertyPaneTextField('allowedSpGroups', {
                   label: strings.AllowedSpGroupsFieldLabel,
                   description: strings.AllowedSpGroupsFieldDescription,
+                  multiline: true
+                }),
+                PropertyPaneTextField('fixedRoleGroups', {
+                  label: strings.FixedRoleGroupsFieldLabel,
+                  description: strings.FixedRoleGroupsFieldDescription,
                   multiline: true
                 }),
                 PropertyPaneTextField('hiddenSpGroups', {

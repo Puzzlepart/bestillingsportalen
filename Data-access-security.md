@@ -28,7 +28,7 @@ App-roller tildelt den user-assigned managed identityen:
 |--|--|--|--|
 | Directory.Read.All | Application | Lese katalogdata | Brukes til å lese gruppe-lifecycle-policyer (`GET /groupLifecyclePolicies`) under provisjoneringen. Dette er dokumentert minste tillatelse for endepunktet (`Group.Read.All` dekker det ikke). |
 | GroupSettings.ReadWrite.All | Application | Lese og skrive alle gruppeinnstillinger | Brukes til å deaktivere gjestedeling per gruppe (`Group.Unified.Guest`-innstillingen, `POST /groups/{id}/settings`) og lese gruppeinnstillinger for synkronisering. Erstatter tidligere `Directory.ReadWrite.All` (minste dokumenterte tillatelse for endepunktet). |
-| Group.ReadWrite.All | Application | Lese og skrive alle grupper | Brukes til å opprette grupper/team og legge til/fjerne eiere og medlemmer. Eier-operasjonene (`/owners/$ref`) gjør denne til minste praktiske tillatelse. |
+| Group.ReadWrite.All | Application | Lese og skrive alle grupper | Brukes til å opprette grupper/team og legge til/fjerne eiere og medlemmer. Eier-operasjonene (`/owners/$ref`) gjør denne til minste praktiske tillatelse. Dekker også oppdateringen av Teams-innstillinger på team fra mal eller kloning (`PATCH /teams/{id}`) når `DefaultTeamSettings` er satt. |
 | InformationProtectionPolicy.Read.All | Application | Lese alle publiserte merker og merkepolicyer for en organisasjon. | Brukes til å synkronisere sensitivitetsmerker fra tenanten til en SharePoint-liste. |
 | Sites.Read.All | Application | Lese elementer i alle områdesamlinger | Brukes av `CheckSiteExists` til å lese tenant-admin-områdets aggregerte områdeliste (sjekke om en URL er i bruk, inkl. papirkurv). Erstatter tidligere Graph `Sites.FullControl.All` — det finnes ingen Graph-site-skriving i løsningen. |
 | TeamTemplates.Read.All | Application | Lese alle tilgjengelige Teams-maler | Brukes til å lese Teams-maler i tenanten og synkronisere dem til en SharePoint-liste. |
@@ -59,15 +59,28 @@ App-roller tildelt Automation-kontoens systemtildelte managed identity, som bruk
 
 | API Permission | Type | Beskrivelse | Årsak |
 |--|--|--|--|
-| Group.ReadWrite.All (Microsoft Graph) | Application | Lese og skrive alle grupper | Brukes av runbookene til å endre gruppemedlemskap og -egenskaper. `CreateGroupWithLanguage` bruker den til å opprette kandidatgrupper, legge til medlemmer og slette bom permanent (`DELETE /groups/{id}` og `/directory/deletedItems/{id}`), se [Språk på gruppeområder](Group-site-language.md). `AddGuestToSite` bruker den til gjestemedlemskap i områdets M365-gruppe, og — når `guestEntraGroup`-parameteren er konfigurert — til å legge gjesten inn i den felles Entra-gjestegruppen (`POST /groups/{id}/members/$ref`). |
-| User.Read.All (Microsoft Graph) | Application | Lese alle brukeres fulle profiler | Kreves av `AddGuestToSite` for å slå opp gjestebrukere på e-post før de legges til. |
-| Sites.FullControl.All (SharePoint) | Application | Full kontroll over alle områder | Brukes av `CreateGroupWithLanguage` til å lese språket på kandidatområdene og slette bom (`ClearGroupId`, `Tenant.RemoveSite` og tømming fra papirkurven med `Remove-PnPTenantDeletedSite`), og av `ConfigureSpace` til tenant-admin-operasjoner (`Set-PnPTenantSite`, hub-registrering/-tilknytning, site designs) og til etterkonfigurasjon av dynamisk opprettede områder, forelder- og hub-områder (PnP-maler, temaer m.m.). Tenant-admin-cmdletene kan ikke kjøres med `Sites.Selected`, og runbooken må kunne koble til områder som ikke fantes da tilgangen ble gitt. Dette er også tilgangen som muliggjør ad hoc-/lokale tilpasninger i runbooks mot provisjonerte områder. |
+| Group.ReadWrite.All (Microsoft Graph) | Application | Lese og skrive alle grupper | Brukes av runbookene til å endre gruppemedlemskap og -egenskaper. `CreateGroupWithLanguage` bruker den til å opprette kandidatgrupper, legge til medlemmer og slette bom permanent (`DELETE /groups/{id}` og `/directory/deletedItems/{id}`), se [Språk på gruppeområder](Group-site-language.md). `AddGuestToSite` bruker den til å kontrollere at den som opprettet en gjesteforespørsel, eier målområdet (eiere av M365-gruppen og medlemskap i Entra-grupper), til gjestemedlemskap i områdets M365-gruppe, og — når `guestEntraGroup`-parameteren er konfigurert — til å legge gjesten inn i den felles Entra-gjestegruppen (`POST /groups/{id}/members/$ref`). |
+| User.Read.All (Microsoft Graph) | Application | Lese alle brukeres fulle profiler | Kreves av `AddGuestToSite` for å slå opp gjestebrukere på e-post før de legges til, og for å slå opp den som opprettet gjesteforespørselen. |
+| Sites.FullControl.All (SharePoint) | Application | Full kontroll over alle områder | Brukes av `CreateGroupWithLanguage` til å lese språket på kandidatområdene og slette bom (`ClearGroupId`, `Tenant.RemoveSite` og tømming fra papirkurven med `Remove-PnPTenantDeletedSite`), og av `ConfigureSpace` til tenant-admin-operasjoner (`Set-PnPTenantSite`, hub-registrering/-tilknytning, site designs) og til etterkonfigurasjon av dynamisk opprettede områder, forelder- og hub-områder (PnP-maler, temaer m.m.). Tenant-admin-cmdletene kan ikke kjøres med `Sites.Selected`, og runbooken må kunne koble til områder som ikke fantes da tilgangen ble gitt. `AddGuestToSite` bruker den til å lese gjesteforespørselen i `Guest Requests`, og til å lese eiere, grupper og tillatelser på målområdet før gjesten får tilgang. Dette er også tilgangen som muliggjør ad hoc-/lokale tilpasninger i runbooks mot provisjonerte områder. |
 
 ### Entra ID-app-registrering
 
 **Løsningen har ingen egen app-registrering i drift.** Den som fantes ble kun brukt av ROPC-flyten for sensitivitetsmerker, og er fjernet. Har du en installasjon fra før: appen kan slettes – se [Oppgraderingsveiledningen](Upgrade.md).
 
 Den eneste app-registreringen som er involvert er **PnP PowerShell-appen** (`pnpAppId`), og den brukes bare *under installasjon* med interaktiv pålogging. Den kan slettes eller få tilgangene fjernet etter fullført installasjon – se [Installasjonsveiledningen](Deployment-guide.md).
+
+## Tilgang til bestillingene i `Provisioning Requests`
+
+En bestilling provisjoneres med de brede tilgangene over. Derfor skal bare en godkjenner kunne godkjenne den, ikke bestilleren selv (sikkerhetsmeldingen GHSA-hqv3-3828-74v5). Fra 1.3.0 er listen satt opp slik:
+
+| Kontroll | Oppsett | Hvorfor |
+|--|--|--|
+| Innholdsgodkjenning | Slått på. Utkast er synlige for alle som kan lese listen. | Bare brukere med **Godkjenne elementer** (eiere og områdesamlingsadministratorer, blant dem tjenestekontoen) kan godkjenne en bestilling. `ProcessProvisionRequest` provisjonerer bare bestillinger som er godkjent i listen og har status `Approved`. Alle andre endringer setter godkjenningsstatusen tilbake til Venter. |
+| Elementnivåtillatelser | Lese alle elementer. Opprette elementer og redigere egne elementer. | Bestilleren kan ikke endre andres bestillinger. Webdelen leser alle bestillinger for å se om en områdeadresse alt er bestilt. |
+| Sluttbrukere | **Bidra** på listen, ikke Redigere | Redigere gir også Administrere lister: den ser bort fra elementnivåtillatelsene og kan slå av innholdsgodkjenningen. |
+| Klonekilde for team | Slås opp i `Teams Templates` | `ProcessProvisionRequest` kloner bare team som står i `Teams Templates`-listen, og bruker `Template Id` fra raden i listen, ikke verdien på bestillingen. Sluttbrukere har bare lesetilgang til `Teams Templates`. |
+
+Medlemmene av området (Microsoft 365-gruppen) har Redigere på listen. De kan endre alle bestillinger, men ikke godkjenne dem. Hold derfor medlemmene av området til dem som administrerer Bestillingsportalen. Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres) og [Konfigurasjonsveiledningen, Steg 2](./Configuration-guide.md#steg-2-dele-sharepoint-området).
 
 ## Kompenserende kontroll: Azure RBAC på ressursgruppen
 

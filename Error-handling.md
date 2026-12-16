@@ -16,16 +16,17 @@ Logic App-en har dedikerte feilhåndteringsscopes for hvert hovedsteg i provisjo
 
 Følgende steg har automatisk feilhåndtering:
 
-1. **Check_if_space_exists** - Sjekk om området allerede eksisterer
-2. **Loop_through_Members** / **Loop_through_Owners** - Oppslag av medlemmer og eiere i Entra ID (feiler typisk med 404 hvis en bruker er slettet)
-3. **Check_space_type** - Validering og provisjonering basert på områdetype
-4. **Process_Owners_and_Members** - Prosessering av eiere og medlemmer
-5. **Process_Team** - Oppsett av Team-innstillinger
-6. **Apply_Site_Template** - Anvendelse av nettstedmal
-7. **Set_external_sharing** - Konfigurasjon av ekstern deling
-8. **Invite_guests** - Invitasjon av gjestebrukere
-9. **Store_expiration_date** - Lagring av utløpsdato
-10. **Configure_space** - Konfigurering via Azure Automation runbook
+1. **Validate_DefaultTeamSettings** - Kontroll av innstillingen `DefaultTeamSettings` før noe opprettes. Gjelder bare bestillinger som blir team. Se [Teams-innstillinger for nye team](Teams-templates.md#teams-innstillinger-for-nye-team-defaultteamsettings)
+2. **Check_if_space_exists** - Sjekk om området allerede eksisterer
+3. **Loop_through_Members** / **Loop_through_Owners** - Oppslag av medlemmer og eiere i Entra ID (feiler typisk med 404 hvis en bruker er slettet)
+4. **Check_space_type** - Validering og provisjonering basert på områdetype
+5. **Process_Owners_and_Members** - Prosessering av eiere og medlemmer
+6. **Process_Team** - Oppsett av Team-innstillinger
+7. **Apply_Site_Template** - Anvendelse av nettstedmal
+8. **Set_external_sharing** - Konfigurasjon av ekstern deling
+9. **Invite_guests** - Invitasjon av gjestebrukere
+10. **Store_expiration_date** - Lagring av utløpsdato
+11. **Configure_space** - Konfigurering via Azure Automation runbook
 
 Sensitivitetsmerking har ikke lenger et eget scope her – den gjøres i `ConfigureSpace`-runbooken og dekkes av `Handle_Error_Configure_space` (se [Sensitivitetsmerker](Sensitivity-labels.md)).
 
@@ -54,6 +55,8 @@ Failed to apply site template: Apply_site_template_to_site: The site design was 
 
 `result()` rapporterer de **umiddelbare** barne-actionene i scopet. Ved dypt nestede feil navngir meldingen derfor grenen som feilet framfor det innerste kallet – bruk Logic App-kjørehistorikken for å komme helt ned.
 
+Opprettelsen av gruppen ligger dypt i `Check_space_type`, og der ville meldingen bare navngitt grenen (`Check_template`). Derfor har `Provision_Group` (`POST /groups`) og `Clone_team` (`POST /teams/{id}/clone`) egne steg som skriver feilen fra Graph i StatusReason og avslutter kjøringen. Med `EnableGroupLanguageRetry` gjør `Check_language_retry_status` det samme med feilen fra runbooken `CreateGroupWithLanguage`.
+
 For `Configure_space` brukes ikke `result()` (det er en connector-action, ikke et scope). Der leses Automation-jobbens `properties.exception`, som inneholder runbookens egen oppsummering:
 
 ```
@@ -63,6 +66,35 @@ Failed to configure space using runbook: An error occured: One or more configura
 ### Runbook-jobber som feiler med HTTP 200
 
 Azure Automation-connectoren returnerer HTTP 200 selv når runbook-jobben internt har status `Failed`. Etter `Configure_space` ligger derfor en egen `Check_runbook_status`-If som leser `body('Configure_space')?['properties']?['status']` og setter bestillingen til "Space Creation Failed" hvis jobben feilet. `Update_status_to_Space_Created` er kjedet etter denne sjekken, ikke etter `Configure_space` – ellers kunne en bestilling bli stemplet "Space Created" før `Terminate` rakk å stoppe kjøringen.
+
+## Feilhåndtering i godkjenningen (processapprovalrequest)
+
+`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode. Begge aktiveres når sendingen får status `Failed`:
+
+| Scope | Aktiveres når |
+|--|--|
+| `Handle_approval_send_error` | `Send_approval_email` feiler, for eksempel fordi e-posten ikke har noen mottaker |
+| `Handle_card_send_error` | `Post_approval_adaptive_card` feiler, for eksempel fordi kanalen ikke finnes |
+
+Hvert scope:
+
+1. Henter feilen fra handlingen som feilet, med `actions('<handling>')?['error']?['message']`. Er mottakerlisten tom, står årsaken i klartekst i stedet.
+2. Setter status `Not Submitted` og skriver årsaken i `Comments`.
+3. Sender bestilleren en e-post om at bestillingen ikke ble sendt til godkjenning.
+4. Avslutter kjøringen med `Failed` og feilkoden `ApprovalNotSent`. `Terminate` stopper også påminnelsesløkken.
+
+Status `Submitted` ville startet Logic Appen på nytt innen ett minutt, og feilen ville gjentatt seg i en løkke. Derfor blir statusen `Not Submitted`. Se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes) for hvordan bestillingen sendes på nytt.
+
+`TimedOut` håndteres av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
+
+### Statusoppdateringen kjører bare etter et svar
+
+`Update_status_-_from_approval` og `Update_status_-_from_teams` setter `Approved` eller `Rejected`. `runAfter` på dem tillater `Succeeded` og `Failed` fra `Set_Approver_*`:
+
+- `Failed` er med fordi `Set_Approver_*` og resultatkortet til bestilleren er «best effort». En feil der skal ikke stoppe statusoppdateringen.
+- `Skipped` er utelatt. `Set_Approver_*` får `Skipped` når sendingen feilet eller fikk tidsavbrudd, og da eier et av scopene over statusen.
+
+Før 1.3.0 var `Skipped` med. Statusoppdateringen kjørte da med tomt svar etter en feil eller et tidsavbrudd, og satte `Rejected`.
 
 ## Feilhåndtering i ConfigureSpace Runbook
 
@@ -92,7 +124,13 @@ Ved feil kaller `Invoke-Step` også `Set-SpaceCreationFailed`, som setter `$scri
 
 ### Steg som kjøres
 
-Container-nivå først (merket overstyrer områdets privacy og delingsinnstillinger, så det må settes før dem):
+Først venter runbooken på området:
+
+- WaitForTenantSite
+
+Et nyopprettet område svarer på sin egen adresse før SharePoint-administrasjonssenteret kjenner det. Stegene som går mot administrasjonssenteret (`DisableNoScript`, `SetExternalSharing`, `JoinOrRegisterHubSite` og flere), feiler da med «Cannot get site». `WaitForTenantSite` spør administrasjonssenteret om området hvert 30. sekund i inntil fem minutter. Gir det opp, registreres steget som feilet, og resten av stegene kjøres likevel.
+
+Deretter container-nivå (merket overstyrer områdets privacy og delingsinnstillinger, så det må settes før dem):
 
 - SetSensitivityLabel
 - SetExternalSharing
@@ -148,6 +186,20 @@ Når en forespørsel får status "Space Creation Failed":
 
 ### Vanlige feilscenarier
 
+#### Status «Not Submitted» med «Godkjenningen kunne ikke sendes» i Comments
+- Godkjennings-e-posten eller Teams-kortet kunne ikke sendes, se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes)
+- Oftest: `ApproverEmail` er tom. `Test-Installation.ps1` melder `MISSING` for punktet `SharePoint: approver`
+
+#### Bestillingen står på «Approved», men blir ikke provisjonert
+- Bestillingen er ikke godkjent i listen (innholdsgodkjenning). `ProcessProvisionRequest` stopper da i `Verify_approval` med kjørestatus `Cancelled` og skriver ingenting til bestillingen. Se [Godkjenne en bestilling i listen](Approval-flow.md#godkjenne-en-bestilling-i-listen).
+- Stopper `ProcessApprovalRequest` med «The approval status could not be set to Approved», kunne ikke tjenestekontoen godkjenne bestillingen. Sjekk at tjenestekontoen er områdesamlingsadministrator.
+
+#### "Content approval is not turned on for the Provisioning Requests list"
+- Innholdsgodkjenning er slått av for `Provisioning Requests`. Ingen bestillinger provisjoneres før den er slått på. Kjør `deploy.ps1 -Upgrade`, og godkjenn bestillingen på nytt. Se [Oppgradere til 1.3.0](Upgrade.md#oppgradere-til-130-bare-godkjente-bestillinger-provisjoneres).
+
+#### "The Teams template '...' is not in the Teams Templates list"
+- Malen bestillingen viser til, står ikke i `Teams Templates`. Legg malen inn igjen, eller bestill på nytt med en annen mal. Se [Teams Templates](Teams-templates.md).
+
 #### "Failed to check if space exists"
 - Problem med tilkobling til SharePoint
 - Manglende app-roller på user-assigned managed identity (se [Datatilgang og sikkerhet](Data-access-security.md) for hele rollelista, og `AssignPermissionsToManagedIdentity.ps1` for reparasjon)
@@ -155,7 +207,12 @@ Når en forespørsel får status "Space Creation Failed":
 #### "Failed during space type validation or provisioning"
 - Ugyldig områdetype
 - Manglende eller feil Teams-mal
-- Graph API-feil ved oppretting av gruppe
+- Graph API-feil i andre steg enn selve opprettelsen av gruppen. Feil ved opprettelsen har egne meldinger, se under.
+
+#### "Failed to create the Microsoft 365 group", "Failed to clone the team" eller "Failed to create the group with the requested language"
+- Graph avviste gruppen. StatusReason har feilen fra Graph.
+- «Property classification has an invalid value»: Klassen står ikke i `ClassificationList` i Entra ID, eller listen er tom. Se [To moduser: `ApplyClassificationToSpace`](Configuration-guide.md#to-moduser-applyclassificationtospace). `Test-Installation.ps1` melder `MISSING` for punktet `SharePoint: classification`.
+- Med `EnableGroupLanguageRetry` stopper runbooken `CreateGroupWithLanguage` ved første `400 Bad Request` og sletter det den har opprettet. Se [Språk på gruppeområder](Group-site-language.md#når-bestillingen-feiler).
 
 #### "Failed to configure space using runbook"
 StatusReason inneholder runbookens egen oppsummering med navn på de feilende stegene. Åpne jobben i Automation-kontoen og les steg-tabellen nederst i loggen. Vanlige årsaker:

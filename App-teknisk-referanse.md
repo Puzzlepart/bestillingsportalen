@@ -6,12 +6,13 @@ Dokumentet er rettet mot utviklere, løsningsforvaltere og tekniske administrato
 
 ## 1. Omfang og kildekode
 
-SPFx-pakken ligger i [`Source/SharePointFramework/ProvisionWebParts`](./Source/SharePointFramework/ProvisionWebParts) og inneholder to webdeler:
+SPFx-pakken ligger i [`Source/SharePointFramework/ProvisionWebParts`](./Source/SharePointFramework/ProvisionWebParts) og inneholder tre webdeler:
 
-| Komponent          | Formål                                               | SharePoint | Teams                                                                                             |
-| ------------------ | ---------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
-| `ProjectProvision` | Bestille og følge samarbeidsområder                  | Webdel     | Personlig app                                                                                     |
-| `InviteGuests`     | Invitere eksterne gjester til et eksisterende område | Webdel     | Støtter Teams-hosting i SPFx-manifestet, men inngår ikke som egen fane i den leverte Teams-pakken |
+| Komponent          | Formål                                                   | SharePoint | Teams                                                                                             |
+| ------------------ | -------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| `ProjectProvision` | Bestille og følge samarbeidsområder                      | Webdel     | Personlig app                                                                                     |
+| `InviteGuests`     | Invitere eksterne gjester til et eksisterende område     | Webdel     | Støtter Teams-hosting i SPFx-manifestet, men inngår ikke som egen fane i den leverte Teams-pakken |
+| `ExternalParties`  | Samarbeidsparter: parter og tilgang på et prosjektområde | Webdel     | Nei. Kan også brukes som fullsidesapp i SharePoint                                                |
 
 Den autoritative implementasjonen ligger under [`src`](./Source/SharePointFramework/ProvisionWebParts/src). Disse mappene er genererte byggartefakter og skal ikke redigeres direkte:
 
@@ -167,7 +168,7 @@ De kan ikke eksplisitt gjøre et felt synlig eller valgfritt dersom grunnkonfigu
 - gjeldende bruker settes normalt som eier
 - personvern er privat med mindre områdetypen angir offentlig
 - standardverdien i payloaden for Teams-mal er `standard`; brukergrensesnittet kan vise den som **Standard**
-- språk og tidssone har norske standardverdier i klientmodellen
+- språk og tidssone kommer fra `DefaultLCID` og `DefaultTimeZone`, med 1044 og 4 når en verdi mangler eller ikke er et positivt heltall ([`regionalSettings.ts`](./Source/SharePointFramework/ProvisionWebParts/src/utils/regionalSettings.ts))
 - Teams-mal-feltet er skjult med mindre `showTeamTemplateField` er aktivert
 - intern kanal er skjult og deaktivert i standard feltdefinisjon
 - auto-godkjenning er av med mindre den globale innstillingen aktiverer den
@@ -185,6 +186,8 @@ De kan ikke eksplisitt gjøre et felt synlig eller valgfritt dersom grunnkonfigu
 | Lesetilgangsgruppe                              | Krever `EnableReadOnlyGroup` og en feltdefinisjon som ikke er skjult.                                                    |
 | Intern kanal                                    | Krever `EnableInternalChannel`, en feltdefinisjon som ikke er skjult/deaktivert, og kan avhenge av `readOnlyGroupLogic`. |
 | Hub                                             | Vises når valgt type krever hub-tilknytning.                                                                             |
+| Språk og tidssone                               | Viser verdiene som sendes. Låst, unntatt når `allowRegionalChoice` er sann og `Locales`/`Time Zones` kan leses.          |
+| Klassifisering                                  | Krever klasser i `SiteClassifications` og kolonnen `Classification` i `Provisioning Requests`; ellers skjult.             |
 
 ### Validering og duplikatkontroll
 
@@ -213,6 +216,7 @@ Payloaden omfatter blant annet:
 - Teams-valg og Teams-mal
 - personvern, konfidensialitet, ekstern deling og gjester
 - sensitivitets- og oppbevaringsmerker
+- klassifisering (`Classification`), bare når feltet vises og en klasse er valgt
 - PnP-mal og områdetittel for mal
 - hub, forelderområde og metadata
 - utløpsdato, språk og tidssone
@@ -221,7 +225,7 @@ Payloaden omfatter blant annet:
 
 Personfeltene fjernes fra det første `add`-kallet og skrives etterpå med `validateUpdateListItem`, slik at SharePoint løser principalene. Feiler dette, forsøker tjenesten å slette det ufullstendige elementet og returnerer en egen brukeroppløsningsfeil.
 
-Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `Approved`. Ellers settes de til `Submitted`. `ProcessApprovalRequest` leser samme innstilling og godkjenner automatisk `Submitted`-bestillinger som kommer inn utenom appen.
+`Status` og `Stage` settes alltid til `Submitted`, også når `EnableAutoApproval` er aktivert. Da godkjenner `ProcessApprovalRequest` bestillingen automatisk. Før 1.3.0 satte klienten `Approved` selv. Det gjør den ikke lenger, fordi bare `ProcessApprovalRequest` og eierne av området kan godkjenne en bestilling i listen (sikkerhetsmeldingen GHSA-hqv3-3828-74v5). Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
 
 ## 5. Innstillinger brukt av bestillingsflaten
 
@@ -238,12 +242,16 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `EnableExpirationDate`           | Viser eller skjuler utløpsdato.                                             |
 | `EnableReadOnlyGroup`            | Gater feltet for lesetilgangsgruppe.                                        |
 | `EnableInternalChannel`          | Gater feltet for intern kanal.                                              |
-| `EnableAutoApproval`             | Oppretter bestillingen med status `Approved` i stedet for `Submitted`.      |
 | `SPOManagedPath`                 | Brukes når foreslått URL bygges.                                            |
 | `MinimumOwners`                  | Minimum antall eiere; ugyldig verdi faller tilbake til 1.                   |
-| `UseNamingConventions`           | Velger global navnekonvensjon fremfor typekonvensjon.                       |
-| `NamingConvention`               | Prefiks, suffiks og attributtbasert navngivning.                            |
+| `UseNamingConventions`           | `true`: Teams-mal, type, global; prefiks og suffiks også i visningsnavnet.  |
+| `NamingConvention`               | Global prefiks- og suffikstekst. Attributtkolonnene brukes ikke.            |
 | `EnableExternalSharingByDefault` | Styrer standardverdien for ekstern deling i bestillingsskjemaet.            |
+| `DefaultLCID`                    | `LCID` i bestillingen. Mangler eller ugyldig verdi gir 1044.                |
+| `DefaultTimeZone`                | `TimeZoneId` i bestillingen. Mangler eller ugyldig verdi gir 4.             |
+| `SiteClassifications`            | Kommaseparerte klasser for feltet Klassifisering; tom verdi skjuler feltet. |
+
+Andre rader vises bare i innstillingsflaten. Klienten bruker dem ikke. Språk og tidssone sendes alltid som `LCID: 1044` og `TimeZoneId: 4`, og `DefaultLCID` og `DefaultTimeZone` leses ikke. Se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130) for radene som er fjernet.
 
 `ProjectProvision` bruker PnPjs session-cache for innstillinger, provisjoneringstyper, maler og merker. En endring i SharePoint kan derfor kreve ny fane eller nettleserøkt før den leses på nytt. Gjesteforespørsler og `TeamsAppConfig.json` omfattes ikke av denne cachen.
 
@@ -259,6 +267,8 @@ Når `EnableAutoApproval` er aktivert, settes `Status` og `Stage` direkte til `A
 | `Teams Templates`               | Tilgjengelige Teams-maler og template-ID-er.                         |
 | `IP Labels`                     | Sensitivitetsmerker for område og bibliotek.                         |
 | `Retention Labels`              | Oppbevaringsmerker.                                                  |
+| `Locales`                       | Språknavn, og valgene når `allowRegionalChoice` er på.               |
+| `Time Zones`                    | Tidssonenavn, og valgene når `allowRegionalChoice` er på.            |
 | `Provisioning Requests`         | Opprettelse, duplikatkontroll og status for brukerens bestillinger.  |
 
 Når metadataoppsett krever det, kan klienten også skrive prosjektinformasjon til `Prosjektdata` på et hub- eller forelderområde. Primitive felt, URL-, bruker-, taksonomi- og innholdstypefelt behandles særskilt. Lookup-felt hoppes over med vilje.
@@ -286,22 +296,31 @@ Statusflaten tilbyr søk og sortering. Filterkommandoen er synlig i kildekoden, 
 
 `ProvisionSettings` viser konfigurasjonsrader, men redigeringshandlingen er deaktivert. Flaten skal derfor behandles som en lesevisning, ikke som primært administrasjonsverktøy. Innstillinger vedlikeholdes i SharePoint-listene eller gjennom webdelens egenskaper.
 
-Synlighet i klienten er ikke tilgangskontroll. Beskytt innstillingslistene med SharePoint-tillatelser, uavhengig av menyegenskapene `hideSettingsMenu` og `AdminGroupId`-konfigurasjon i eldre oppsett.
+Knappen for innstillingsflaten i bestillingsskjemaet vises bare for brukere med `ManageWeb` (Full kontroll) på Bestillingsportalen-området (`isProvisionSiteAdmin`). Menyvalget i webdelen vises for alle, med mindre `hideSettingsMenu` er slått på. Da vises det bare når `legacyPageContext.isSiteAdmin` er sann. Innstillingen `AdminGroupId` ble fjernet i 1.3.0.
+
+Synlighet i klienten er ikke tilgangskontroll. Beskytt innstillingslistene med SharePoint-tillatelser.
 
 ### Tillatelser for sluttbrukere
 
-Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). Oppsettet er beskrevet i Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
+Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillatelser på Bestillingsportalen-området. Ingen Entra ID- eller Graph-roller er nødvendige utover det SPFx gir; provisjoneringen utføres av managed identity og tjenestekontoen (se [Datatilgang og sikkerhet](./Data-access-security.md)). `deploy.ps1` lager SharePoint-gruppen `Bestillingsportalen-bestillere` (`Bestillingsportalen Requesters` på engelske områder) med tillatelsene i de tre første radene. Brukerne legges inn i den, se Steg 2 i [Konfigurasjonsveiledningen](./Configuration-guide.md).
 
 | Hvor                                                     | Minste tillatelse | Hvorfor                                                                                                                                                                                                                             |
 | -------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Bestillingsportalen-området                              | Lese              | Tilgangskontrollen ved oppstart krever `ViewListItems`, og Teams-appen viser bare instanser brukeren kan lese. Innstillings-, type-, mal- og merkelistene leses.                                                                     |
-| `Provisioning Requests`                                  | Bidra             | `items.add` oppretter bestillingen, `validateUpdateListItem` setter personfeltene på det nye elementet (krever redigering), og elementet slettes ved brukeroppløsningsfeil og når brukeren sletter en bestilling i statusflaten. |
-| `Guest Requests` (kun `InviteGuests`)                    | Bidra             | Nye forespørsler legges til, og **Prøv på nytt** oppretter et nytt element og sender det gamle til papirkurven.                                                                                                                       |
+| `Provisioning Requests`                                  | Bidra             | `items.add` oppretter bestillingen, `validateUpdateListItem` setter personfeltene på det nye elementet (krever redigering), og elementet slettes ved brukeroppløsningsfeil og når brukeren sletter en bestilling i statusflaten. Bare den som opprettet bestillingen, kan redigere og slette den. |
+| `Guest Requests` (kun `InviteGuests`)                    | Bidra             | Nye forespørsler legges til, og **Prøv på nytt** oppretter et nytt element og sender det gamle til papirkurven. Listen har elementnivåtillatelser, så brukerne kan bare endre og slette sine egne elementer.                           |
 | `Prosjektdata` på hub-/forelderområdet (kun ved metadata) | Bidra             | Skrives når typen har `DefaultMetadata` eller `parentMode` er aktivert. Personfelt løses med `web.ensureUser` mot hub-området, som krever mer enn lesetilgang der.                                                               |
 
-`Legg til` alene er ikke tilstrekkelig på `Provisioning Requests`: opprettelsen lykkes, men oppdateringen av personfeltene feiler, og et element uten eiere blir liggende igjen fordi oppryddingen heller ikke har rettighet til å slette. `Rediger` fungerer, men gir også rett til å administrere listen.
+`Legg til` alene er ikke tilstrekkelig på `Provisioning Requests`: opprettelsen lykkes, men oppdateringen av personfeltene feiler, og et element uten eiere blir liggende igjen fordi oppryddingen heller ikke har rettighet til å slette. Gi ikke `Rediger`: det gir også rett til å administrere listen, og da gjelder ikke elementnivåtillatelsene.
 
-Listene arver tillatelser fra området, med unntak av `PnP Templates`. Tilgangen må derfor gis ved å bryte arv på den enkelte listen. Merk at det ikke er satt elementnivå-sikkerhet: statusflaten filtrerer på bestiller i klienten, men alle med lesetilgang kan lese alle bestillinger, og alle med Bidra kan i praksis endre eller slette andres elementer via SharePoint.
+Listene arver tillatelser fra området, med unntak av `PnP Templates`, `Provisioning Requests` og `Guest Requests`. `deploy.ps1` bryter arven på de to siste med en kopi av områdets tillatelser, og gir bestillergruppen Bidra der. Navnet på gruppen står i `RequestersGroup` i `Source/Scripts/FrontPage.psd1`, og funksjonen er `EnsureRequestersGroup` i `deploy.ps1`. `Provisioning Requests` har elementnivåtillatelser og innholdsgodkjenning fra 1.3.0:
+
+- Alle med lesetilgang kan lese alle bestillinger. Statusflaten filtrerer på bestiller i klienten, og duplikatkontrollen leser bestillinger fra alle brukere.
+- Brukere med Bidra kan bare redigere og slette bestillinger de har opprettet selv. En bestilling som er registrert på vegne av en annen (`RequestedBy`), kan derfor bare slettes av den som opprettet den.
+- Bare eiere og områdesamlingsadministratorer kan godkjenne en bestilling i listen. `ProcessProvisionRequest` provisjonerer bare godkjente bestillinger. Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).
+- Bestillinger som venter på godkjenning, er synlige for alle som kan lese listen.
+
+`Guest Requests` har også elementnivåtillatelser: brukerne kan bare endre og slette elementer de har opprettet selv. `deploy.ps1` setter innstillingen. Alle med lesetilgang kan fortsatt lese alle gjesteforespørsler, slik at eierne av et område ser hverandres forespørsler. Bidra på `Guest Requests` gir ikke tilgang til andre områder: `AddGuestToSite` gir bare tilgang når den som opprettet forespørselen, eier målområdet. Se [Kontroll på serversiden](#kontroll-på-serversiden).
 
 ## 7. Godkjenning og provisjonering
 
@@ -316,12 +335,11 @@ sequenceDiagram
     participant Custom as CustomerSpecific
 
     User->>App: Sender bestilling
-    App->>List: Oppretter Submitted eller Approved
-    opt Ordinær godkjenning
-        List->>Flow: Ny eller endret Submitted-bestilling
-        Flow->>List: Approved eller Rejected
-    end
-    List->>Logic: Approved-bestilling oppdages
+    App->>List: Oppretter Submitted
+    List->>Flow: Ny eller endret Submitted-bestilling
+    Flow->>List: Approved eller Rejected
+    Flow->>List: Godkjenner bestillingen i listen (ved Approved)
+    List->>Logic: Approved og godkjent bestilling oppdages
     Logic->>List: Space Creation
     Logic->>Auto: Etterkonfigurer området
     Auto-->>Logic: Stegresultat
@@ -377,6 +395,7 @@ Webdelen konfigureres fra SharePoint property pane. I Teams kan site admins i ti
 | `defaultExpirationDate`     | Standard antall måneder i månedsmodus.                               |
 | `readOnlyGroupLogic`        | Knytter intern kanal til valgt lesetilgangsgruppe.                   |
 | `showTeamTemplateField`     | Viser Teams-mal når Teams er aktivert.                               |
+| `allowRegionalChoice`       | Lar brukeren velge språk og tidssone. Av som standard.               |
 | `requireProvisionAccess`    | Krever medlemskap i en SharePoint-gruppe på siden der webdelen står. |
 | `provisionAccessGroupTitle` | Gruppenavn for tilgangskravet; standard er `Bestillingsportalen`.    |
 | `excludedTypes`             | Områdetyper som webdelen ikke skal vise.                             |
@@ -408,14 +427,14 @@ Teams-editoren validerer at konfigurasjonen er gyldig JSON, men validerer ikke e
 
 ### Klientflyt
 
-1. Webdelen kontrollerer tilgangsnivået `Owner`, `Member` eller `Anyone`.
+1. Webdelen kontrollerer at brukeren eier området: administrator for områdesamlingen eller medlem av eiergruppen.
 2. Ved åpning lastes målområdets kontekst og tilgjengelige SharePoint-grupper.
 3. E-postadresser valideres og slås opp i Graph.
 4. Felles eller per-gjest profil- og rolleverdier bygges.
 5. UI-handlingen `Preset` normaliseres til `AddToExisting`.
 6. Ett `Pending`-element opprettes i `Guest Requests` per gjest.
 
-Uautoriserte brukere får ingen synlig webdel. Dette erstatter ikke listetillatelser på den sentrale `Guest Requests`-listen.
+Brukere som ikke eier området, ser ikke webdelen. Det er bare brukergrensesnitt. Selve tilgangskontrollen gjør `AddGuestToSite`, se [Kontroll på serversiden](#kontroll-på-serversiden).
 
 ### Roller og SharePoint-grupper
 
@@ -433,6 +452,8 @@ SharePoint-gruppehandlingene er:
 - `CreateNew`
 - `Preset`, som er et UI-valg for en fast eksisterende gruppe
 
+En ny gruppe kan få tillatelsesnivået `Read`, `Contribute` eller `Edit`. Gjester kan ikke få Full kontroll. Eiergruppen og grupper med Full kontroll eller rett til å administrere tillatelser på området vises ikke i gruppevalget, og backend avviser dem. Eldre rader kan inneholde `Full Control`. Retry endrer det til `Edit`.
+
 Administrator kan styre synlighet, rekkefølge, standardhandling, standardgruppe, Visitors-gruppe, tillatelsesnivå, låsing og allow-/deny-lister for grupper.
 
 ### Standardverdier
@@ -441,7 +462,6 @@ Administrator kan styre synlighet, rekkefølge, standardhandling, standardgruppe
 | ----------------------------- | ---------------- |
 | Visningsmodus                 | Dialog           |
 | Invitasjonsmodus              | Flere gjester    |
-| Tilgangsnivå                  | Bare områdeeiere |
 | Profil per gjest              | Valgfritt        |
 | Rolle per gjest               | Valgfritt        |
 | M365-rolle                    | Gjest (`Member`) |
@@ -479,6 +499,8 @@ sequenceDiagram
         App->>List: Opprett Pending
     end
     List->>Logic: Ny Pending-rad oppdages
+    Logic->>Runbook: Kontroller forespørselen (authorizeOnly)
+    Runbook-->>Logic: Godkjent, eller Failed med årsak
     Logic->>Guests: Inviter eller finn gjest
     Guests->>List: GuestId og InviteRedeemUrl
     Logic->>Runbook: Tildel valgt tilgang
@@ -487,7 +509,21 @@ sequenceDiagram
     Logic->>User: E-post til gjesten, tilpasset tilgangen
 ```
 
-[`ProcessGuestRequest`](./Source/ARMTemplates/LogicApps/processguestrequest.json) poller nye elementer, kaller [`ProcessGuests`](./Source/ARMTemplates/LogicApps/processguests.json) og starter [`AddGuestToSite.ps1`](./Source/Runbooks/AddGuestToSite.ps1). Bestilleren registreres som sponsor i Entra ID.
+[`ProcessGuestRequest`](./Source/ARMTemplates/LogicApps/processguestrequest.json) poller nye elementer. Først kjører den [`AddGuestToSite.ps1`](./Source/Runbooks/AddGuestToSite.ps1) med `authorizeOnly = true`. Deretter kaller den [`ProcessGuests`](./Source/ARMTemplates/LogicApps/processguests.json) og kjører `AddGuestToSite` på nytt for å gi tilgangen. Den som opprettet forespørselen (`Author`), registreres som sponsor i Entra ID.
+
+#### Kontroll på serversiden
+
+Managed identityen til `AddGuestToSite` har `Sites.FullControl.All` og `Group.ReadWrite.All`. Alle som kan legge til elementer i `Guest Requests`, styrer hva et element inneholder, også utenom webdelen. Runbooken stoler derfor ikke på elementet. Den får liste-ID og element-ID fra Logic Appen, leser elementet selv og avviser forespørselen når ett av disse punktene ikke stemmer:
+
+| Kontroll | Hva runbooken krever |
+| --- | --- |
+| Elementet er uendret | Gjest, område, rolle, gruppe og tillatelsesnivå i elementet er de samme som Logic Appen leste. |
+| Den som opprettet elementet, eier området | `Author` er administrator for områdesamlingen, medlem av eiergruppen eller eier av Microsoft 365-gruppen. Medlemskap via en Entra ID-gruppe teller. «Alle» og «Alle unntatt eksterne brukere» teller ikke. |
+| `RequestedBy` er samme person | `RequestedBy` er tomt eller den som opprettet elementet. Feltet blir gjestens sponsor og vises som bestiller. |
+| Målområdet er et vanlig område | Ikke OneDrive, SharePoint-administrasjonssenteret, en app-katalog eller Bestillingsportalen-området. |
+| Ingen administrative rettigheter | Ikke `Full Control` eller et annet tillatelsesnivå med rett til å administrere tillatelser, området eller underområder. Ikke eiergruppen eller en gruppe med slike rettigheter på området eller på en liste med egne tillatelser. Mapper og filer med egne tillatelser kontrolleres ikke. |
+
+Logic Appen kjører kontrollen før gjesten inviteres. En avvist forespørsel oppretter derfor ingen gjestekonto. Elementet får status `Failed`, `ErrorMessage` viser årsaken, og Logic App-kjøringen avsluttes som `Failed`. Runbooken gjentar alle kontrollene når den gir tilgangen. Logic Appen godtar bare jobbstatus `Completed`, både for kontrollen og for tildelingen.
 
 Dersom deployment-parameteren `guestEntraGroup` er satt, legger `AddGuestToSite` hver invitert gjest til i den angitte Entra ID-gruppen. Verdien kan være gruppens objekt-ID eller et entydig visningsnavn. Feil ved gruppeoppslag eller medlemskap gjør gjesteforespørselen mislykket.
 
@@ -530,9 +566,10 @@ Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoi
 | `title`, `description`  | Webdelens overskrift og introduksjon.    |
 | `displayMode`           | Status inline eller i dialog.            |
 | `inviteMode`            | Én eller flere gjester.                  |
-| `inviteAccessLevel`     | `Owner`, `Member` eller `Anyone`.        |
 | `guestRequestSiteUrl`   | Området som inneholder `Guest Requests`. |
 | `guestRequestListTitle` | Listenavn; standard er `Guest Requests`. |
+
+Egenskapen `inviteAccessLevel` er fjernet i 1.3.0. Bare eiere av området kan invitere gjester. Andre brukere av området ser en melding om det i stedet for skjemaet. Feiler tilgangssjekken, for eksempel for en gjest, viser webdelen ingenting. Sider som har lagret en annen verdi for `inviteAccessLevel`, oppfører seg på samme måte.
 
 ### Profil og rolle
 
@@ -560,6 +597,11 @@ Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoi
 | `lockSpGroupAction`                       | Hindrer brukerendring.                                         |
 | `showSPGroupSection`                      | Viser eller skjuler SharePoint-gruppevalg.                     |
 | `hiddenSpGroups`, `allowedSpGroups`       | Deny-/allow-lister for tilgjengelige grupper. Skjuling vinner. |
+| `fixedRoleGroups`                         | Faste roller som vises øverst i gruppevalget, f.eks. `Ekstern prosjektleder`. |
+
+Gruppevalget viser navnene uten prefikset «<områdetittel> – ». Når området har faste roller eller parter, deles listen i seksjonene «Faste roller», «Samarbeidsparter» og «Andre grupper». Parter er grupper med markøren `Samarbeidspart: <type>.` fra Samarbeidsparter, og typen vises ved navnet. Rollen «Begrenset tilgang» (Limited Access) vises ikke, uansett språk.
+
+URL-parameteren `?inviteGroup=<gruppe-ID>` åpner panelet med gruppen valgt, hvis den er blant gruppene i valget. Samarbeidsparter bruker den i knappen «Inviter gjester».
 
 ### Status og forhåndsvisning
 
@@ -574,7 +616,99 @@ Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoi
 | `showColumnSPGroupName`       | Viser gruppenavn i status.              |
 | `showColumnSPPermissionLevel` | Viser tillatelsesnivå i status.         |
 
-## 11. Caching og konsistens
+## 11. `ExternalParties`-arkitektur (Samarbeidsparter)
+
+Samarbeidsparter gir eierne av et prosjektområde oversikt over eksterne parter og tilgangen de har. Webdelen lar også eierne opprette parter og gi tilgang. Tilgangsmodellen er beskrevet i [stavanger-havn-pp365](https://github.com/Puzzlepart/stavanger-havn-pp365), og PowerShell-prototypene i `Demo/Tilgangsmodell` gjør de samme operasjonene. Grupper som er laget med prototypene, gjenkjennes av webdelen.
+
+Komponent-ID er `f99f57c7-00f4-4324-9f0b-5c4d81fbdc65`, og bundelen heter `external-parties-web-part`.
+
+### Modell
+
+| Begrep               | I SharePoint                                                                                                                                                                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Part                 | SharePoint-gruppe `<områdetittel> – <navn>` med beskrivelsen `Samarbeidspart: <type>. …`. Prefikset styres av `groupPrefix`.                                                                                                                              |
+| Fast rolle (valgfri) | Gruppen `<prefiks><externalProjectManager>`, f.eks. Ekstern prosjektleder. Settes av malen. Webdelen viser rollen bare når gruppen finnes, og endrer bare tilgangen ved å gi gruppen Lese der en part gis tilgang og gruppen ellers ville mangle tilgang. |
+| Eget bibliotek       | Dokumentbibliotek med URL fra `libraryUrl` (f.eks. `Lev{code}`), tittel fra `libraryTitle` og mappene typen har (`folders`). Beskrivelsen har samme markør som gruppen.                                                                                   |
+| Tilgang              | Rolle (`Bidra` eller `Lese`) på et bibliotek eller en mappe på første nivå. Aldri på enkeltfiler og aldri til enkeltpersoner.                                                                                                                             |
+| Beskyttet bibliotek  | Bibliotek i `protectedLibraries`. Vises, men kan ikke deles.                                                                                                                                                                                              |
+| Hele området         | Rolletildeling på selve området (`kind: 'web'`). Gjelder alt som arver. Brytes aldri: et område som arver tilgangen (et underområde), kan ikke velges.                                                                                                    |
+
+### Komponenter og tjenester
+
+| Fil                                                                                                           | Ansvar                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`webparts/externalParties`](./Source/SharePointFramework/ProvisionWebParts/src/webparts/externalParties)     | Webdelsklassen: konfigurasjon med standardverdier, tjenester, property pane og Tabster-polyfill.                                                                                                                                             |
+| [`components/ExternalParties`](./Source/SharePointFramework/ProvisionWebParts/src/components/ExternalParties) | `PartsOverview` (tabell), `PartyDrawer` og `EplDrawer` (lesing), `GrantDrawer` (Gi tilgang), `NewPartWizard` (Ny part), `AccessTree`, `AccessPreview` og `OperationProgress`. Alle paneler vises i én `OverlayDrawer` som alltid er montert. |
+| `services/parties/PartiesService`                                                                             | Eiersjekk (`ManagePermissions` og `ManageLists`), områdeinfo og parter med antall medlemmer.                                                                                                                                                 |
+| `services/parties/AccessReaderService`                                                                        | Biblioteker etter `librariesFilter`, mapper på første nivå og rolletildelinger der arven er brutt og på områdenivå. Tildelingene leses i batcher på 50.                                                                                      |
+| `services/parties/accessModel`                                                                                | Rene funksjoner for effektiv tilgang (eget nivå, så biblioteket, så området).                                                                                                                                                                |
+| `services/parties/accessPlanner`                                                                              | Ren funksjon som sammenligner tilgangen i dag med ønsket tilgang og lager endringer og steg.                                                                                                                                                 |
+| `services/parties/partyOperations`                                                                            | Steg for ny part og for en tilgangsplan. Hvert steg sjekker tilstanden først.                                                                                                                                                                |
+| `services/parties/operationRunner`                                                                            | Kjører stegene i rekkefølge, stopper ved første feil og rapporterer status per steg.                                                                                                                                                         |
+| `services/parties/PartiesProvisioningService`                                                                 | SharePoint-kallene som skriver.                                                                                                                                                                                                              |
+| `services/parties/ActivityLogService`                                                                         | Skjult aktivitetslogg.                                                                                                                                                                                                                       |
+
+### Operasjoner
+
+**Ny part:**
+
+1. Navn og adresse kontrolleres: gruppen og biblioteket kan ikke finnes fra før uten markøren, og ingen andre biblioteker kan ha samme tittel.
+2. Gruppen opprettes med `siteGroups.add`. Bare medlemmer ser medlemslisten, og den som oppretter gruppen, tas ut av den. Eiergruppen settes som eier med et CSOM-kall til `_vti_bin/client.svc/ProcessQuery` (`Group.Owner` og `Update`), og eieren leses tilbake etterpå. REST-kallet `SetUserAsOwner` brukes ikke: det svarer OK, men endrer ikke eieren når den nye eieren er en gruppe. Finnes gruppen fra før, får den eiergruppen som eier hvis den har en annen.
+3. Hvis parten skal ha eget bibliotek:
+   1. Biblioteket opprettes med `lists.add(<url>, …, 101)`. Deretter settes tittel og beskrivelse, og standardmappene lages. Finnes biblioteket fra før med adressen som tittel, stoppet en tidligere kjøring mellom de to kallene, og tittelen settes. En annen tittel beholdes.
+   2. Arven brytes med kopi.
+   3. Parten får sin rolle.
+   4. Den faste rollen, hvis den finnes, får Lese hvis gruppen mangler tilgang.
+   5. Lenken legges under `navigationHeading` i hurtigstartmenyen. Har parten et ikon, står det foran tittelen på lenken, for eksempel «🚚 Leverandør A (Leverandør)». Bibliotekets tittel og URL får ikke ikonet. Overskriften lages uten lenke (`http://linkless.header/`) hvis den mangler.
+4. Tilgangene som er valgt i steg 2 i veiviseren, gis som i Gi tilgang under.
+
+**Gi tilgang:** `planAccessChanges` gir stegene `breakInheritance`, `add`, `change`, `remove` og `ensureExternalProjectManager`.
+
+- **Arv:** Valg på mål som arver fra et annet valgt mål (en mappe under et valgt bibliotek, eller et bibliotek når hele området er valgt), fjernes før planleggingen (`pruneInheritedDesired`). Treet viser dem som «Arver fra …». Arven brytes derfor bare der parten trenger egen tilgang.
+- **Området:** Tilgang på området legges til, endres og fjernes uten brudd på arv og uten steg for den faste rollen.
+
+- **Arv:** Arven brytes alltid med kopi (`breakroleinheritance(true,false)`). Den direkte Full kontroll-tildelingen SharePoint gir den som bryter arven, fjernes, med mindre brukeren har direkte tilgang på nivået over.
+- **Endre:** En endring fjerner partens tildeling og legger til den nye rollen.
+- **Fjerne:** En fjerning fjerner bare partens tildeling. Arven gjenopprettes ikke.
+
+Stegene kan kjøres på nytt: det som allerede er gjort, rapporteres som «Var allerede på plass».
+
+### Aktivitetslogg
+
+`ActivityLogService` oppretter listen `activityLogUrl` (standard `Lists/ActivityLog`, tittel «Aktivitetslogg») første gang noe endres:
+
+- Listen er skjult og indekseres ikke (`Hidden`, `NoCrawl`).
+- Arven er brutt uten kopi, og bare eiergruppen har tilgang (Full kontroll).
+- Feltene er generiske: `LogSource`, `LogAction`, `LogStatus`, `LogTargetUrl`, `LogTargetType`, `LogPrincipal`, `LogRole`, `LogDetails` og `LogCorrelationId`.
+- Hvem som gjorde endringen og når, er elementets Opprettet av og Opprettet.
+
+Feil i loggen stopper aldri operasjonen og vises ikke i webdelen.
+
+### Tillatelser
+
+Alle kall går til SharePoint som innlogget bruker, gjennom SPFx-konteksten. Webdelen trenger ingen API-tillatelser og ingen Azure-ressurser. Brukere som ikke er eiere, får en melding om at webdelen bare er for eiere.
+
+Dette er en annen modell enn `InviteGuests`, som legger forespørsler i `Guest Requests` og lar Logic Apps gjøre arbeidet. Gjester inviteres fortsatt med `InviteGuests`, og det gjøres til partens gruppe. For at bare partenes grupper og Ekstern prosjektleder skal kunne velges i `InviteGuests`, settes `allowedSpGroups` til gruppeprefikset med tankestrek (`<områdetittel> – `). Filteret gir treff når gruppenavnet inneholder teksten. Bare områdets tittel ville også gitt treff på standardgruppene «<område> Owners/Members/Visitors». Se [konfigurasjonsveiledningen](./Configuration-guide.md#merknad-webdelen-samarbeidsparter).
+
+## 12. `ExternalParties`-egenskaper
+
+Standardverdiene er nøytrale, så webdelen virker på alle områder. En egenskap som mangler, får standardverdien. En tom verdi slår av funksjonen der det står «Tom».
+
+| Egenskap                 | Standard                                                                             | Betydning                                                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`, `description`   | «Samarbeidsparter»                                                                   | Overskrift og introduksjon.                                                                                                                                                                                    |
+| `groupPrefix`            | `{sitename} – `                                                                      | Prefiks for gruppenavn. `{sitename}` byttes med områdets tittel.                                                                                                                                               |
+| `externalProjectManager` | tom                                                                                  | Fast rolle: navnet på en gruppe uten prefiks, f.eks. `Ekstern prosjektleder`. Gruppen får Lese der parter får tilgang. Tom betyr ingen fast rolle. Gruppen opprettes ikke av webdelen.                         |
+| `partTypes`              | Konsulent (`Kon{code}`), Leverandør (`Lev{code}`), Intern (`Int{code}`), uten mapper | JSON med typer: `key`, `label`, `libraryTitle` (`{name}`, standard `{name} (<type>)`), `libraryUrl` (`{code}`), `folders`, `ownLibraryRole` (`Contributor` eller `Reader`) og `icon` (emoji som foreslås for nye parter av typen, valgfri). Ugyldig JSON gir standardtypene. Redigeres i en JSON-editor. |
+| `protectedLibraries`     | tom                                                                                  | Biblioteker som aldri kan deles, med tittel eller URL-navn, skilt med komma, semikolon eller linjeskift.                                                                                                       |
+| `librariesFilter`        | Dokumentbiblioteker unntatt kataloger, applister og skjemamaler                      | OData-filter for bibliotekene som vises.                                                                                                                                                                       |
+| `navigationHeading`      | `Samarbeidsparter`                                                                   | Overskriften i hurtigstartmenyen der lenken til partens bibliotek legges. Opprettes hvis den mangler. Tom betyr ingen lenke.                                                                                   |
+| `guestInvitationUrl`     | tom                                                                                  | Siden med `InviteGuests`. Lenken vises bare når siden finnes. Tom skjuler lenken.                                                                                                                              |
+| `allowSiteAccess`        | på                                                                                   | Viser «Hele området» nederst i treet, slik at en part kan få Lese eller Bidra på området. Tilgangen gjelder alt som arver. Av skjuler valget, men eksisterende tilgang på området vises og kan fjernes.         |
+| `allowIcons`             | på                                                                                   | Lar eierne velge et ikon (emoji) for en part i «Ny part» og med «Endre ikon». Av skjuler valget, og nye parter får ikke ikon, heller ikke det typen foreslår. Ikoner som finnes fra før, vises fortsatt. |
+| `activityLogUrl`         | `Lists/ActivityLog`                                                                  | Områderelativ URL til aktivitetsloggen.                                                                                                                                                                        |
+
+## 13. Caching og konsistens
 
 | Cache               | Innhold                                                  | Levetid                                |
 | ------------------- | -------------------------------------------------------- | -------------------------------------- |
@@ -587,7 +721,7 @@ Bestillinger og gjesteforespørsler session-caches ikke. De hentes på nytt ved 
 
 Backend bruker polling, normalt med ett minutts intervall. UI og backend er derfor eventual consistent: en ny eller endret rad kan bruke tid før neste prosess starter.
 
-## 12. Feilhåndtering og observabilitet
+## 14. Feilhåndtering og observabilitet
 
 Klienten bruker lokaliserte feiltekster og toast-varsler for tilgangsfeil, navnekonflikt, brukeroppløsning og generell lagringsfeil. Ufullstendige bestillingsrader forsøkes ryddet bort når personfelt ikke kan løses.
 
@@ -597,7 +731,7 @@ Det finnes ingen Application Insights-integrasjon eller strukturert klientteleme
 
 Operativ feilsøking er beskrevet i [Feilhåndtering](./Error-handling.md) og [`Source/Diagnostics/README.md`](./Source/Diagnostics/README.md).
 
-## 13. Bygg, test og pakking
+## 15. Bygg, test og pakking
 
 Kjør fra `Source/SharePointFramework/ProvisionWebParts`:
 
@@ -631,7 +765,7 @@ Testdekningen er begrenset til et lite antall rene hjelpefunksjoner, blant annet
 
 Se [CONTRIBUTING](./CONTRIBUTING.md) for lokal utvikling.
 
-## 14. Distribusjon
+## 16. Distribusjon
 
 [`deploy.ps1`](./Source/Scripts/deploy.ps1) finner SPFx-prosjekter under `Source/SharePointFramework`, kjører produksjonsbygg og publiserer `.sppkg` til tenantens appkatalog med overwrite, publish og tenant-wide deployment.
 
@@ -646,7 +780,7 @@ Viktige forhold:
 
 Full installasjon er beskrevet i [Installasjonsveiledningen](./Deployment-guide.md), og oppsett etter installasjon i [Konfigurasjonsveiledningen](./Configuration-guide.md).
 
-## 15. Tilpasningspunkter
+## 17. Tilpasningspunkter
 
 | Tilpasning                               | Plassering                                                          |
 | ---------------------------------------- | ------------------------------------------------------------------- |
@@ -662,7 +796,7 @@ Full installasjon er beskrevet i [Installasjonsveiledningen](./Deployment-guide.
 
 Rediger alltid TypeScript-kilden under `src`, ikke genererte JavaScript-filer.
 
-## 16. Kjente begrensninger og vedlikeholdspunkter
+## 18. Kjente begrensninger og vedlikeholdspunkter
 
 Følgende punkter beskriver dagens implementasjon, ikke bare planlagt funksjon:
 
@@ -674,7 +808,7 @@ Følgende punkter beskriver dagens implementasjon, ikke bare planlagt funksjon:
 6. **Teams-konfigurasjon valideres bare syntaktisk.** Ukjente eller ugyldige egenskaper kan lagres så lenge JSON-en er gyldig.
 7. **Graph-oppslagsfeil tolkes som ikke funnet.** Tillatelses- eller tjenestefeil i gjesteoppslaget kan derfor se ut som en ny bruker.
 8. **Status er ikke sanntid.** SharePoint-triggerne poller og gir forsinkelse.
-9. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses.
+9. **Gjeste-retry flytter originalen til papirkurven.** Dette kan påvirke hvordan aktiv listehistorikk leses. Har en annen eier sendt originalen, blir den liggende, fordi brukerne bare kan slette egne elementer.
 10. **Klienttelemetri er begrenset.** Det finnes ingen sentral klientlogging eller Application Insights-korrelasjon.
 11. **Automatisert testdekning er smal.** De viktigste integrasjonsgrensene verifiseres primært gjennom reelle tenanttester.
 12. **Statuskolonnenes wrapper-defaults avviker fra komponent-defaults.** Manglende lagrede egenskaper for enkelte gjestekolonner tolkes som `false` av webpart-wrapperen.
@@ -682,7 +816,7 @@ Følgende punkter beskriver dagens implementasjon, ikke bare planlagt funksjon:
 
 Tekniske feil bør vurderes opp mot [Feilhåndtering](./Error-handling.md), mens sikkerhetsendringer alltid må vurderes mot [Datatilgang og sikkerhet](./Data-access-security.md).
 
-## 17. Relatert dokumentasjon
+## 19. Relatert dokumentasjon
 
 - [Brukerveiledning for appen](./App-brukerveiledning.md)
 - [Teknisk løsningsbeskrivelse](./Teknisk-losningsbeskrivelse.md)

@@ -1,0 +1,132 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "fallbackText": "Området Prosjekt Nordlys finnes allerede. Endre forespørselen og send den inn på nytt, eller kontakt en administrator.",
+  "speak": "Området Prosjekt Nordlys finnes allerede. Endre forespørselen og send den inn på nytt, eller kontakt en administrator.",
+  "body": [
+    {
+      "type": "ColumnSet",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "Icon",
+              "name": "AppsAddIn",
+              "size": "xSmall",
+              "style": "Filled",
+              "color": "Accent",
+              "fallback": "drop"
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "stretch",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "Bestillingsportalen",
+              "size": "Small",
+              "isSubtle": true,
+              "wrap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "ColumnSet",
+      "spacing": "Small",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "Icon",
+              "name": "Warning",
+              "size": "Small",
+              "style": "Filled",
+              "color": "Warning",
+              "fallback": "drop"
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "stretch",
+          "verticalContentAlignment": "Center",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "Området finnes allerede",
+              "size": "Large",
+              "weight": "Bolder",
+              "style": "heading",
+              "wrap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Prosjekt Nordlys",
+      "size": "Medium",
+      "weight": "Bolder",
+      "wrap": true,
+      "spacing": "Medium"
+    },
+    {
+      "type": "ColumnSet",
+      "spacing": "Small",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "items": [
+            {
+              "type": "Badge",
+              "text": "Microsoft Teams Team",
+              "appearance": "Tint",
+              "shape": "Rounded",
+              "size": "Large",
+              "style": "Informative",
+              "fallback": {
+                "type": "TextBlock",
+                "text": "Microsoft Teams Team",
+                "size": "Small",
+                "isSubtle": true,
+                "wrap": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Det finnes allerede et område som samsvarer med forespørselen din. Området kan være aktivt eller ligge i papirkurven.",
+      "wrap": true,
+      "spacing": "Medium"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Endre forespørselen og send den inn på nytt, eller kontakt en administrator for mer informasjon.",
+      "wrap": true
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Vis forespørselen",
+      "url": "https://contoso.sharepoint.com/sites/bestillingsportalen/Lists/ProvisioningRequests/DispForm.aspx?ID=42"
+    }
+  ]
+}

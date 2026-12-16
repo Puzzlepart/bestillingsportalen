@@ -23,7 +23,6 @@
         "description": "Inviter eksterne gjester til området og se status på tidligere invitasjoner.",
         "displayMode": "dialog",
         "inviteMode": "Multi",
-        "inviteAccessLevel": "Owner",
         "perGuestProfileMode": "Optional",
         "perGuestRoleMode": "Optional",
         "defaultM365GroupRole": "Member",
@@ -51,6 +50,7 @@
         "showSPGroupSection": true,
         "hiddenSpGroups": "",
         "allowedSpGroups": "",
+        "fixedRoleGroups": "",
         "guestRequestListTitle": "Guest Requests",
         "guestRequestSiteUrl": ""
       }

@@ -1,0 +1,96 @@
+# The Logic App definitions in Source/ARMTemplates/LogicApps, read as JSON. Each test pins
+# the shape of a fix, so a later change that undoes it fails here before it reaches a tenant.
+
+Describe 'Logic Apps' -Tag Static {
+    BeforeAll {
+        $root = Split-Path -Parent $PSScriptRoot
+        Import-Module (Join-Path $root 'BP.TestKit.psm1') -Force
+        $folder = Join-Path $root '..' '..' 'Source' 'ARMTemplates' 'LogicApps'
+        $actions = @{}
+        foreach ($name in 'processprovisionrequest', 'getteamstemplates', 'getsitetemplates') {
+            $actions[$name] = Get-BpLogicAppActions -Path (Join-Path $folder "$name.json")
+        }
+        function Get-Action([string]$LogicApp, [string]$Name) {
+            $found = @($actions[$LogicApp] | Where-Object Name -eq $Name)
+            $found.Count | Should -Be 1 -Because "$LogicApp skal ha nøyaktig ett steg som heter $Name"
+            return $found[0]
+        }
+        function ConvertTo-Text($Value) { $Value | ConvertTo-Json -Depth 30 -Compress }
+    }
+
+    It 'STAT-F09-01: malen for gruppeområde velges ut fra SpaceTypeInternal' {
+        $init = Get-Action 'processprovisionrequest' 'Initialize_WebTemplate_variable'
+        $value = $init.Action.inputs.variables[0].value
+        $value | Should -Match "triggerBody\(\)\?\['SpaceTypeInternal'\]"
+        $value | Should -Match "'Team Site'"
+        $value | Should -Match "'STS#3'"
+        $value | Should -Not -Match "\['SpaceType'\]"
+
+        # The web part writes the type's display name in SpaceType: no Logic App may compare
+        # it with an internal name
+        $internal = 'Team Site|Communication Site|Hub Site|Office 365 Group|Microsoft Teams Team|Project'
+        $compare = "\['SpaceType'\](\?\['Value'\])?\s*,\s*'($internal)'"
+        $hits = foreach ($file in Get-ChildItem -LiteralPath $folder -Filter '*.json') {
+            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $file.FullName -Raw -Encoding utf8), $compare)) { "$($file.Name): $($m.Value)" }
+        }
+        $hits | Should -BeNullOrEmpty
+    }
+
+    It 'STAT-F10-03: feil i Provision_Group og Clone_team gir Graph-feilen i StatusReason' {
+        foreach ($step in @(
+                @{ Call = 'Provision_Group'; Reason = 'Failed to create the Microsoft 365 group: ' }
+                @{ Call = 'Clone_team'; Reason = 'Failed to clone the team: ' })) {
+            $compose = Get-Action 'processprovisionrequest' "Compose_$($step.Call)_error"
+            $compose.Action.type | Should -Be 'Compose'
+            @($compose.Action.runAfter[$step.Call]) | Should -Be @('Failed', 'TimedOut')
+            $compose.Action.inputs | Should -Match "actions\('$($step.Call)'\)\?\['outputs'\]\?\['body'\]\?\['error'\]\?\['message'\]"
+            $compose.Action.inputs | Should -Match 'ClassificationList'
+
+            $update = Get-Action 'processprovisionrequest' "Update_status_to_Space_Creation_Failed_$($step.Call)"
+            @($update.Action.runAfter.Keys) | Should -Be @("Compose_$($step.Call)_error")
+            $update.Action.inputs.body.Status.Value | Should -Be 'Space Creation Failed'
+            $update.Action.inputs.body.StatusReason | Should -Be "$($step.Reason)@{outputs('Compose_$($step.Call)_error')}"
+
+            $terminate = Get-Action 'processprovisionrequest' "Terminate_$($step.Call)_failed"
+            @($terminate.Action.runAfter.Keys) | Should -Be @("Update_status_to_Space_Creation_Failed_$($step.Call)")
+            $terminate.Action.type | Should -Be 'Terminate'
+            $terminate.Action.inputs.runStatus | Should -Be 'Failed'
+        }
+    }
+
+    It 'STAT-F12-01: sletteløkken i GetTeamsTemplates har ingen felles variabel' {
+        (Get-Content -LiteralPath (Join-Path $folder 'getteamstemplates.json') -Raw) | Should -Not -Match 'TeamsTemplateExists'
+        $loop = Get-Action 'getteamstemplates' 'Loop_through_teams_templates_list_items'
+        $inside = @($actions['getteamstemplates'] | Where-Object { $_.Path -like "$($loop.Path)/*" })
+        @($inside | Where-Object { $_.Action.type -in 'SetVariable', 'AppendToArrayVariable', 'IncrementVariable' }) | Should -BeNullOrEmpty
+        $find = Get-Action 'getteamstemplates' 'Find_teams_template_in_Graph'
+        $find.Path | Should -BeLike "$($loop.Path)/*"
+        $find.Action.type | Should -Be 'Query'
+        $find.Action.inputs.from | Should -Match "body\('Parse_teams_templates_JSON'\)\?\['value'\]"
+    }
+
+    It 'STAT-F03-01: GetTeamsTemplates sletter bare egne rader, og bare med et helt svar fra Graph' {
+        $check = Get-Action 'getteamstemplates' 'Check_if_teams_template_exists'
+        $conditions = @($check.Action.expression.and | ForEach-Object { ConvertTo-Text $_.equals })
+        $conditions | Should -Contain (ConvertTo-Text @("@items('Loop_through_teams_templates_list_items')?['AdminCenterTemplate']", '@true'))
+        $conditions | Should -Contain (ConvertTo-Text @("@empty(body('Find_teams_template_in_Graph'))", '@true'))
+        $conditions | Should -Contain (ConvertTo-Text @("@empty(body('Parse_teams_templates_JSON')?['value'])", '@false'))
+        $conditions | Should -Contain (ConvertTo-Text @("@empty(body('Parse_teams_templates_JSON')?['@odata.nextLink'])", '@true'))
+        $check.Action.expression.Keys | Should -Be @('and')
+        $delete = Get-Action 'getteamstemplates' 'Delete_teams_template_list_item'
+        $delete.Path | Should -Be "$($check.Path)/Delete_teams_template_list_item"
+        @($actions['getteamstemplates'] | Where-Object { $_.Name -like 'Delete*' }).Count | Should -Be 1
+    }
+
+    It 'STAT-SYNC-01: GetSiteTemplates sletter bare rader med SiteTemplateId, én om gangen' {
+        $check = Get-Action 'getsitetemplates' 'Check_if_site_template_exists'
+        $text = ConvertTo-Text $check.Action.expression
+        $text | Should -Match ([regex]::Escape("@empty(trim(coalesce(items('Loop_through_site_templates_list_items')?['SiteTemplateId'], '')))"))
+        $text | Should -Match ([regex]::Escape("@variables('SiteTemplateExists')"))
+        $delete = Get-Action 'getsitetemplates' 'Delete_site_template_list_item'
+        $delete.Path | Should -Be "$($check.Path)/Delete_site_template_list_item"
+        # The loop shares the variable SiteTemplateExists, so its rounds must not run at the same time
+        $loop = Get-Action 'getsitetemplates' 'Loop_through_site_templates_list_items'
+        $loop.Action.runtimeConfiguration.concurrency.repetitions | Should -Be 1
+    }
+}

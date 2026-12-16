@@ -55,7 +55,7 @@ declare interface IProvisionWebPartsStrings {
   DescriptionFieldDescription: string
   DisplayModeFieldDescription: string
   InviteModeFieldDescription: string
-  InviteAccessLevelFieldDescription: string
+  InviteAccessDescription: string
   ShowSpActionsDescription: string
   ShowAccessPreviewFieldDescription: string
   ShowM365GroupRoleSectionFieldDescription: string
@@ -74,10 +74,6 @@ declare interface IProvisionWebPartsStrings {
   InviteModeFieldLabel: string
   InviteModeSingleLabel: string
   InviteModeMultiLabel: string
-  InviteAccessLevelFieldLabel: string
-  InviteAccessLevelOwnerLabel: string
-  InviteAccessLevelMemberLabel: string
-  InviteAccessLevelAnyoneLabel: string
   PerGuestProfileModeFieldLabel: string
   PerGuestRoleModeFieldLabel: string
   FeatureModeDisabledLabel: string
@@ -100,8 +96,14 @@ declare interface IProvisionWebPartsStrings {
   HiddenSpGroupsFieldDescription: string
   AllowedSpGroupsFieldLabel: string
   AllowedSpGroupsFieldDescription: string
+  SPGroupSectionFixedRoles: string
+  SPGroupSectionParties: string
+  SPGroupSectionOther: string
+  FixedRoleGroupsFieldLabel: string
+  FixedRoleGroupsFieldDescription: string
 
   InviteButton: string
+  InviteNotOwnerMessage: string
   InviteDrawerHeader: string
   InviteDrawerDescription: string
   GuestPickerLabel: string
@@ -273,6 +275,8 @@ declare interface IProvisionWebPartsStrings {
     GuestFieldLabel: string
     GuestFieldDescription: string
     GuestFieldNoOptionsText: string
+    ClassificationFieldLabel: string
+    ClassificationFieldDescription: string
     SensitivityLabelFieldLabel: string
     SensitivityLabelFieldDescription: string
     SensitivityLabelLibraryFieldLabel: string
@@ -287,6 +291,7 @@ declare interface IProvisionWebPartsStrings {
     InternalChannelFieldDescription: string
     LanguageFieldLabel: string
     TimeZoneFieldLabel: string
+    LanguageFieldChoiceDescription: string
     HubSiteFieldLabel: string
     DefaultHubInfoMessage: string
     DefaultHubResolveErrorMessage: string
@@ -362,8 +367,8 @@ declare interface IProvisionWebPartsStrings {
     ToastUserResolveErrorBody: string
     NoHubSiteConnectionMessage: string
     DefaultTeamTemplate: string
-    DefaultLanguage: string
-    DefaultTimeZone: string
+    LanguageIdText: string
+    TimeZoneIdText: string
     ConfirmationTitle: string
     ConfirmationMessage: string
     NewRequestButton: string
@@ -505,6 +510,8 @@ declare interface IProvisionWebPartsStrings {
     FieldLogicGroupName: string
     DefaultExpirationDateFieldLabel: string
     ShowTeamTemplateFieldLabel: string
+    AllowRegionalChoiceFieldLabel: string
+    AllowRegionalChoiceFieldDescription: string
     ReadOnlyGroupLogicFieldLabel: string
     ProjectAreaType: string
     VivaEngageCommunityType: string
@@ -513,6 +520,200 @@ declare interface IProvisionWebPartsStrings {
     ExcludedTypesFieldDescription: string
     ProvisionAccessGroupTitleFieldLabel: string
     ProvisionAccessGroupTitleFieldDescription: string
+  }
+  /** Samarbeidsparter (ExternalParties web part) */
+  Parties: {
+    PropertyPaneDescription: string
+    GroupGeneral: string
+    GroupParties: string
+    GroupLibraries: string
+    GroupNavigation: string
+    GroupAdvanced: string
+    TitleLabel: string
+    DescriptionLabel: string
+    GroupPrefixLabel: string
+    GroupPrefixDescription: string
+    ExternalProjectManagerLabel: string
+    ExternalProjectManagerDescription: string
+    PartTypesLabel: string
+    PartTypesDescription: string
+    ProtectedLibrariesLabel: string
+    ProtectedLibrariesDescription: string
+    LibrariesFilterLabel: string
+    LibrariesFilterDescription: string
+    NavigationHeadingLabel: string
+    NavigationHeadingDescription: string
+    GuestInvitationUrlLabel: string
+    GuestInvitationUrlDescription: string
+    ActivityLogUrlLabel: string
+    ActivityLogUrlDescription: string
+    NotOwnerMessage: string
+    Loading: string
+    LoadError: string
+    Refresh: string
+    Intro: string
+    InviteGuestsLink: string
+    ChipParties: string
+    ChipMembers: string
+    ChipNoMembers: string
+    TableLabel: string
+    ColumnParty: string
+    ColumnType: string
+    ColumnAccess: string
+    ColumnMembers: string
+    ColumnStatus: string
+    ColumnActions: string
+    FixedRole: string
+    WholeSite: string
+    EplAccessMissing: string
+    AccessOwnLibrary: string
+    AccessLibrariesOne: string
+    AccessLibrariesMany: string
+    AccessFoldersOne: string
+    AccessFoldersMany: string
+    AccessNone: string
+    MembersOne: string
+    MembersMany: string
+    StatusOK: string
+    StatusNoMembers: string
+    StatusNoAccess: string
+    OpenGroup: string
+    EmptyParties: string
+    Disclaimer: string
+    DrawerDisclaimer: string
+    Close: string
+    AccessToday: string
+    AccessTodayHint: string
+    NoAccessYet: string
+    KindOwnLibrary: string
+    KindLibrary: string
+    KindFolder: string
+    EplSiteAccess: string
+    EplSiteRole: string
+    EplNoSiteAccess: string
+    EplBroken: string
+    EplBrokenHint: string
+    NoAccessLabel: string
+    ProtectedLibrary: string
+    EplReadOnly: string
+    NoBroken: string
+    SiteAccessLabel: string
+    SiteAccessHint: string
+    SiteAccessWarning: string
+    InheritsFromLibrary: string
+    InheritsFromSite: string
+    PreviewSiteText: string
+    PreviewSiteRemoveText: string
+    KindSite: string
+    AllowIconsLabel: string
+    AllowIconsOn: string
+    AllowIconsOff: string
+    AllowIconsDescription: string
+    AllowSiteAccessLabel: string
+    AllowSiteAccessOn: string
+    AllowSiteAccessOff: string
+    AllowSiteAccessDescription: string
+    NewParty: string
+    GrantAccess: string
+    ChangeAccess: string
+    Cancel: string
+    Back: string
+    Done: string
+    TryAgain: string
+    RoleContributor: string
+    RoleReader: string
+    GrantTitle: string
+    PartyLabel: string
+    TreeTitle: string
+    TreeHint: string
+    TreeLevelLabel: string
+    TodayRole: string
+    BadgeNew: string
+    BadgeChanged: string
+    BadgeRemoved: string
+    CannotBeShared: string
+    UniqueFolderTooltip: string
+    UniqueLibraryTooltip: string
+    NoLibraries: string
+    PreviewTitle: string
+    PreviewAdd: string
+    PreviewChange: string
+    PreviewRemove: string
+    PreviewAddText: string
+    PreviewBreaksInheritance: string
+    PreviewChangeText: string
+    PreviewRemoveText: string
+    NoChanges: string
+    Save: string
+    SaveChangesOne: string
+    SaveChangesMany: string
+    Rejected: string
+    SavedMessage: string
+    FailedMessage: string
+    NewPartTitle: string
+    CreatingTitle: string
+    StepPart: string
+    StepAccess: string
+    StepStatus: string
+    StepsLabel: string
+    NameLabel: string
+    NameHint: string
+    TypeLabel: string
+    IconLabel: string
+    IconHint: string
+    IconNone: string
+    OwnLibraryLabel: string
+    OwnLibraryHint: string
+    CodeLabel: string
+    CodeHint: string
+    NameRequired: string
+    NameTooLong: string
+    NameInvalid: string
+    NameInUse: string
+    ResumeHint: string
+    CodeRequired: string
+    CodeInvalid: string
+    CodeInUse: string
+    SummaryTitle: string
+    SummaryGroup: string
+    SummaryLibrary: string
+    SummaryFolders: string
+    SummaryMenu: string
+    SummaryMenuText: string
+    SummaryAccess: string
+    SummaryNoAccess: string
+    SummaryOwnLibraryAccess: string
+    NothingCreatedYet: string
+    NextGrant: string
+    AccessStepTitle: string
+    AccessStepHint: string
+    OwnLibraryRow: string
+    CreateParty: string
+    ProgressHint: string
+    CreatedMessage: string
+    OpCheck: string
+    OpCreateGroup: string
+    OpCreateLibrary: string
+    OpBreakInheritance: string
+    OpAddRole: string
+    OpChangeRole: string
+    OpRemoveRole: string
+    OpEnsureEpl: string
+    OpNavigation: string
+    ChangeIcon: string
+    IconTitle: string
+    OpSetIcon: string
+    OpUpdateNavigation: string
+    ErrorGroupMissing: string
+    OpRefresh: string
+    StatusPending: string
+    StatusRunning: string
+    StatusDone: string
+    StatusSkipped: string
+    StatusFailed: string
+    ErrorGroupExists: string
+    ErrorLibraryUrlInUse: string
+    ErrorLibraryTitleInUse: string
   }
 }
 
