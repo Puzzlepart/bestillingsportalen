@@ -1,10 +1,10 @@
-<pnp:ListInstance Title="Governance Log" Description="Revisjonslogg over alle handlinger governance-modulen har utført (varsler, svar, arkivering, sletting)." DocumentTemplate="" OnQuickLaunch="false" TemplateType="100" Url="Lists/GovernanceLog" EnableVersioning="false" MinorVersionLimit="0" MaxVersionLimit="0" DraftVersionVisibility="0" TemplateFeatureID="00bfea71-de22-43b2-a848-c05709900100" EnableFolderCreation="false" DefaultDisplayFormUrl="{site}/Lists/GovernanceLog/DispForm.aspx" DefaultEditFormUrl="{site}/Lists/GovernanceLog/EditForm.aspx" DefaultNewFormUrl="{site}/Lists/GovernanceLog/NewForm.aspx" ImageUrl="/_layouts/15/images/itgen.png?rev=47" IrmExpire="false" IrmReject="false" IsApplicationList="false" ValidationFormula="" ValidationMessage=""
+<pnp:ListInstance Title="Governance Log" Description="Revisjonslogg over alle handlinger governance-modulen har utført (varsler, svar, arkivering, sletting)." DocumentTemplate="" OnQuickLaunch="true" TemplateType="100" Url="Lists/GovernanceLog" EnableVersioning="false" MinorVersionLimit="0" MaxVersionLimit="0" DraftVersionVisibility="0" TemplateFeatureID="00bfea71-de22-43b2-a848-c05709900100" EnableFolderCreation="false" DefaultDisplayFormUrl="{site}/Lists/GovernanceLog/DispForm.aspx" DefaultEditFormUrl="{site}/Lists/GovernanceLog/EditForm.aspx" DefaultNewFormUrl="{site}/Lists/GovernanceLog/NewForm.aspx" ImageUrl="/_layouts/15/images/itgen.png?rev=47" IrmExpire="false" IrmReject="false" IsApplicationList="false" ValidationFormula="" ValidationMessage=""
     xmlns:pnp="http://schemas.dev.office.com/PnP/2021/03/ProvisioningSchema">
   <pnp:ContentTypeBindings>
     <pnp:ContentTypeBinding ContentTypeID="0x01" Default="true" />
   </pnp:ContentTypeBindings>
   <pnp:Views>
-    <View Name="{AB444CA4-0FB3-4D7C-9ABC-40BE57D7E703}" DefaultView="TRUE" MobileView="TRUE" MobileDefaultView="TRUE" Type="HTML" DisplayName="All Log Entries" Url="{site}/Lists/GovernanceLog/AllItems.aspx" Level="1" BaseViewID="1" ContentTypeID="0x" ImageUrl="/_layouts/15/images/generic.png?rev=47">
+    <View Name="{AB444CA4-0FB3-4D7C-9ABC-40BE57D7E703}" DefaultView="TRUE" MobileView="TRUE" MobileDefaultView="TRUE" Type="HTML" DisplayName="{parameter:ListViewTitle}" Url="{site}/Lists/GovernanceLog/AllItems.aspx" Level="1" BaseViewID="1" ContentTypeID="0x" ImageUrl="/_layouts/15/images/generic.png?rev=47">
       <Query>
         <OrderBy>
           <FieldRef Name="Created" Ascending="FALSE" />

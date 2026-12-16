@@ -4,7 +4,7 @@
     <pnp:ContentTypeBinding ContentTypeID="0x01" Default="true" />
   </pnp:ContentTypeBindings>
   <pnp:Views>
-    <View Name="{FE0F170A-F5C8-43EC-ABFC-B9E21D1D42DD}" DefaultView="TRUE" MobileView="TRUE" MobileDefaultView="TRUE" Type="HTML" DisplayName="All Teams" Url="{site}/Lists/TeamsGovernance/AllItems.aspx" Level="1" BaseViewID="1" ContentTypeID="0x" ImageUrl="/_layouts/15/images/generic.png?rev=47">
+    <View Name="{FE0F170A-F5C8-43EC-ABFC-B9E21D1D42DD}" DefaultView="TRUE" MobileView="TRUE" MobileDefaultView="TRUE" Type="HTML" DisplayName="{parameter:ListViewTitle}" Url="{site}/Lists/TeamsGovernance/AllItems.aspx" Level="1" BaseViewID="1" ContentTypeID="0x" ImageUrl="/_layouts/15/images/generic.png?rev=47">
       <Query>
         <OrderBy>
           <FieldRef Name="Title" />
