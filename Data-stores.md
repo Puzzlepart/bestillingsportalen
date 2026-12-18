@@ -144,7 +144,7 @@ Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 | Default Visibility | Choice | Standard synlighet for denne områdetypen: `Public` eller `Private`. |
 | Default Confidential Data | Yes/No | Standardverdi for «Konfidensielle data»-valget for denne områdetypen. |
 | Default Metadata | Note | Standard metadata (JSON-objekt) som anvendes for denne områdetypen. |
-| External Sharing | Yes/No | Styrer om «Ekstern deling»-skjermen vises for denne områdetypen. |
+| External Sharing | Yes/No | Om områdetypen tillater ekstern deling. Med Yes vises valget «Tillat eksterne gjester» i bestillingsskjemaet. Med No vises verken valget eller feltet Gjest(er), og bestillingen ber ikke om ekstern deling, heller ikke når `EnableExternalSharingByDefault` er `true`. |
 | Default Sensitivity Label | Text | Standard sensitivitetsmerke-ID for denne områdetypen (overstyrer global standard). |
 | Default Sensitivity Label Library | Text | Standard sensitivitetsmerke-ID for dokumentbibliotek. |
 | Default Retention Label | Text | Standard oppbevaringsmerke-ID for denne områdetypen (overstyrer global standard). |

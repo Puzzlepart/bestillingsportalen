@@ -34,7 +34,7 @@ For å tilpasse en type, rediger listeelementet og oppdater verdien på én av f
 - **Default Visibility** – Standard synlighet for området: `Public` eller `Private`.
 - **Default Confidential Data** – Standardverdi for «Konfidensielle data»-valget for denne områdetypen.
 - **Default Metadata** – Standard metadata (JSON-objekt) som anvendes ved opprettelse av området. Brukes for å lagre prosjektinformasjon og property bag-verdier.
-- **External Sharing** – Styrer om «Ekstern deling»-skjermen vises i bestillingsflyten for denne områdetypen.
+- **External Sharing** – Om områdetypen tillater ekstern deling. Med Yes vises valget «Tillat eksterne gjester» i bestillingsskjemaet. Med No vises verken valget eller feltet Gjest(er), og bestillingen ber ikke om ekstern deling, heller ikke når `EnableExternalSharingByDefault` er `true`.
 - **Default Sensitivity Label** – Standard sensitivitetsmerke-ID som anvendes på området (overstyrer global standard). Se [Sensitivity Labels](/Sensitivity-labels.md).
 - **Default Sensitivity Label Library** – Standard sensitivitetsmerke-ID for dokumentbiblioteker i området.
 - **Default Retention Label** – Standard oppbevaringsmerke-ID som anvendes på området. Se [Retention Labels](/Retention-labels.md).

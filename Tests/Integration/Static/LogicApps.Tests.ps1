@@ -95,6 +95,9 @@ Describe 'Logic Apps' -Tag Static {
             @($compose.Action.runAfter.Keys) | Should -Be @("Filter_failed_iterations_$loop")
             $iteration = [regex]::Escape("first(body('Filter_failed_iterations_$loop'))")
             $compose.Action.inputs | Should -Match "$iteration\?\['outputs'\]\?\['body'\]\?\['error'\]\?\['message'\]"
+            # The message on the entry for the action comes after the iteration's, before the codes
+            $entry = [regex]::Escape("first(body('Filter_failed_actions_$loop'))")
+            $compose.Action.inputs | Should -Match "$iteration\?\['code'\], $entry\?\['error'\]\?\['message'\], $entry\?\['code'\], 'no error detail available'\)"
             # Never a property of outputs on the entry for the action: it is an array
             $compose.Action.inputs | Should -Not -Match ([regex]::Escape("first(body('Filter_failed_actions_$loop'))?['outputs']?["))
 

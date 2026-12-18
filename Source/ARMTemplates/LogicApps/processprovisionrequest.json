@@ -6773,7 +6773,7 @@
                                 },
                                 "Compose_error_message_Loop_through_Members": {
                                     "type": "Compose",
-                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_iterations_Loop_through_Members'))?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['outputs']?['body']?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['outputs']?['body']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['code'], first(body('Filter_failed_actions_Loop_through_Members'))?['code'], 'no error detail available'))}",
+                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_iterations_Loop_through_Members'))?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['outputs']?['body']?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['outputs']?['body']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['code'], first(body('Filter_failed_actions_Loop_through_Members'))?['error']?['message'], first(body('Filter_failed_actions_Loop_through_Members'))?['code'], 'no error detail available'))}",
                                     "runAfter": {
                                         "Filter_failed_iterations_Loop_through_Members": [
                                             "Succeeded"
@@ -6851,7 +6851,7 @@
                                 },
                                 "Compose_error_message_Loop_through_Owners": {
                                     "type": "Compose",
-                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_iterations_Loop_through_Owners'))?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['outputs']?['body']?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['outputs']?['body']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['code'], first(body('Filter_failed_actions_Loop_through_Owners'))?['code'], 'no error detail available'))}",
+                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_iterations_Loop_through_Owners'))?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['outputs']?['body']?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['outputs']?['body']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['code'], first(body('Filter_failed_actions_Loop_through_Owners'))?['error']?['message'], first(body('Filter_failed_actions_Loop_through_Owners'))?['code'], 'no error detail available'))}",
                                     "runAfter": {
                                         "Filter_failed_iterations_Loop_through_Owners": [
                                             "Succeeded"
