@@ -12,6 +12,12 @@ import { parseMinimumOwners } from '../../../utils/parseMinimumOwners'
 import { resolveRegionalSettings } from '../../../utils/regionalSettings'
 import { ISpaceNames, resolveSpaceNames } from '../resolveSpaceNames'
 import {
+  getRequestGuests,
+  IExternalSharingState,
+  isExternalSharingRequested,
+  markHiddenGuestField
+} from '../externalSharing'
+import {
   applyProjectPropertiesFromMetadata,
   applyTaxonomyUpdatesAfterAdd
 } from '../applyProjectPropertiesFromMetadata'
@@ -49,18 +55,29 @@ export const useProvisionDrawer = () => {
 
   const selectedType = context.column.get('type')
   const classifications: string[] = context.state.classifications ?? []
+
+  const typeDefaults = context.state.types?.find((t) => t.title === selectedType)
+  const enableExternalSharing = typeDefaults?.externalSharing
+  const externalSharingState: IExternalSharingState = {
+    typeAllowsExternalSharing: !!enableExternalSharing,
+    externalSharing: !!context.column.get('externalSharing')
+  }
+
   // Without classes to offer (SiteClassifications is empty, or the Classification
   // column is missing) the classification field is hidden. It is marked hidden here,
   // not only in its field config, so a required classification field does not block
-  // the save button when it cannot be shown.
-  const fieldsToUse = (
-    selectedType && context.props.typeFieldConfigurations
+  // the save button when it cannot be shown. The same goes for the Gjest(er) field
+  // when the form hides it - see markHiddenGuestField.
+  const fieldsToUse = markHiddenGuestField(
+    (selectedType && context.props.typeFieldConfigurations
       ? getFieldsForType(context.props.fields, context.props.typeFieldConfigurations, selectedType)
       : context.props.fields
-  ).map((field) =>
-    field.fieldName === 'classification' && classifications.length === 0
-      ? { ...field, hidden: true }
-      : field
+    ).map((field) =>
+      field.fieldName === 'classification' && classifications.length === 0
+        ? { ...field, hidden: true }
+        : field
+    ),
+    externalSharingState
   )
 
   const currentTypeConfig = context.state.types?.find((t) => t.title === selectedType)
@@ -107,9 +124,6 @@ export const useProvisionDrawer = () => {
   const managedPath = getGlobalSetting('SPOManagedPath')
 
   const minimumOwners = parseMinimumOwners(getGlobalSetting('MinimumOwners'))
-
-  const typeDefaults = context.state.types?.find((t) => t.title === selectedType)
-  const enableExternalSharing = typeDefaults?.externalSharing
 
   // `webAbsoluteUrl.split(managedPath)[0]` keeps its trailing slash, so it must
   // not be joined with another '/' — the resulting double slash makes the URL
@@ -259,8 +273,8 @@ export const useProvisionDrawer = () => {
       ConfidentialData: context.column.get('isConfidential'),
       Metadata: context.column.get('metadata'),
       Visibility: context.state.properties.privacy || 'Private',
-      ExternalSharingRequired: context.column.get('externalSharing'),
-      Guests: context.column.get('guest')?.join(';'),
+      ExternalSharingRequired: isExternalSharingRequested(externalSharingState),
+      Guests: getRequestGuests(getField, externalSharingState, context.column.get('guest')),
       ...(classification ? { Classification: classification } : {}),
       SensitivityLabelName: context.column.get('sensitivityLabel'),
       SensitivityLabelId: sensitivityLabelId,
