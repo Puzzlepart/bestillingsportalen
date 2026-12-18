@@ -245,6 +245,24 @@
             Guards   = @('F10', '#100')
         }
         @{
+            Id       = 'STAT-USER-01'
+            Level    = 'Static'
+            Title    = 'Eiere og medlemmer slås opp på påloggingsnavnet'
+            Changes  = 'Ingenting'
+            Expected = 'Get_owner_user_profile og Get_member_user_profile slår opp brukeren på påloggingsnavnet fra Claims når det er en membership-claim, og bruker Email bare ellers. En bruker med en annen e-postadresse enn påloggingsnavnet blir da funnet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#124')
+        }
+        @{
+            Id       = 'STAT-USER-02'
+            Level    = 'Static'
+            Title    = 'Feil i oppslaget av eiere og medlemmer gir Space Creation Failed'
+            Changes  = 'Ingenting'
+            Expected = 'Feilstegene for Loop_through_Owners og Loop_through_Members leser feilmeldingen fra iterasjonen som feilet, ikke fra outputs på handlingen, som er en tabell i en Foreach.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#124')
+        }
+        @{
             Id       = 'STAT-F09-01'
             Level    = 'Static'
             Title    = 'Gruppeområde velger mal ut fra internnavnet'
@@ -915,6 +933,28 @@
             Tags     = @('Disruptive')
             Minutes  = 2
             Source   = 'resultater 1.3.0, F10 punkt 3'
+        }
+        @{
+            Id       = 'PROV-USER-01'
+            Level    = 'Provisioning'
+            Title    = 'En eier med en annen e-postadresse enn påloggingsnavnet blir funnet'
+            Changes  = 'Bestiller en gruppe der eieren har en annen e-postadresse enn påloggingsnavnet, og en der eieren er en gjest.'
+            Expected = 'Begge bestillingene blir Space Created, og eieren står som eier av gruppen.'
+            Cleanup  = 'Gruppene og bestillingene slettes.'
+            Guards   = @('#124')
+            Planned  = $true
+            Source   = 'PR #124: testtenanten trenger en bruker med en annen e-postadresse enn påloggingsnavnet'
+        }
+        @{
+            Id       = 'PROV-USER-02'
+            Level    = 'Provisioning'
+            Title    = 'En eier eller et medlem som ikke finnes, gir Space Creation Failed med årsak'
+            Changes  = 'Bestiller en gruppe med en eier, og en med et medlem, som er slettet fra Entra ID etter at bestillingen ble lagt inn.'
+            Expected = 'Begge bestillingene blir Space Creation Failed, og StatusReason har feilmeldingen fra oppslaget. Ingen gruppe blir opprettet.'
+            Cleanup  = 'Bestillingene slettes.'
+            Guards   = @('#124')
+            Planned  = $true
+            Source   = 'PR #124: krever en bruker som kan slettes mens bestillingen venter'
         }
         @{
             Id       = 'PROV-TW-01'
