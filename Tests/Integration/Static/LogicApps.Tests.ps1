@@ -58,6 +58,52 @@ Describe 'Logic Apps' -Tag Static {
         }
     }
 
+    It 'STAT-USER-01: eiere og medlemmer slås opp på påloggingsnavnet fra Claims' {
+        foreach ($loop in @(
+                @{ Name = 'Loop_through_Owners'; Lookup = 'Get_owner_user_profile' }
+                @{ Name = 'Loop_through_Members'; Lookup = 'Get_member_user_profile' })) {
+            $path = (Get-Action 'processprovisionrequest' $loop.Lookup).Action.inputs.path
+            $item = [regex]::Escape("items('$($loop.Name)')")
+            $claims = "coalesce\($item\?\['Claims'\], ''\)"
+
+            # The sign-in name from a membership claim comes first. Graph finds a user by id or
+            # sign-in name, not by an e-mail address that differs from it
+            $path | Should -Match "^/codeless/v1\.0/users/@\{encodeURIComponent\(if\(contains\($claims, '\|membership\|'\), last\(split\($claims, '\|'\)\), "
+            # E-mail only for other claims
+            $path | Should -Match "coalesce\($item\?\['Email'\], last\(split\($claims, '\|'\)\)\)\)\)\}$"
+            # No split() on a Claims that can be null
+            $path | Should -Not -Match "split\($item\?\['Claims'\]"
+        }
+    }
+
+    It 'STAT-USER-02: feil i oppslaget av eiere og medlemmer leses fra iterasjonen som feilet' {
+        foreach ($loop in 'Loop_through_Owners', 'Loop_through_Members') {
+            (Get-Action 'processprovisionrequest' $loop).Action.type | Should -Be 'Foreach'
+
+            $actionsFilter = Get-Action 'processprovisionrequest' "Filter_failed_actions_$loop"
+            $actionsFilter.Action.inputs.from | Should -Be "@result('$loop')"
+
+            # result() on a Foreach gives outputs as an array with one result per iteration
+            $iterations = Get-Action 'processprovisionrequest' "Filter_failed_iterations_$loop"
+            $iterations.Action.type | Should -Be 'Query'
+            @($iterations.Action.runAfter["Filter_failed_actions_$loop"]) | Should -Be @('Succeeded')
+            $outputs = [regex]::Escape("coalesce(first(body('Filter_failed_actions_$loop'))?['outputs'], json('[]'))")
+            $iterations.Action.inputs.from | Should -Match "^@if\(startsWith\(string\($outputs\), '\['\), $outputs, createArray\($outputs\)\)$"
+            $iterations.Action.inputs.where | Should -Be "@equals(item()?['status'], 'Failed')"
+
+            $compose = Get-Action 'processprovisionrequest' "Compose_error_message_$loop"
+            @($compose.Action.runAfter.Keys) | Should -Be @("Filter_failed_iterations_$loop")
+            $iteration = [regex]::Escape("first(body('Filter_failed_iterations_$loop'))")
+            $compose.Action.inputs | Should -Match "$iteration\?\['outputs'\]\?\['body'\]\?\['error'\]\?\['message'\]"
+            # Never a property of outputs on the entry for the action: it is an array
+            $compose.Action.inputs | Should -Not -Match ([regex]::Escape("first(body('Filter_failed_actions_$loop'))?['outputs']?["))
+
+            $update = Get-Action 'processprovisionrequest' "Update_status_to_Space_Creation_Failed_$loop"
+            @($update.Action.runAfter.Keys) | Should -Be @("Compose_error_message_$loop")
+            $update.Action.inputs.body.Status.Value | Should -Be 'Space Creation Failed'
+        }
+    }
+
     It 'STAT-F12-01: sletteløkken i GetTeamsTemplates har ingen felles variabel' {
         (Get-Content -LiteralPath (Join-Path $folder 'getteamstemplates.json') -Raw) | Should -Not -Match 'TeamsTemplateExists'
         $loop = Get-Action 'getteamstemplates' 'Loop_through_teams_templates_list_items'

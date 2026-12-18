@@ -2,6 +2,13 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
+## Ikke utgitt
+
+### Feilrettinger
+
+- **Bestillinger feilet når eieren eller et medlem hadde en annen e-postadresse enn påloggingsnavnet**: `ProcessProvisionRequest` slo opp eiere og medlemmer i Entra ID på e-postadressen, og brukte påloggingsnavnet bare når e-postadressen manglet. Graph finner en bruker på ID eller påloggingsnavn, ikke på en e-postadresse som er ulik påloggingsnavnet. Oppslaget ga derfor 404 for blant annet administratorkontoer med en ekstern kontaktadresse og for gjester. `Get_owner_user_profile` og `Get_member_user_profile` bruker nå påloggingsnavnet fra `Claims`, og e-postadressen bare når `Claims` ikke er en `membership`-claim.
+- **Bestillingen ble hengende uten feilmelding når en eier eller et medlem ikke ble funnet**: Feilsteget for `Loop_through_Owners` og `Loop_through_Members` stoppet selv med `InvalidTemplate`, fordi det leste `outputs.body.message` på en handling i en `Foreach`, der `outputs` er en tabell med ett resultat per iterasjon. Bestillingen fikk da verken status `Space Creation Failed` eller tekst i `StatusReason`. Feilsteget leser nå feilmeldingen fra iterasjonen som feilet.
+
 ## 1.3.0 - 14.12.2026
 
 ### Sikkerhet

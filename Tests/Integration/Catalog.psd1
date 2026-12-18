@@ -245,6 +245,24 @@
             Guards   = @('F10', '#100')
         }
         @{
+            Id       = 'STAT-USER-01'
+            Level    = 'Static'
+            Title    = 'Eiere og medlemmer slås opp på påloggingsnavnet'
+            Changes  = 'Ingenting'
+            Expected = 'Get_owner_user_profile og Get_member_user_profile slår opp brukeren på påloggingsnavnet fra Claims når det er en membership-claim, og bruker Email bare ellers. En bruker med en annen e-postadresse enn påloggingsnavnet blir da funnet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#124')
+        }
+        @{
+            Id       = 'STAT-USER-02'
+            Level    = 'Static'
+            Title    = 'Feil i oppslaget av eiere og medlemmer gir Space Creation Failed'
+            Changes  = 'Ingenting'
+            Expected = 'Feilstegene for Loop_through_Owners og Loop_through_Members leser feilmeldingen fra iterasjonen som feilet, ikke fra outputs på handlingen, som er en tabell i en Foreach.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#124')
+        }
+        @{
             Id       = 'STAT-F09-01'
             Level    = 'Static'
             Title    = 'Gruppeområde velger mal ut fra internnavnet'

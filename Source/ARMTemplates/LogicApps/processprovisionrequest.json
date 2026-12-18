@@ -4313,7 +4313,7 @@
                                             }
                                         },
                                         "method": "GET",
-                                        "path": "/codeless/v1.0/users/@{encodeURIComponent(coalesce(items('Loop_through_Members')?['Email'], last(split(items('Loop_through_Members')?['Claims'], '|'))))}"
+                                        "path": "/codeless/v1.0/users/@{encodeURIComponent(if(contains(coalesce(items('Loop_through_Members')?['Claims'], ''), '|membership|'), last(split(coalesce(items('Loop_through_Members')?['Claims'], ''), '|')), coalesce(items('Loop_through_Members')?['Email'], last(split(coalesce(items('Loop_through_Members')?['Claims'], ''), '|')))))}"
                                     }
                                 }
                             },
@@ -4412,7 +4412,7 @@
                                             }
                                         },
                                         "method": "GET",
-                                        "path": "/codeless/v1.0/users/@{encodeURIComponent(coalesce(items('Loop_through_Owners')?['Email'], last(split(items('Loop_through_Owners')?['Claims'], '|'))))}"
+                                        "path": "/codeless/v1.0/users/@{encodeURIComponent(if(contains(coalesce(items('Loop_through_Owners')?['Claims'], ''), '|membership|'), last(split(coalesce(items('Loop_through_Owners')?['Claims'], ''), '|')), coalesce(items('Loop_through_Owners')?['Email'], last(split(coalesce(items('Loop_through_Owners')?['Claims'], ''), '|')))))}"
                                     }
                                 }
                             },
@@ -6756,13 +6756,26 @@
                                         "where": "@equals(item()?['status'], 'Failed')"
                                     },
                                     "runAfter": {},
-                                    "description": "result() on a Foreach returns the inner actions of every iteration, so this picks up the failed user lookup (typically 404 when the user no longer exists in Entra ID)."
+                                    "description": "result() on a Foreach returns one entry per action in the loop. Its status is Failed when the action failed in any iteration, and its outputs is an array with one result per iteration."
+                                },
+                                "Filter_failed_iterations_Loop_through_Members": {
+                                    "type": "Query",
+                                    "inputs": {
+                                        "from": "@if(startsWith(string(coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['outputs'], json('[]'))), '['), coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['outputs'], json('[]')), createArray(coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['outputs'], json('[]'))))",
+                                        "where": "@equals(item()?['status'], 'Failed')"
+                                    },
+                                    "runAfter": {
+                                        "Filter_failed_actions_Loop_through_Members": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "description": "The iterations where the member lookup failed (typically 404 when the user is not found in Entra ID). The error message is in the iteration, not in the entry for the action."
                                 },
                                 "Compose_error_message_Loop_through_Members": {
                                     "type": "Compose",
-                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['error']?['message'], first(body('Filter_failed_actions_Loop_through_Members'))?['outputs']?['body']?['message'], first(body('Filter_failed_actions_Loop_through_Members'))?['code'], 'no error detail available'))}",
+                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Members'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_iterations_Loop_through_Members'))?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['outputs']?['body']?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['outputs']?['body']?['message'], first(body('Filter_failed_iterations_Loop_through_Members'))?['code'], first(body('Filter_failed_actions_Loop_through_Members'))?['code'], 'no error detail available'))}",
                                     "runAfter": {
-                                        "Filter_failed_actions_Loop_through_Members": [
+                                        "Filter_failed_iterations_Loop_through_Members": [
                                             "Succeeded"
                                         ]
                                     }
@@ -6821,13 +6834,26 @@
                                         "where": "@equals(item()?['status'], 'Failed')"
                                     },
                                     "runAfter": {},
-                                    "description": "result() on a Foreach returns the inner actions of every iteration, so this picks up the failed user lookup (typically 404 when the user no longer exists in Entra ID)."
+                                    "description": "result() on a Foreach returns one entry per action in the loop. Its status is Failed when the action failed in any iteration, and its outputs is an array with one result per iteration."
+                                },
+                                "Filter_failed_iterations_Loop_through_Owners": {
+                                    "type": "Query",
+                                    "inputs": {
+                                        "from": "@if(startsWith(string(coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['outputs'], json('[]'))), '['), coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['outputs'], json('[]')), createArray(coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['outputs'], json('[]'))))",
+                                        "where": "@equals(item()?['status'], 'Failed')"
+                                    },
+                                    "runAfter": {
+                                        "Filter_failed_actions_Loop_through_Owners": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "description": "The iterations where the owner lookup failed (typically 404 when the user is not found in Entra ID). The error message is in the iteration, not in the entry for the action."
                                 },
                                 "Compose_error_message_Loop_through_Owners": {
                                     "type": "Compose",
-                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['error']?['message'], first(body('Filter_failed_actions_Loop_through_Owners'))?['outputs']?['body']?['message'], first(body('Filter_failed_actions_Loop_through_Owners'))?['code'], 'no error detail available'))}",
+                                    "inputs": "@{concat(coalesce(first(body('Filter_failed_actions_Loop_through_Owners'))?['name'], 'unknown action'), ': ', coalesce(first(body('Filter_failed_iterations_Loop_through_Owners'))?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['outputs']?['body']?['error']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['outputs']?['body']?['message'], first(body('Filter_failed_iterations_Loop_through_Owners'))?['code'], first(body('Filter_failed_actions_Loop_through_Owners'))?['code'], 'no error detail available'))}",
                                     "runAfter": {
-                                        "Filter_failed_actions_Loop_through_Owners": [
+                                        "Filter_failed_iterations_Loop_through_Owners": [
                                             "Succeeded"
                                         ]
                                     }
