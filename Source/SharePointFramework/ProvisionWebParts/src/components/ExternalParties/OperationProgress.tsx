@@ -4,7 +4,8 @@ import {
   CheckmarkCircle20Filled,
   Circle20Regular,
   DismissCircle20Filled,
-  CheckmarkCircle20Regular
+  CheckmarkCircle20Regular,
+  Warning20Filled
 } from '@fluentui/react-icons'
 
 import type { IOperationState } from '../../services/parties'
@@ -19,6 +20,8 @@ const StatusIcon: React.FC<{ state: IOperationState }> = ({ state }) => {
       return <CheckmarkCircle20Filled className={styles.iconDone} />
     case 'skipped':
       return <CheckmarkCircle20Regular className={styles.iconSkipped} />
+    case 'warning':
+      return <Warning20Filled className={styles.iconWarning} />
     case 'failed':
       return <DismissCircle20Filled className={styles.iconFailed} />
     default:

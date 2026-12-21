@@ -731,6 +731,11 @@ declare interface IProvisionWebPartsStrings {
     EndedMessage: string
     OpCheckParty: string
     OpDeleteGroup: string
+    OpReadAccess: string
+    StatusWarning: string
+    ErrorReadLibraryMissing: string
+    SummaryReadAccess: string
+    SummaryReadAccessText: string
     ErrorNotAParty: string
     ErrorOwnerGroupMissing: string
   }

@@ -654,13 +654,14 @@ Komponent-ID er `f99f57c7-00f4-4324-9f0b-5c4d81fbdc65`, og bundelen heter `exter
 
 1. Navn og adresse kontrolleres: området må ha en eiergruppe (ellers stopper «Ny part» med en forklaring før noe er opprettet), og gruppen og biblioteket kan ikke finnes fra før uten markøren, og ingen andre biblioteker kan ha samme tittel.
 2. Gruppen opprettes med `siteGroups.add`. Bare medlemmer ser medlemslisten, og den som oppretter gruppen, tas ut av den. Eiergruppen settes som eier med et CSOM-kall til `_vti_bin/client.svc/ProcessQuery` (`Group.Owner` og `Update`), og eieren leses tilbake etterpå. REST-kallet `SetUserAsOwner` brukes ikke: det svarer OK, men endrer ikke eieren når den nye eieren er en gruppe. Finnes gruppen fra før, får den eiergruppen som eier hvis den har en annen.
-3. Hvis parten skal ha eget bibliotek:
+3. Hvis typen har `readLibraries`, får gruppen Lese på hvert av bibliotekene, i et eget steg per bibliotek. Biblioteket slås opp på URL-navn (f.eks. `SitePages`) og deretter på tittel. Arver det, brytes arven med kopi først, slik at ingen andre mister tilgangen. Har gruppen en rolle der fra før, hoppes steget over. Finnes ikke biblioteket, får steget en advarsel, og resten av kjøringen fortsetter. Bibliotekene vises ikke i tilgangstreet for parter av typen, så tilgangen ikke fjernes ved en feil.
+4. Hvis parten skal ha eget bibliotek:
    1. Biblioteket opprettes med `lists.add(<url>, …, 101)`. Deretter settes tittel og beskrivelse, og standardmappene lages. Finnes biblioteket fra før med adressen som tittel, stoppet en tidligere kjøring mellom de to kallene, og tittelen settes. En annen tittel beholdes.
    2. Arven brytes med kopi.
    3. Parten får sin rolle.
    4. Den faste rollen, hvis den finnes, får Lese hvis gruppen mangler tilgang.
    5. Lenken legges under `navigationHeading` i hurtigstartmenyen. Har parten et ikon, står det foran tittelen på lenken, for eksempel «🚚 Leverandør A (Leverandør)». Bibliotekets tittel og URL får ikke ikonet. Overskriften lages uten lenke (`http://linkless.header/`) hvis den mangler.
-4. Tilgangene som er valgt i steg 2 i veiviseren, gis som i Gi tilgang under.
+5. Tilgangene som er valgt i steg 2 i veiviseren, gis som i Gi tilgang under.
 
 **Gi tilgang:** `planAccessChanges` gir stegene `breakInheritance`, `add`, `change`, `remove` og `ensureExternalProjectManager`.
 
@@ -671,7 +672,7 @@ Komponent-ID er `f99f57c7-00f4-4324-9f0b-5c4d81fbdc65`, og bundelen heter `exter
 - **Endre:** En endring fjerner partens tildeling og legger til den nye rollen.
 - **Fjerne:** En fjerning fjerner bare partens tildeling. Arven gjenopprettes ikke.
 
-**Avslutt part:** `planEndParty(snapshot, partyId)` gir et `remove`-steg for hvert sted parten har en direkte rolletildeling: området, bibliotekene og mappene på første nivå, også partens eget bibliotek. Alle roller telles med, også egendefinerte. `buildEndPartyOperations` kjører stegene i denne rekkefølgen:
+**Avslutt part:** `planEndParty(snapshot, partyId)` gir et `remove`-steg for hvert sted parten har en direkte rolletildeling: området, bibliotekene og mappene på første nivå, også partens eget bibliotek. Alle roller telles med, også egendefinerte. `buildEndPartyOperations` kjører stegene i denne rekkefølgen: Lesetilgangen fra typens `readLibraries` står ikke i øyeblikksbildet, men forsvinner når gruppen slettes, fordi alle gruppens rolletildelinger slettes med den.
 
 1. `checkParty`: gruppen leses med `findGroup(<tittel>)`. Den må ha samme ID som parten og markøren `Samarbeidspart:`. Ellers stopper kjøringen med koden `NotAParty`, før noe er endret. Den faste rollen avvises alltid. Finnes ikke gruppen, er steget «Var allerede på plass».
 2. `removeRole` for hvert sted, som i Gi tilgang. Den faste rollens tilgang røres ikke.
@@ -713,7 +714,7 @@ Standardverdiene er nøytrale, så webdelen virker på alle områder. En egenska
 | `title`, `description`   | «Samarbeidsparter»                                                                   | Overskrift og introduksjon.                                                                                                                                                                                    |
 | `groupPrefix`            | `{sitename} – `                                                                      | Prefiks for gruppenavn. `{sitename}` byttes med områdets tittel.                                                                                                                                               |
 | `externalProjectManager` | tom                                                                                  | Fast rolle: navnet på en gruppe uten prefiks, f.eks. `Ekstern prosjektleder`. Gruppen får Lese der parter får tilgang. Tom betyr ingen fast rolle. Gruppen opprettes ikke av webdelen.                         |
-| `partTypes`              | Konsulent (`Kon{code}`), Leverandør (`Lev{code}`), Intern (`Int{code}`), uten mapper | JSON med typer: `key`, `label`, `libraryTitle` (`{name}`, standard `{name} (<type>)`), `libraryUrl` (`{code}`), `folders`, `ownLibraryRole` (`Contributor`, `Reader` eller navnet på et tilgangsnivå på området, f.eks. `Ekstern Bidra`; standard `Contributor`), `ownLibraryDefault` (om «Opprett eget bibliotek» er huket av i «Ny part»; mangler betyr på, bare `false` slår det av) og `icon` (emoji som foreslås for nye parter av typen, valgfri). Ugyldig JSON gir standardtypene. Redigeres i en JSON-editor. |
+| `partTypes`              | Konsulent (`Kon{code}`), Leverandør (`Lev{code}`), Intern (`Int{code}`), uten mapper | JSON med typer: `key`, `label`, `libraryTitle` (`{name}`, standard `{name} (<type>)`), `libraryUrl` (`{code}`), `folders`, `ownLibraryRole` (`Contributor`, `Reader` eller navnet på et tilgangsnivå på området, f.eks. `Ekstern Bidra`; standard `Contributor`), `ownLibraryDefault` (om «Opprett eget bibliotek» er huket av i «Ny part»; mangler betyr på, bare `false` slår det av), `readLibraries` (biblioteker der en ny part av typen får Lese, med URL-navn eller tittel, skilt med semikolon, f.eks. `SitePages`; tom eller mangler betyr ingen) og `icon` (emoji som foreslås for nye parter av typen, valgfri). Ugyldig JSON gir standardtypene. Redigeres i en JSON-editor. |
 | `roles`                  | `Contributor;Reader`                                                                 | Rollene eieren kan velge i treet, skilt med semikolon eller linjeskift. `Contributor` og `Reader` er Bidra og Lese og vises med oversatt tekst. Andre verdier er navnet på et tilgangsnivå på området, f.eks. `Ekstern Bidra;Reader`, og vises som de står. Tom gir `Contributor;Reader`. |
 | `protectedLibraries`     | tom                                                                                  | Biblioteker som aldri kan deles, med tittel eller URL-navn, skilt med komma, semikolon eller linjeskift.                                                                                                       |
 | `librariesFilter`        | Dokumentbiblioteker unntatt kataloger, applister og skjemamaler                      | OData-filter for bibliotekene som vises.                                                                                                                                                                       |
@@ -732,7 +733,7 @@ Prosjektportalen-tillegget for konsulentprosjekter (`Konsulentprosjektmal.txt` i
   "title": "Samarbeidsparter",
   "description": "Opprett parter og gi dem tilgang til Dokumenter. Tilgangen til sakene styres av Ny sak og Send videre.",
   "externalProjectManager": "",
-  "partTypes": "[{\"key\":\"konsulent\",\"label\":\"Konsulent\",\"libraryTitle\":\"Konsulent – {name}\",\"libraryUrl\":\"Kon{code}\",\"folders\":[],\"ownLibraryRole\":\"Contributor\",\"ownLibraryDefault\":false}]",
+  "partTypes": "[{\"key\":\"konsulent\",\"label\":\"Konsulent\",\"libraryTitle\":\"Konsulent – {name}\",\"libraryUrl\":\"Kon{code}\",\"folders\":[],\"ownLibraryRole\":\"Contributor\",\"ownLibraryDefault\":false,\"readLibraries\":\"SitePages\"}]",
   "librariesFilter": "(BaseTemplate eq 101 and IsCatalog eq false and IsApplicationList eq false) and (Title ne 'Form Templates' and Title ne 'Skjemamaler')",
   "protectedLibraries": "Månedsrapportering fra leverandør;Krav om endringsordre fra leverandør;Utskifting av personell - leverandør;Endringsordre - fra oppdragsgiver",
   "navigationHeading": "",
@@ -742,7 +743,7 @@ Prosjektportalen-tillegget for konsulentprosjekter (`Konsulentprosjektmal.txt` i
 }
 ```
 
-- `partTypes` er en JSON-tekst i egenskapen, derfor de escapede anførselstegnene. Det er bare én type, uten mapper. Bibliotekene heter «Konsulent – <navn>», og «Opprett eget bibliotek» er ikke huket av når eieren starter «Ny part» (`ownLibraryDefault: false`).
+- `partTypes` er en JSON-tekst i egenskapen, derfor de escapede anførselstegnene. Det er bare én type, uten mapper. Bibliotekene heter «Konsulent – <navn>», og «Opprett eget bibliotek» er ikke huket av når eieren starter «Ny part» (`ownLibraryDefault: false`). En ny konsulent får Lese på `SitePages` med en gang (`readLibraries: "SitePages"`), så den når Saksoversikt på forsiden før den første saken finnes.
 - `externalProjectManager` er tom: konsulentprosjekter har ingen fast rolle.
 - `protectedLibraries` er de fire flytbibliotekene. Partene får tilgang til sakene der gjennom Ny sak og Send videre.
 - `allowSiteAccess` er `false`, så en part aldri får Lese eller Bidra på hele området og dermed på alt som arver.

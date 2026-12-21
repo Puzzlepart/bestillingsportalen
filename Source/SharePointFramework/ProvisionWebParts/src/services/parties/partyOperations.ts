@@ -28,6 +28,10 @@ export interface IPartiesWriter {
   findLibrary(
     serverRelativeUrl: string
   ): Promise<{ id: string; title: string; description: string } | undefined>
+  /** A library on the site by URL name (e.g. SitePages) or title. */
+  findLibraryByName(
+    name: string
+  ): Promise<{ id: string; title: string; serverRelativeUrl: string } | undefined>
   /** True when another library than the one at exceptUrl has the title. */
   libraryTitleInUse(title: string, exceptUrl: string): Promise<boolean>
   createLibrary(urlName: string, title: string, description: string): Promise<string>
@@ -87,12 +91,18 @@ export class PartyOperationError extends Error {
       | 'LibraryTitleInUse'
       | 'RoleMissing'
       | 'NotAParty'
-      | 'OwnerGroupMissing',
+      | 'OwnerGroupMissing'
+      | 'ReadLibraryMissing',
     message: string
   ) {
     super(message)
     this.name = 'PartyOperationError'
   }
+}
+
+/** A problem that is shown on the step without stopping the run, because nothing was changed. */
+export class PartyOperationWarning extends PartyOperationError {
+  public readonly warning = true
 }
 
 const hasMarker = (description: string | undefined): boolean =>
@@ -128,6 +138,11 @@ export const buildNewPartyOperations = (
      * first step then stops before anything is created. Undefined skips the check.
      */
     hasOwnerGroup?: boolean
+    /**
+     * Libraries where the party gets Read when it is created, from the type's
+     * readLibraries. One step each.
+     */
+    readLibraries?: string[]
   },
   context: INewPartyContext = {}
 ): IOperation[] => {
@@ -172,6 +187,24 @@ export const buildNewPartyOperations = (
       }
     }
   ]
+  for (const name of options.readLibraries || []) {
+    ops.push({
+      id: `read-${name}`,
+      label: { action: 'readAccess', target: name },
+      log: { targetType: 'Library', targetUrl: name, principal: groupTitle, role: 'Reader' },
+      run: async () => {
+        const target = await writer.findLibraryByName(name)
+        if (!target) throw new PartyOperationWarning('ReadLibraryMissing', name)
+        const ref: ISecurableRef = { listId: target.id }
+        // Any role there already gives at least Read, so nothing is added.
+        if ((await writer.getRoles(ref, context.groupId)).length > 0) return 'skipped'
+        // Inheritance is broken with copy, so nobody else loses access.
+        if (!(await writer.hasUniqueRoleAssignments(ref))) await writer.breakInheritance(ref)
+        await writer.addRole(ref, context.groupId, 'Reader')
+        return 'done'
+      }
+    })
+  }
   if (!library) return ops
 
   const ref = (): ISecurableRef => ({ listId: context.listId })

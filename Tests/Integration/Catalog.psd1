@@ -344,6 +344,15 @@
             Guards   = @('testsettet')
         }
         @{
+            Id       = 'STAT-PART-02'
+            Level    = 'Static'
+            Title    = 'Samarbeidsparter: lesetilgang per type (readLibraries)'
+            Changes  = 'Ingenting'
+            Expected = 'partyConfig leser readLibraries på typen, Ny part har steget readAccess som advarer med ReadLibraryMissing uten å stoppe, og bibliotekene skjules i tilgangstreet. Jest-testene finnes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
             Id       = 'STAT-F21-01'
             Level    = 'Static'
             Title    = 'Listen på forsiden er middels høy, og siden har ikke kommentarer'
@@ -1146,6 +1155,16 @@
             Changes  = 'Ingenting. Egenskapen settes i redigeringsmodus og lagres ikke.'
             Expected = 'Uten ownLibraryDefault er boksen på. Med false er den av, uten kodefelt og bibliotekrad. Med false og navnet på en part som finnes med eget bibliotek blir den på. På norsk og engelsk.'
             Cleanup  = 'Redigeringen forkastes.'
+            Guards   = @('testsettet')
+            Planned  = $true
+        }
+        @{
+            Id       = 'MAN-PART-06'
+            Level    = 'Manual'
+            Title    = 'Samarbeidsparter: ny konsulent får Lese på SitePages'
+            Changes  = 'Oppretter en part av typen Konsulent med readLibraries «SitePages» på et konsulentprosjekt.'
+            Expected = 'Steget «Gir lesetilgang på SitePages» er Ferdig, gruppen har Lese på Områdesider, og et medlem når Saksoversikt på forsiden før første sak. SitePages vises ikke i tilgangstreet. Et bibliotek som ikke finnes, gir en advarsel uten at kjøringen stopper.'
+            Cleanup  = 'Parten avsluttes med Avslutt part, og tilgangen på SitePages forsvinner med gruppen.'
             Guards   = @('testsettet')
             Planned  = $true
         }

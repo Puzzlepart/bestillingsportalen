@@ -721,6 +721,11 @@ define([], function () {
       "EndedMessage": "{0} is ended.",
       "OpCheckParty": "Checking that {0} is a partner",
       "OpDeleteGroup": "Deleting the group for {0}",
+      "OpReadAccess": "Giving read access on {0}",
+      "StatusWarning": "Warning",
+      "ErrorReadLibraryMissing": "The library "{0}" does not exist on the site, so the partner did not get read access there. The rest is done. Correct readLibraries for the type, or give the access by hand.",
+      "SummaryReadAccess": "Read access",
+      "SummaryReadAccessText": "Read on {0}",
       "ErrorNotAParty": "The group \"{0}\" is not a partner, so it is not deleted.",
       "ErrorOwnerGroupMissing": "The site has no owners group, so the partner group cannot get it as owner. Nothing was created. Ask an administrator to set the site's owners group, and try again."
     }

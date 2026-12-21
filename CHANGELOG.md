@@ -18,6 +18,10 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 - **Samarbeidsparter: eget bibliotek per type**: En type i `partTypes` kan bestemme om «Opprett eget bibliotek» er huket av når eieren starter «Ny part», med `ownLibraryDefault`. Uten innstillingen er boksen huket av som før. Bare `false` slår det av. Fortsetter eieren en part som allerede har eget bibliotek, er boksen alltid huket av, så biblioteksteget ikke hoppes over.
   - **Eksempel for konsulentprosjekter:** [Teknisk referanse](./App-teknisk-referanse.md#eksempel-konsulentprosjekter) har innstillingene som Prosjektportalen-tillegget for konsulentprosjekter bruker, med forklaring.
 
+- **Samarbeidsparter: lesetilgang per type**: En type i `partTypes` kan gi nye parter Lese på bestemte biblioteker med `readLibraries`, for eksempel `SitePages`. «Ny part» får et eget steg per bibliotek. Det bryter arven med kopi hvis biblioteket arver, gir gruppen Lese og hopper over når gruppen har en rolle der fra før. Et bibliotek som ikke finnes, gir en advarsel på steget, og resten fortsetter. Bibliotekene vises ikke i tilgangstreet for parter av typen. Uten innstillingen virker alt som før.
+  - **Konsulentprosjekter:** med `readLibraries: "SitePages"` når en ny konsulent Saksoversikt på forsiden med en gang, ikke først når den første saken er skrevet.
+  - **Avslutt part** fjerner også denne tilgangen, fordi den forsvinner med gruppen.
+
 ### Feilrettinger
 
 - **Samarbeidsparter: område uten eiergruppe**: Hadde området ingen eiergruppe, ble partgruppen opprettet med den som opprettet den som eier, uten melding. Nå stopper «Ny part» i første steg, før noe er opprettet, og sier at området mangler eiergruppe.

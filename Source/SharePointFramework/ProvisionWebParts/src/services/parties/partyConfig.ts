@@ -1,4 +1,4 @@
-import type { IPartyType, PartyRole } from '../../models/IExternalParties'
+import type { IAccessTarget, IPartyType, PartyRole } from '../../models/IExternalParties'
 import { normalizePartyRole } from './accessModel'
 import { normalizePartyIcon } from './partyIcons'
 
@@ -86,6 +86,21 @@ export const splitList = (value: string | undefined): string[] =>
     .map((v) => v.trim())
     .filter(Boolean)
 
+/**
+ * Reads a list of libraries from partTypes JSON: a string split like
+ * splitList, or an array of strings. Anything else gives no libraries.
+ */
+export const parseLibraryList = (value: unknown): string[] => {
+  if (typeof value === 'string') return splitList(value)
+  if (Array.isArray(value)) {
+    return value
+      .filter((v) => typeof v === 'string')
+      .map((v: string) => v.trim())
+      .filter(Boolean)
+  }
+  return []
+}
+
 /** A built-in key or a role name: any text that is not empty. */
 const isPartyRole = (value: unknown): value is PartyRole =>
   typeof value === 'string' && value.trim().length > 0
@@ -129,6 +144,7 @@ export const parsePartTypes = (json: string | undefined): IPartyType[] => {
             : 'Contributor',
           // Only an explicit false turns it off, so a typo keeps the default.
           ownLibraryDefault: t.ownLibraryDefault !== false,
+          readLibraries: parseLibraryList(t.readLibraries),
           icon: normalizePartyIcon(t.icon)
         })
       )
@@ -178,6 +194,29 @@ export const isProtectedLibrary = (
     const value = p.trim().toLowerCase()
     return value === title.toLowerCase() || value === urlName
   })
+}
+
+/**
+ * The snapshot without the given libraries and their folders, matched by
+ * title or URL name like protectedLibraries. Used to keep a type's
+ * readLibraries out of the access tree, so the Read access the party gets
+ * there is not removed by mistake.
+ */
+export const withoutLibraries = <T extends { targets: IAccessTarget[] }>(
+  snapshot: T,
+  libraries: string[] | undefined
+): T => {
+  if (!libraries || libraries.length === 0) return snapshot
+  const hidden = new Set(
+    snapshot.targets
+      .filter((t) => t.kind === 'library' && isProtectedLibrary(t.title, t.key, libraries))
+      .map((t) => t.key)
+  )
+  if (hidden.size === 0) return snapshot
+  return {
+    ...snapshot,
+    targets: snapshot.targets.filter((t) => !hidden.has(t.key) && !hidden.has(t.parentKey))
+  }
 }
 
 /** Web part properties that resolvePartiesConfig reads. */

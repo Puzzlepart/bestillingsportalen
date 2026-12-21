@@ -89,6 +89,20 @@ Describe 'Maler og webdeler' -Tag Static {
         (Get-Content -LiteralPath (Join-Path $parties 'partyOperations.test.ts') -Raw -Encoding utf8) | Should -Match "'OwnerGroupMissing'"
     }
 
+    It 'STAT-PART-02: lesetilgang per type gis i Ny part, og bibliotekene skjules i treet' {
+        $parties = Join-Path $source 'SharePointFramework' 'ProvisionWebParts' 'src' 'services' 'parties'
+        $components = Join-Path $source 'SharePointFramework' 'ProvisionWebParts' 'src' 'components' 'ExternalParties'
+        (Get-Content -LiteralPath (Join-Path $parties 'partyConfig.ts') -Raw -Encoding utf8) | Should -Match 'readLibraries: parseLibraryList\('
+        $operations = Get-Content -LiteralPath (Join-Path $parties 'partyOperations.ts') -Raw -Encoding utf8
+        $operations | Should -Match "action: 'readAccess'"
+        $operations | Should -Match "new PartyOperationWarning\('ReadLibraryMissing'"
+        foreach ($drawer in 'NewPartWizard.tsx', 'GrantDrawer.tsx') {
+            (Get-Content -LiteralPath (Join-Path $components $drawer) -Raw -Encoding utf8) | Should -Match '\bwithoutLibraries\('
+        }
+        (Get-Content -LiteralPath (Join-Path $parties 'partyOperations.test.ts') -Raw -Encoding utf8) | Should -Match "'ReadLibraryMissing'"
+        (Get-Content -LiteralPath (Join-Path $parties 'partyConfig.test.ts') -Raw -Encoding utf8) | Should -Match '\breadLibraries\b'
+    }
+
     It 'STAT-F24-01: tekst fra bestillingen escapes før den settes inn i JSON i Logic Appene' {
         # A Logic App that builds JSON as text with @{...} must escape what the person who ordered
         # typed: a " or a \ or a line break in the title or description makes the JSON invalid.

@@ -43,6 +43,12 @@ export interface IPartyType {
    * with this type. Missing means ticked, as before the setting existed.
    */
   ownLibraryDefault?: boolean
+  /**
+   * Libraries (URL name or title) where a new party of this type gets Read,
+   * for example SitePages so the party reaches the home page. Not shown in
+   * the access tree.
+   */
+  readLibraries?: string[]
   /** Icon (emoji) suggested for new parties of this type. */
   icon?: string
 }

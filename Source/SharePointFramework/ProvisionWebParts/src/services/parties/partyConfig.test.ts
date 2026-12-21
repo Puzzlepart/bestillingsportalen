@@ -1,3 +1,4 @@
+import type { IAccessTarget } from '../../models/IExternalParties'
 import {
   DEFAULT_PART_TYPES,
   guestInvitationLink,
@@ -8,7 +9,8 @@ import {
   resolveGroupPrefix,
   splitList,
   stripGroupPrefix,
-  toServerRelativeUrl
+  toServerRelativeUrl,
+  withoutLibraries
 } from './partyConfig'
 
 describe('splitList', () => {
@@ -44,7 +46,8 @@ describe('parsePartTypes', () => {
         libraryUrl: '{code}',
         folders: [],
         ownLibraryRole: 'Reader',
-        ownLibraryDefault: true
+        ownLibraryDefault: true,
+        readLibraries: []
       }
     ])
     const fromObject = parsePartTypes('{"partTypes":[{"key":"a","label":"A","ownLibraryRole":7}]}')
@@ -58,6 +61,22 @@ describe('parsePartTypes', () => {
         '{"key":"c","label":"C","ownLibraryDefault":false},{"key":"d","label":"D","ownLibraryDefault":"false"}]'
     )
     expect(types.map((t) => t.ownLibraryDefault)).toEqual([true, true, false, true])
+  })
+
+  it('reads readLibraries as a list or an array, and ignores anything else', () => {
+    const types = parsePartTypes(
+      '[{"key":"a","label":"A","readLibraries":"SitePages"},' +
+        '{"key":"b","label":"B","readLibraries":" SitePages ; Delte dokumenter ,"},' +
+        '{"key":"c","label":"C","readLibraries":["SitePages", 3, " "]},' +
+        '{"key":"d","label":"D","readLibraries":true},{"key":"e","label":"E"}]'
+    )
+    expect(types.map((t) => t.readLibraries)).toEqual([
+      ['SitePages'],
+      ['SitePages', 'Delte dokumenter'],
+      ['SitePages'],
+      [],
+      []
+    ])
   })
 
   it('reads the icon a type suggests, and drops one that cannot be stored', () => {
@@ -194,5 +213,48 @@ describe('guestInvitationLink', () => {
     expect(guestInvitationLink('/sites/k/SitePages/Inviter.aspx', undefined)).toBe(
       '/sites/k/SitePages/Inviter.aspx'
     )
+  })
+})
+
+describe('withoutLibraries', () => {
+  const target = (key: string, title: string, kind: 'library' | 'folder', parentKey?: string) =>
+    ({
+      key,
+      title,
+      kind,
+      parentKey,
+      listId: key,
+      listUrl: key,
+      hasUniqueRoleAssignments: false,
+      isProtected: false
+    }) as IAccessTarget
+  const snapshot = {
+    targets: [
+      target('/sites/k/Shared Documents', 'Dokumenter', 'library'),
+      target(
+        '/sites/k/Shared Documents/A',
+        'Dokumenter / A',
+        'folder',
+        '/sites/k/Shared Documents'
+      ),
+      target('/sites/k/Delt', 'Delt', 'library')
+    ],
+    assignments: {},
+    webAssignments: []
+  }
+
+  it('removes the libraries by title or URL name, with their folders', () => {
+    expect(withoutLibraries(snapshot, ['Dokumenter']).targets.map((t) => t.key)).toEqual([
+      '/sites/k/Delt'
+    ])
+    expect(withoutLibraries(snapshot, ['Shared Documents']).targets.map((t) => t.key)).toEqual([
+      '/sites/k/Delt'
+    ])
+  })
+
+  it('returns the snapshot as it is when nothing matches', () => {
+    expect(withoutLibraries(snapshot, [])).toBe(snapshot)
+    expect(withoutLibraries(snapshot, undefined)).toBe(snapshot)
+    expect(withoutLibraries(snapshot, ['SitePages'])).toBe(snapshot)
   })
 })

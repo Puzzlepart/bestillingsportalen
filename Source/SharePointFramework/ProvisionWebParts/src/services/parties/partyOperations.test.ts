@@ -61,6 +61,15 @@ class FakeWriter implements IPartiesWriter {
   public async findLibrary(url: string) {
     return this.libraries.get(url)
   }
+  /** Site libraries found by URL name or title, e.g. SitePages. */
+  public siteLibraries: { id: string; title: string; urlName: string }[] = []
+  public async findLibraryByName(name: string) {
+    const value = name.toLowerCase()
+    const l = this.siteLibraries.find(
+      (s) => s.urlName.toLowerCase() === value || s.title.toLowerCase() === value
+    )
+    return l ? { id: l.id, title: l.title, serverRelativeUrl: `/sites/k/${l.urlName}` } : undefined
+  }
   public async libraryTitleInUse(title: string, exceptUrl: string) {
     return Array.from(this.libraries.entries()).some(
       ([url, l]) => l.title === title && url !== exceptUrl
@@ -160,6 +169,77 @@ const definition = defineNewParty(
 )
 
 describe('buildNewPartyOperations', () => {
+  it("gives the party Read on the type's readLibraries, breaking inheritance with copy first", async () => {
+    const writer = new FakeWriter()
+    writer.siteLibraries = [{ id: 'SP', title: 'Områdesider', urlName: 'SitePages' }]
+    const ops = buildNewPartyOperations(
+      writer,
+      { ...definition, library: undefined },
+      {
+        readLibraries: ['SitePages']
+      }
+    )
+    const first = await runOperations(ops)
+    expect(first.ok).toBe(true)
+    expect(first.states.map((s) => [s.label.action, s.status])).toEqual([
+      ['check', 'done'],
+      ['createGroup', 'done'],
+      ['readAccess', 'done']
+    ])
+    expect(writer.calls).toEqual(['createGroup Kai – Leverandør A', 'break SP', 'add SP:20:Reader'])
+
+    // A second run adds nothing: the party has a role there already.
+    writer.calls = []
+    const second = await runOperations(
+      buildNewPartyOperations(
+        writer,
+        { ...definition, library: undefined },
+        {
+          readLibraries: ['SitePages']
+        }
+      )
+    )
+    expect(second.states[2].status).toBe('skipped')
+    expect(writer.calls).toEqual([])
+  })
+
+  it('finds a read library by title and does not break inheritance that is already broken', async () => {
+    const writer = new FakeWriter()
+    writer.siteLibraries = [{ id: 'SP', title: 'Områdesider', urlName: 'SitePages' }]
+    writer.unique.add('SP')
+    const result = await runOperations(
+      buildNewPartyOperations(
+        writer,
+        { ...definition, library: undefined },
+        {
+          readLibraries: ['Områdesider']
+        }
+      )
+    )
+    expect(result.ok).toBe(true)
+    expect(writer.calls).toEqual(['createGroup Kai – Leverandør A', 'add SP:20:Reader'])
+  })
+
+  it('warns about a read library that does not exist, and goes on with the rest', async () => {
+    const writer = new FakeWriter()
+    writer.siteLibraries = [{ id: 'SP', title: 'Områdesider', urlName: 'SitePages' }]
+    const result = await runOperations(
+      buildNewPartyOperations(writer, definition, { readLibraries: ['Finnesikke', 'SitePages'] })
+    )
+    expect(result.ok).toBe(true)
+    const missing = result.states.find((s) => s.id === 'read-Finnesikke')
+    expect(missing).toEqual(
+      expect.objectContaining({
+        status: 'warning',
+        errorCode: 'ReadLibraryMissing',
+        error: 'Finnesikke'
+      })
+    )
+    expect(result.states.find((s) => s.id === 'read-SitePages').status).toBe('done')
+    expect(result.states.every((s) => s.status !== 'pending' && s.status !== 'failed')).toBe(true)
+    expect(writer.calls).toContain('createLibrary LevAB')
+  })
+
   it('stops before anything is created when the site has no owner group', async () => {
     const writer = new FakeWriter()
     const result = await runOperations(

@@ -115,6 +115,37 @@ export class PartiesProvisioningService implements IPartiesWriter {
     }
   }
 
+  public async findLibraryByName(
+    name: string
+  ): Promise<{ id: string; title: string; serverRelativeUrl: string } | undefined> {
+    type RawList = { Id: string; Title: string; RootFolder: { ServerRelativeUrl: string } }
+    const value = name.trim()
+    if (!value) return undefined
+    // First the URL name, e.g. SitePages, which does not change with the site's language.
+    const byUrl = `${this.site.serverRelativeUrl.replace(/\/$/, '')}/${value}`
+    try {
+      const list = (await this.sp.web
+        .getList(byUrl)
+        .select('Id', 'Title', 'RootFolder/ServerRelativeUrl')
+        .expand('RootFolder')()) as RawList
+      return {
+        id: list.Id,
+        title: list.Title,
+        serverRelativeUrl: list.RootFolder.ServerRelativeUrl
+      }
+    } catch (e) {
+      if (!isNotFound(e)) throw e
+    }
+    const lists = (await this.sp.web.lists
+      .filter(`Title eq ${odataString(value)}`)
+      .select('Id', 'Title', 'RootFolder/ServerRelativeUrl')
+      .expand('RootFolder')()) as RawList[]
+    const list = lists[0]
+    return list
+      ? { id: list.Id, title: list.Title, serverRelativeUrl: list.RootFolder.ServerRelativeUrl }
+      : undefined
+  }
+
   public async libraryTitleInUse(title: string, exceptUrl: string): Promise<boolean> {
     const lists = (await this.sp.web.lists
       .filter(`Title eq ${odataString(title)}`)

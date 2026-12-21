@@ -24,7 +24,8 @@ import {
   planAccessChanges,
   suggestLibraryCode,
   validateLibraryCode,
-  validatePartyName
+  validatePartyName,
+  withoutLibraries
 } from '../../services/parties'
 import { format } from '../../utils/format'
 import { AccessPreview } from './AccessPreview'
@@ -161,18 +162,19 @@ export const NewPartWizard: React.FC = () => {
 
   // The party's own library is the fixed first row in step 2. Kept out of the
   // tree, so a library a stopped run created is not offered a second time.
-  const treeSnapshot = React.useMemo(
-    () =>
-      libraryUrl
-        ? {
-            ...snapshot,
-            targets: snapshot.targets.filter(
-              (t) => t.key.toLowerCase() !== libraryUrl && t.parentKey?.toLowerCase() !== libraryUrl
-            )
-          }
-        : snapshot,
-    [snapshot, libraryUrl]
-  )
+  // The type's readLibraries get Read in their own step, and are kept out of
+  // the tree too, so that access is not taken away by mistake.
+  const treeSnapshot = React.useMemo(() => {
+    const visible = withoutLibraries(snapshot, type?.readLibraries)
+    return libraryUrl
+      ? {
+          ...visible,
+          targets: visible.targets.filter(
+            (t) => t.key.toLowerCase() !== libraryUrl && t.parentKey?.toLowerCase() !== libraryUrl
+          )
+        }
+      : visible
+  }, [snapshot, libraryUrl, type])
 
   const plan = React.useMemo(
     () =>
@@ -212,7 +214,8 @@ export const NewPartWizard: React.FC = () => {
         {
           externalProjectManager: eplRef,
           navigationHeading: config.navigationHeading,
-          hasOwnerGroup: !!site.ownerGroupId
+          hasOwnerGroup: !!site.ownerGroupId,
+          readLibraries: type?.readLibraries
         },
         context
       ),
@@ -290,6 +293,11 @@ export const NewPartWizard: React.FC = () => {
           <h3 className={styles.sectionTitle}>{strings.Parties.SummaryTitle}</h3>
           <dl className={styles.summaryList}>
             <SummaryRow label={strings.Parties.SummaryGroup}>{definition.groupTitle}</SummaryRow>
+            {type?.readLibraries?.length > 0 && (
+              <SummaryRow label={strings.Parties.SummaryReadAccess}>
+                {format(strings.Parties.SummaryReadAccessText, type.readLibraries.join(', '))}
+              </SummaryRow>
+            )}
             {definition.library && (
               <>
                 <SummaryRow label={strings.Parties.SummaryLibrary}>

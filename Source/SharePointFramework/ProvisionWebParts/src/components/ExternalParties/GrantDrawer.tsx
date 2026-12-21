@@ -6,7 +6,8 @@ import {
   accessForPrincipal,
   buildAccessOperations,
   currentDesiredAccess,
-  planAccessChanges
+  planAccessChanges,
+  withoutLibraries
 } from '../../services/parties'
 import { format } from '../../utils/format'
 import { AccessPreview } from './AccessPreview'
@@ -24,10 +25,18 @@ import styles from './ExternalParties.module.scss'
  */
 export const GrantDrawer: React.FC<{ partyId?: number }> = ({ partyId }) => {
   const { data, config, refresh, services, markNeedsRefresh } = useExternalPartiesContext()
-  const { snapshot, externalProjectManager: epl } = data
+  const { externalProjectManager: epl } = data
   const parties = data.rows.filter((r) => !r.party.isExternalProjectManager).map((r) => r.party)
   const [selectedId, setSelectedId] = React.useState<number | undefined>(partyId ?? parties[0]?.id)
   const party = parties.find((p) => p.id === selectedId)
+  // Libraries the party's type gives Read in «Opprett part» are kept out of the tree.
+  const partyType = config.partTypes.find(
+    (t) => t.label.toLowerCase() === (party?.type || '').toLowerCase()
+  )
+  const snapshot = React.useMemo(
+    () => withoutLibraries(data.snapshot, partyType?.readLibraries),
+    [data.snapshot, partyType]
+  )
   const { run, start, reset } = useOperationRun()
 
   const current = React.useMemo(

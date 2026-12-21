@@ -47,6 +47,8 @@ export const operationText = (label: IOperationLabel): string => {
       return format(strings.Parties.OpCheckParty, target)
     case 'deleteGroup':
       return format(strings.Parties.OpDeleteGroup, target)
+    case 'readAccess':
+      return format(strings.Parties.OpReadAccess, target)
     default:
       return target
   }
@@ -57,12 +59,13 @@ export const operationStatusText: Record<OperationStatus, string> = {
   running: strings.Parties.StatusRunning,
   done: strings.Parties.StatusDone,
   skipped: strings.Parties.StatusSkipped,
+  warning: strings.Parties.StatusWarning,
   failed: strings.Parties.StatusFailed
 }
 
 /** The error for a failed step, translated when it has a known code. */
 export const operationErrorText = (state: IOperationState): string | undefined => {
-  if (state.status !== 'failed') return undefined
+  if (state.status !== 'failed' && state.status !== 'warning') return undefined
   switch (state.errorCode) {
     case 'GroupExists':
       return format(strings.Parties.ErrorGroupExists, state.error)
@@ -78,6 +81,8 @@ export const operationErrorText = (state: IOperationState): string | undefined =
       return format(strings.Parties.ErrorNotAParty, state.error)
     case 'OwnerGroupMissing':
       return strings.Parties.ErrorOwnerGroupMissing
+    case 'ReadLibraryMissing':
+      return format(strings.Parties.ErrorReadLibraryMissing, state.error)
     default:
       return state.error
   }

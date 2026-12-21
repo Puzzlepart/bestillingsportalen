@@ -3,7 +3,7 @@ import { errorMessage } from './partyNaming'
 /** What an operation did. A skipped operation found the work already done. */
 export type OperationResult = 'done' | 'skipped'
 
-export type OperationStatus = 'pending' | 'running' | 'done' | 'skipped' | 'failed'
+export type OperationStatus = 'pending' | 'running' | 'done' | 'skipped' | 'warning' | 'failed'
 
 export type OperationAction =
   | 'check'
@@ -19,6 +19,7 @@ export type OperationAction =
   | 'updateNavigationLink'
   | 'checkParty'
   | 'deleteGroup'
+  | 'readAccess'
 
 /** Structured label, formatted by the UI so the services hold no texts. */
 export interface IOperationLabel {
@@ -128,6 +129,15 @@ export const runOperations = async (
     } catch (e) {
       const message = errorMessage(e)
       const code = (e as { code?: unknown })?.code
+      // A warning is shown on the step, and the run goes on: nothing was changed.
+      if ((e as { warning?: unknown })?.warning === true) {
+        update(i, {
+          status: 'warning',
+          error: message,
+          errorCode: typeof code === 'string' ? code : undefined
+        })
+        continue
+      }
       update(i, {
         status: 'failed',
         error: message,
