@@ -483,14 +483,14 @@
             Level    = 'Static'
             Title    = 'Oppgradering med endret Home.aspx'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Forsiden byttes ikke. Resultatet er INFO med kommandoen som bytter den.'
+            Expected = 'Siden lages og blir forside, selv om Home.aspx er endret. Resultatet for forsiden er OK.'
             Cleanup  = 'Ingen'
             Guards   = @('#104')
         }
         @{
             Id       = 'STAT-FP-03'
             Level    = 'Static'
-            Title    = 'Oppgradering med urørt Home.aspx og visningen fra før'
+            Title    = 'Oppgradering med visningen fra før'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Den eksisterende visningen brukes, og forsiden byttes.'
             Cleanup  = 'Ingen'
@@ -519,7 +519,7 @@
             Level    = 'Static'
             Title    = 'Siden finnes, men visningen er slettet'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Ingenting endres. Siden er Kept, og visningen gir WARNING med FrontPage.ps1 -IsUpgrade.'
+            Expected = 'Ingenting endres: siden er forside fra før. Siden er Kept, og visningen gir WARNING med FrontPage.ps1 -IsUpgrade.'
             Cleanup  = 'Ingen'
             Guards   = @('#104')
         }
@@ -609,7 +609,7 @@
             Level    = 'Static'
             Title    = 'En endret side med eldre design beholdes'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'En side med eldre design som er endret på området (versjon 2.0), står urørt. INFO sier at -Replace bytter den ut.'
+            Expected = 'En side med eldre design som er endret på området (versjon 2.0), og som er forside, står urørt. INFO sier at -Replace bytter den ut.'
             Cleanup  = 'Ingen'
             Guards   = @('#110')
         }
@@ -630,6 +630,33 @@
             Expected = 'Når gruppen ikke finnes, lenker teksten til user.aspx, med INFO. Siden lages likevel.'
             Cleanup  = 'Ingen'
             Guards   = @('#110')
+        }
+        @{
+            Id       = 'STAT-FP-14'
+            Level    = 'Static'
+            Title    = 'Oppgradering med en annen side som forside'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Siden lages og blir forside i stedet for siden området hadde som forside. Resultatet for forsiden er OK.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-15'
+            Level    = 'Static'
+            Title    = 'Siden finnes fra før og er ikke forside'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Siden blir forside uten å bli skrevet over: Set-PnPHomePage er det eneste kallet, og siden er Kept.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
+        }
+        @{
+            Id       = 'STAT-FP-16'
+            Level    = 'Static'
+            Title    = 'FrontPage.ps1 -WhatIf når siden finnes'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Ingenting endres. Forsiden gir INFO om at siden blir forside.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#104')
         }
 
         # ------------------------------------------------------------------

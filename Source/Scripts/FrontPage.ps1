@@ -16,11 +16,11 @@
     1. Texts      The texts for the site's language, or English for a language
                   FrontPage.psd1 does not have.
 
-    2. Page there If the page is already there, nothing is changed: not the page, not the
-                  view, not the front page. A page is never overwritten or made again, so
-                  the changes made to it on the site stay. The script only checks that the
-                  view the list web part on the page shows is still in the list (by id, so
-                  a view that was only renamed is fine).
+    2. Page there If the page is already there, neither the page nor the view is changed.
+                  A page is never overwritten or made again, so the changes made to it on
+                  the site stay. The script checks that the view the list web part on the
+                  page shows is still in the list (by id, so a view that was only renamed
+                  is fine), and makes the page the front page (step 6).
 
                   The one exception is a page in an older design (Layouts in FrontPage.psd1)
                   that is still at version 1.0: FrontPage.ps1 published it and no one has
@@ -47,10 +47,10 @@
                   page is never made again. So a page that misses one goes to the recycle
                   bin, with a WARNING. The view stays, and the next run makes the page.
 
-    6. Front page Without -IsUpgrade, a new installation: the new page becomes the front
-                  page. With -IsUpgrade only if the front page is Home.aspx and Home.aspx is
-                  as SharePoint made it - its four web parts and no text. Otherwise the
-                  front page is left as it is, with an INFO on how to change it.
+    6. Front page The page becomes the front page: on a new installation, on an upgrade,
+                  and when the page was there before. Only the front page setting changes:
+                  Home.aspx, or the page that was the front page, is left as it is. A page
+                  that is not there - it could not be made - does not become the front page.
 
     Returns one object per result, with Component, Status (OK, INFO, WARNING or FAILED) and
     Detail. deploy.ps1 puts them in its report.
@@ -59,14 +59,13 @@
     PnP connection to the provisioning site (Connect-PnPOnline ... -ReturnConnection).
 
 .PARAMETER IsUpgrade
-    The site was there before this deployment. The new page then becomes the front page
-    only if Home.aspx is the front page and has not been changed. Use it whenever you run
-    the script on its own, so a front page the site has chosen stays.
+    The site was there before this deployment. It no longer changes anything: the page
+    becomes the front page either way. Kept so deploy.ps1 and the commands in the
+    documentation still run.
 
 .PARAMETER Replace
     Replace the page even if it has been edited on the site: it goes to the recycle bin,
-    with the changes made to it, and is made again from FrontPage.xml. The front page is
-    not changed, because the address stays the same.
+    with the changes made to it, and is made again from FrontPage.xml at the same address.
 
 .PARAMETER TemplateFolder
     The folder with FrontPage.xml. Default: ..\Templates, next to this folder.
@@ -208,34 +207,16 @@ function MissingWebParts($Page) {
     }
 }
 
-# Home.aspx as SharePoint made it: exactly its four web parts, and no text. A Home.aspx
-# that cannot be read counts as changed, so the front page is left as it is.
-function HomeIsUntouched {
-    $homePage = try { GetPage 'Home.aspx' } catch { $null }
-    if ($null -eq $homePage) { return $false }
-    if (@($homePage.Controls | Where-Object { IsText $_ }).Count -gt 0) { return $false }
-    $found = @($homePage.Controls | ForEach-Object { NormalizeId $_.WebPartId } | Where-Object { $_ } | Sort-Object -Unique)
-    $expected = @($manifest.DefaultHomeWebParts | ForEach-Object { NormalizeId $_ } | Sort-Object -Unique)
-    ($found -join ',') -eq ($expected -join ',')
-}
-
+# The page is always the front page, also on an upgrade and when it was there before. Only
+# the front page setting changes: the page that was the front page is left as it is.
 function SetFrontPage {
     $current = "$(Get-PnPHomePage -Connection $SiteConnection)".TrimStart('/')
     if ($current -ieq $pageUrl) {
         AddResult 'front page' 'OK' "$pageUrl is the front page"
         return
     }
-    $command = "Set-PnPHomePage -RootFolderRelativeUrl $pageUrl"
-    if ($IsUpgrade) {
-        $reason = if ($current -ine 'SitePages/Home.aspx') { "the front page is $current, not SitePages/Home.aspx" }
-        elseif (-not (HomeIsUntouched)) { 'Home.aspx is not as SharePoint made it: it has other web parts, or text, or could not be read' }
-        if ($reason) {
-            AddResult 'front page' 'INFO' "Left as $current, because $reason. To make $pageUrl the front page, connect to the site and run: $command"
-            return
-        }
-    }
     if (-not $cmdlet.ShouldProcess($current, "Make $pageUrl the front page")) {
-        AddResult 'front page' 'INFO' "Would be changed from $current to $pageUrl$(if ($IsUpgrade) { ': Home.aspx is as SharePoint made it' })"
+        AddResult 'front page' 'INFO' "Would be changed from $current to $pageUrl"
         return
     }
     Set-PnPHomePage -RootFolderRelativeUrl $pageUrl -Connection $SiteConnection
@@ -269,9 +250,7 @@ if ($null -ne $oldPage) {
         $replaceReason = "it has design $oldDesign, and no one has edited it (version 1.0)"
     }
     else {
-        $current = "$(Get-PnPHomePage -Connection $SiteConnection)".TrimStart('/')
-        $frontPageText = if ($current -ieq $pageUrl) { 'it is the front page' } else { "the front page is $current" }
-        AddResult 'page' 'OK' "Kept: $pageUrl exists and is never overwritten ($frontPageText)"
+        AddResult 'page' 'OK' "Kept: $pageUrl exists and is never overwritten"
         if ($oldDesign -ne $design) {
             $what = if ($null -eq $oldDesign) { 'a layout of its own' } else { "design $oldDesign" }
             AddResult 'design' 'INFO' "$pageUrl keeps $what, because it has been edited on the site (version $version). To get design $design, run FrontPage.ps1 -IsUpgrade -Replace: it moves the page to the recycle bin, with the changes made to it, and makes it again"
@@ -279,6 +258,7 @@ if ($null -ne $oldPage) {
         if (@(MissingViews $oldPage).Count -gt 0) {
             AddResult 'view' 'WARNING' $manifest.ViewGoneMessage
         }
+        SetFrontPage
         return $results
     }
 }

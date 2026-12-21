@@ -249,13 +249,13 @@ Kjør det uten `-WhatIf` bare rett før du anvender malen selv. Ellers mangler l
 
 ## Forsiden: ny side, og `Home.aspx` blir stående
 
-Fra 1.3.0 lager `deploy.ps1` siden `SitePages/Bestillingsportalen.aspx` etter SPFx-pakkene. Ved oppgradering blir den forside bare hvis forsiden er `Home.aspx`, og `Home.aspx` er slik SharePoint laget den: webdelene Nyheter, Områdeaktivitet, Hurtigkoblinger og Dokumentbibliotek, og ingen tekst. Har dere endret `Home.aspx` eller valgt en annen forside, blir forsiden stående. Oppsummeringen viser da en `INFO` med kommandoen for å bytte:
+Fra 1.3.0 lager `deploy.ps1` siden `SitePages/Bestillingsportalen.aspx` etter SPFx-pakkene. Siden blir alltid forside, også ved oppgradering og når den finnes fra før. En side som finnes, blir ikke skrevet over. Bare innstillingen for forside endres.
+
+`Home.aspx` blir aldri endret eller slettet. Det gjelder også siden som var forside før oppgraderingen. Vil dere ha en annen side som forside, setter dere den igjen etter hver oppgradering:
 
 ```powershell
-Set-PnPHomePage -RootFolderRelativeUrl SitePages/Bestillingsportalen.aspx
+Set-PnPHomePage -RootFolderRelativeUrl SitePages/<side>.aspx
 ```
-
-`Home.aspx` blir aldri endret eller slettet. Malen setter heller ikke lenger forsiden tilbake til `Home.aspx` ved hver oppgradering.
 
 Siden og visningen «Enkel visning» i `Provisioning Requests` lages én gang. Ikke slett visningen: listen «Siste bestillinger» på forsiden bruker den.
 

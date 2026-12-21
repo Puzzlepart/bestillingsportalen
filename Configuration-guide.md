@@ -281,10 +281,9 @@ Dere kan gi visningen nytt navn eller endre den. Ikke slett den. Er den slettet,
 
 ### Når blir siden forside?
 
-- **Ny installasjon:** Siden blir forside.
-- **Oppgradering, eller `deploy.ps1` mot et område som fantes fra før:** Siden blir forside bare hvis forsiden er `Home.aspx`, og `Home.aspx` er slik SharePoint laget den. Det vil si at den bare har webdelene Nyheter, Områdeaktivitet, Hurtigkoblinger og Dokumentbibliotek, og ingen tekst. Ellers står forsiden som før, og oppsummeringen viser en `INFO` med kommandoen for å bytte.
+Siden blir alltid forside: ved ny installasjon, ved oppgradering og når `deploy.ps1` kjøres mot et område som fantes fra før. Finnes siden fra før, blir den ikke skrevet over. Bare innstillingen for forside endres.
 
-`Home.aspx` blir aldri endret eller slettet. Slik gjør du den nye siden til forside, eller `Home.aspx` til forside igjen:
+`Home.aspx` blir aldri endret eller slettet. Vil dere ha `Home.aspx` som forside, må dere sette den igjen etter hver oppgradering. Slik gjør du den nye siden til forside, eller `Home.aspx` til forside igjen:
 
 ```powershell
 $site = Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/bestillingsportalen -ClientId <pnpAppId> -Interactive -ReturnConnection

@@ -7,6 +7,14 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 ### Viktig før oppgradering
 
 - **Typer uten ekstern deling ber ikke lenger om ekstern deling**: Med `EnableExternalSharingByDefault` = `true` ba bestillinger av typer med `External Sharing` = No likevel om ekstern deling, og områdene fikk ekstern deling. Nå ber disse bestillingene ikke om det. Skal en type ha ekstern deling, setter dere `External Sharing` til Yes på typen i `Provisioning Types`. Se Feilrettinger nedenfor.
+- **`Bestillingsportalen.aspx` blir alltid forside**: Oppgraderingen gjør `SitePages/Bestillingsportalen.aspx` til forside, også når dere har valgt en annen side som forside. Siden selv blir ikke endret. Vil dere ha en annen forside, setter dere den igjen etter oppgraderingen. Se Forbedringer nedenfor.
+
+### Forbedringer
+
+- **`Bestillingsportalen.aspx` blir alltid forside**: Til nå ble siden forside ved oppgradering bare når forsiden var `Home.aspx`, og `Home.aspx` var slik SharePoint laget den. Fantes siden fra før, ble forsiden aldri byttet. Nå gjør `FrontPage.ps1` siden til forside hver gang den kjører: ved ny installasjon, ved oppgradering og når siden finnes fra før.
+  - **Siden blir ikke skrevet over:** En side som finnes, blir stående som den er. Bare innstillingen for forside endres. `Home.aspx` og siden som var forside, blir ikke endret eller slettet.
+  - **`-IsUpgrade`** har ingen virkning lenger. Parameteren godtas fortsatt, så `deploy.ps1` og kommandoene i dokumentasjonen virker som før.
+  - **En annen forside** må settes igjen med `Set-PnPHomePage` etter hver oppgradering. Se [Når blir siden forside?](./Configuration-guide.md#når-blir-siden-forside).
 
 ### Feilrettinger
 

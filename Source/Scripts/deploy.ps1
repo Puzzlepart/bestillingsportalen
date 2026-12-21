@@ -1052,8 +1052,7 @@ function ConfigureSharePointSite {
 # page that is already there is only checked. A failure here is recorded and the rest of the
 # deployment goes on.
 #
-# On a site this run did not create - an upgrade, or a deployment over an existing site -
-# the new page becomes the front page only if Home.aspx is still as SharePoint made it.
+# The page is always made the front page, also on an upgrade and when it was there before.
 function ConfigureFrontPage {
     $skipReason = if ($SkipSharepointSite) { '-SkipSharepointSite' }
     elseif ($parameters.skipApplySPOTemplate.Value) { 'skipApplySPOTemplate is set in the parameter file' }
