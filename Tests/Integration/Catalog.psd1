@@ -245,6 +245,24 @@
             Guards   = @('F10', '#100')
         }
         @{
+            Id       = 'STAT-USER-01'
+            Level    = 'Static'
+            Title    = 'Eiere og medlemmer slås opp på påloggingsnavnet'
+            Changes  = 'Ingenting'
+            Expected = 'Get_owner_user_profile og Get_member_user_profile slår opp brukeren på påloggingsnavnet fra Claims når det er en membership-claim, og bruker Email bare ellers. En bruker med en annen e-postadresse enn påloggingsnavnet blir da funnet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#124')
+        }
+        @{
+            Id       = 'STAT-USER-02'
+            Level    = 'Static'
+            Title    = 'Feil i oppslaget av eiere og medlemmer gir Space Creation Failed'
+            Changes  = 'Ingenting'
+            Expected = 'Feilstegene for Loop_through_Owners og Loop_through_Members leser feilmeldingen fra iterasjonen som feilet, ikke fra outputs på handlingen, som er en tabell i en Foreach.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#124')
+        }
+        @{
             Id       = 'STAT-F09-01'
             Level    = 'Static'
             Title    = 'Gruppeområde velger mal ut fra internnavnet'
@@ -465,14 +483,14 @@
             Level    = 'Static'
             Title    = 'Oppgradering med endret Home.aspx'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Forsiden byttes ikke. Resultatet er INFO med kommandoen som bytter den.'
+            Expected = 'Siden lages og blir forside, selv om Home.aspx er endret. Resultatet for forsiden er OK.'
             Cleanup  = 'Ingen'
             Guards   = @('#104')
         }
         @{
             Id       = 'STAT-FP-03'
             Level    = 'Static'
-            Title    = 'Oppgradering med urørt Home.aspx og visningen fra før'
+            Title    = 'Oppgradering med visningen fra før'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Den eksisterende visningen brukes, og forsiden byttes.'
             Cleanup  = 'Ingen'
@@ -501,7 +519,7 @@
             Level    = 'Static'
             Title    = 'Siden finnes, men visningen er slettet'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Ingenting endres. Siden er Kept, og visningen gir WARNING med FrontPage.ps1 -IsUpgrade.'
+            Expected = 'Ingenting endres: siden er forside fra før. Siden er Kept, og visningen gir WARNING med FrontPage.ps1 -IsUpgrade.'
             Cleanup  = 'Ingen'
             Guards   = @('#104')
         }
@@ -591,7 +609,7 @@
             Level    = 'Static'
             Title    = 'En endret side med eldre design beholdes'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'En side med eldre design som er endret på området (versjon 2.0), står urørt. INFO sier at -Replace bytter den ut.'
+            Expected = 'En side med eldre design som er endret på området (versjon 2.0), og som er forside, står urørt. INFO sier at -Replace bytter den ut.'
             Cleanup  = 'Ingen'
             Guards   = @('#110')
         }
@@ -612,6 +630,33 @@
             Expected = 'Når gruppen ikke finnes, lenker teksten til user.aspx, med INFO. Siden lages likevel.'
             Cleanup  = 'Ingen'
             Guards   = @('#110')
+        }
+        @{
+            Id       = 'STAT-FP-14'
+            Level    = 'Static'
+            Title    = 'Oppgradering med en annen side som forside'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Siden lages og blir forside i stedet for siden området hadde som forside. Resultatet for forsiden er OK.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#125')
+        }
+        @{
+            Id       = 'STAT-FP-15'
+            Level    = 'Static'
+            Title    = 'Siden finnes fra før og er ikke forside'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Siden blir forside uten å bli skrevet over: Set-PnPHomePage er det eneste kallet, og siden er Kept.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#125')
+        }
+        @{
+            Id       = 'STAT-FP-16'
+            Level    = 'Static'
+            Title    = 'FrontPage.ps1 -WhatIf når siden finnes'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Ingenting endres. Forsiden gir INFO om at siden blir forside.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#125')
         }
 
         # ------------------------------------------------------------------
@@ -915,6 +960,28 @@
             Tags     = @('Disruptive')
             Minutes  = 2
             Source   = 'resultater 1.3.0, F10 punkt 3'
+        }
+        @{
+            Id       = 'PROV-USER-01'
+            Level    = 'Provisioning'
+            Title    = 'En eier med en annen e-postadresse enn påloggingsnavnet blir funnet'
+            Changes  = 'Bestiller en gruppe der eieren har en annen e-postadresse enn påloggingsnavnet, og en der eieren er en gjest.'
+            Expected = 'Begge bestillingene blir Space Created, og eieren står som eier av gruppen.'
+            Cleanup  = 'Gruppene og bestillingene slettes.'
+            Guards   = @('#124')
+            Planned  = $true
+            Source   = 'PR #124: testtenanten trenger en bruker med en annen e-postadresse enn påloggingsnavnet'
+        }
+        @{
+            Id       = 'PROV-USER-02'
+            Level    = 'Provisioning'
+            Title    = 'En eier eller et medlem som ikke finnes, gir Space Creation Failed med årsak'
+            Changes  = 'Bestiller en gruppe med en eier, og en med et medlem, som er slettet fra Entra ID etter at bestillingen ble lagt inn.'
+            Expected = 'Begge bestillingene blir Space Creation Failed, og StatusReason har feilmeldingen fra oppslaget. Ingen gruppe blir opprettet.'
+            Cleanup  = 'Bestillingene slettes.'
+            Guards   = @('#124')
+            Planned  = $true
+            Source   = 'PR #124: krever en bruker som kan slettes mens bestillingen venter'
         }
         @{
             Id       = 'PROV-TW-01'

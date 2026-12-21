@@ -18,7 +18,7 @@ Følgende steg har automatisk feilhåndtering:
 
 1. **Validate_DefaultTeamSettings** - Kontroll av innstillingen `DefaultTeamSettings` før noe opprettes. Gjelder bare bestillinger som blir team. Se [Teams-innstillinger for nye team](Teams-templates.md#teams-innstillinger-for-nye-team-defaultteamsettings)
 2. **Check_if_space_exists** - Sjekk om området allerede eksisterer
-3. **Loop_through_Members** / **Loop_through_Owners** - Oppslag av medlemmer og eiere i Entra ID (feiler typisk med 404 hvis en bruker er slettet)
+3. **Loop_through_Members** / **Loop_through_Owners** - Oppslag av medlemmer og eiere i Entra ID, på påloggingsnavnet fra feltet `Claims` (feiler typisk med 404 hvis en bruker er slettet). `StatusReason` får feilmeldingen fra iterasjonen som feilet
 4. **Check_space_type** - Validering og provisjonering basert på områdetype
 5. **Process_Owners_and_Members** - Prosessering av eiere og medlemmer
 6. **Process_Team** - Oppsett av Team-innstillinger

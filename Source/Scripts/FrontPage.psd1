@@ -2,8 +2,8 @@
 # Templates/FrontPage.xml. See FrontPage.ps1 and 'Forsiden' in Configuration-guide.md.
 @{
     # The page the template makes, in Site Pages. It is made once and never overwritten -
-    # except a page in an older design that no one has changed, see Layouts. Home.aspx is
-    # never changed.
+    # except a page in an older design that no one has changed, see Layouts. It is always
+    # made the front page, also when it was there before. Home.aspx is never changed.
     PageName            = 'Bestillingsportalen.aspx'
 
     # The design FrontPage.xml makes, and the layout of each design: '<section type>:
@@ -33,16 +33,6 @@
         QuickLinks = 'c70391ea-0b10-4ee9-b2b4-006d3fcad0cd'
     }
     RequiredCounts      = @{ Text = 4; Order = 1; List = 1; QuickLinks = 2 }
-
-    # The web parts on SharePoint's own Home.aspx of a new group site: News, Site activity,
-    # Quick links and Document library. On an upgrade the new page becomes the front page
-    # only if Home.aspx is the front page and still has exactly these, and no text.
-    DefaultHomeWebParts = @(
-        '8c88f208-6c77-4bdb-86a0-0c47b4316588'
-        'eb95c819-ab8f-4689-bd03-0c2d65d47b1f'
-        'c70391ea-0b10-4ee9-b2b4-006d3fcad0cd'
-        'f92bf067-bc19-489e-a556-7fe95f508720'
-    )
 
     # The view the list web part on the page shows: the newest requests first. It sorts by
     # ID, which is always indexed, so it also works on a list with more than 5 000 items.
