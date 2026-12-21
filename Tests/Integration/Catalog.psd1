@@ -638,7 +638,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Siden lages og blir forside i stedet for siden området hadde som forside. Resultatet for forsiden er OK.'
             Cleanup  = 'Ingen'
-            Guards   = @('#104')
+            Guards   = @('#125')
         }
         @{
             Id       = 'STAT-FP-15'
@@ -647,7 +647,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Siden blir forside uten å bli skrevet over: Set-PnPHomePage er det eneste kallet, og siden er Kept.'
             Cleanup  = 'Ingen'
-            Guards   = @('#104')
+            Guards   = @('#125')
         }
         @{
             Id       = 'STAT-FP-16'
@@ -656,7 +656,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Ingenting endres. Forsiden gir INFO om at siden blir forside.'
             Cleanup  = 'Ingen'
-            Guards   = @('#104')
+            Guards   = @('#125')
         }
 
         # ------------------------------------------------------------------
