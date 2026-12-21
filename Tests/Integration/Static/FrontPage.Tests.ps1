@@ -35,7 +35,7 @@ Describe 'FrontPage.ps1' -Tag Static {
             }
             [pscustomobject]@{ Controls = $controls.ToArray() }
         }
-        function New-FpHome { [pscustomobject]@{ Controls = @($manifest.DefaultHomeWebParts | ForEach-Object { New-FpWebPart $_ }) } }
+        function New-FpHome { [pscustomobject]@{ Controls = @() } }
 
         # The site as the fakes see it, and what they were asked to do
         $fp = @{}
@@ -114,15 +114,15 @@ Describe 'FrontPage.ps1' -Tag Static {
         @($r.All | Where-Object Status -ne 'OK') | Should -BeNullOrEmpty
     }
 
-    It 'STAT-FP-02: oppgradering med endret Home.aspx bytter ikke forside' {
+    It 'STAT-FP-02: oppgradering med endret Home.aspx gjør siden til forside' {
         $fp.Pages['Home.aspx'].Controls += [FpFakeText]::new()
         $r = Invoke-FrontPage @{ IsUpgrade = $true }
-        $r.Calls | Should -Not -Match 'Set-PnPHomePage'
-        $r.Front.Status | Should -Be 'INFO'
-        $r.Front.Detail | Should -Match "Set-PnPHomePage -RootFolderRelativeUrl SitePages/$([regex]::Escape($manifest.PageName))"
+        $r.Calls | Should -Match "Set-PnPHomePage SitePages/$([regex]::Escape($manifest.PageName))$"
+        $r.Front.Status | Should -Be 'OK'
+        $r.Front.Detail | Should -Match '^Changed from SitePages/Home\.aspx '
     }
 
-    It 'STAT-FP-03: oppgradering med urørt Home.aspx bruker visningen som finnes' {
+    It 'STAT-FP-03: oppgradering bruker visningen som finnes' {
         $fp.Views.Add([pscustomobject]@{ Id = [guid]$fpViewId; Title = 'Enkel visning'; PersonalView = $false })
         $r = Invoke-FrontPage @{ IsUpgrade = $true }
         $r.Calls | Should -Match "^Invoke view=$fpViewId title=Bestillingsportalen;Set-PnPHomePage"
@@ -148,6 +148,7 @@ Describe 'FrontPage.ps1' -Tag Static {
 
     It 'STAT-FP-06: siden finnes, men visningen er borte' {
         $fp.Pages[$manifest.PageName] = New-FpPage ([guid]::NewGuid())
+        $fp.Home = "SitePages/$($manifest.PageName)"
         $r = Invoke-FrontPage @{ IsUpgrade = $true }
         $fp.Calls.Count | Should -Be 0
         $r.Page.Detail | Should -Match '^Kept'
@@ -195,6 +196,7 @@ Describe 'FrontPage.ps1' -Tag Static {
         $fp.Views.Add([pscustomobject]@{ Id = [guid]$fpViewId; Title = 'Enkel visning'; PersonalView = $false })
         $fp.Pages[$manifest.PageName] = New-FpPage $fpViewId -Design ($manifest.Design - 1)
         $fp.PageVersion = '2.0'
+        $fp.Home = "SitePages/$($manifest.PageName)"
         $r = Invoke-FrontPage @{ IsUpgrade = $true }
         $fp.Calls.Count | Should -Be 0
         $r.Page.Detail | Should -Match '^Kept'
@@ -215,5 +217,33 @@ Describe 'FrontPage.ps1' -Tag Static {
         $fp.RequestersText | Should -Match "<a href='https://contoso\.sharepoint\.com/sites/bestillingsportalen/_layouts/15/user\.aspx'>Bestillingsportalen-bestillere</a>"
         ($r.All | Where-Object Component -eq 'requesters group').Status | Should -Be 'INFO'
         $r.Page.Status | Should -Be 'OK'
+    }
+
+    It 'STAT-FP-14: oppgradering med en annen side som forside gjør siden til forside' {
+        $fp.Home = 'SitePages/Startside.aspx'
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $r.Calls | Should -Match "Set-PnPHomePage SitePages/$([regex]::Escape($manifest.PageName))$"
+        $r.Front.Status | Should -Be 'OK'
+        $r.Front.Detail | Should -Match '^Changed from SitePages/Startside\.aspx '
+    }
+
+    It 'STAT-FP-15: siden finnes fra før og blir forside uten å bli skrevet over' {
+        $fp.Views.Add([pscustomobject]@{ Id = [guid]$fpViewId; Title = 'Enkel visning'; PersonalView = $false })
+        $fp.Pages[$manifest.PageName] = New-FpPage $fpViewId
+        $fp.PageVersion = '2.0'
+        $r = Invoke-FrontPage @{ IsUpgrade = $true }
+        $r.Calls | Should -Be "Set-PnPHomePage SitePages/$($manifest.PageName)"
+        $r.Page.Detail | Should -Match '^Kept'
+        $r.Front.Status | Should -Be 'OK'
+        $r.Front.Detail | Should -Match '^Changed from SitePages/Home\.aspx '
+    }
+
+    It 'STAT-FP-16: -WhatIf på en side som finnes, sier at den blir forside' {
+        $fp.Views.Add([pscustomobject]@{ Id = [guid]$fpViewId; Title = 'Enkel visning'; PersonalView = $false })
+        $fp.Pages[$manifest.PageName] = New-FpPage $fpViewId
+        $r = Invoke-FrontPage @{ IsUpgrade = $true; WhatIf = $true }
+        $fp.Calls.Count | Should -Be 0
+        $r.Front.Status | Should -Be 'INFO'
+        $r.Front.Detail | Should -Match "^Would be changed from SitePages/Home\.aspx to SitePages/$([regex]::Escape($manifest.PageName))$"
     }
 }
