@@ -146,11 +146,11 @@ Deretter, med `EnableNoScript` garantert i `finally`:
 
 `WaitForHubSiteDesign` gjør at bestillingen ikke får `Space Created` før hubens områdemal er kjørt på området. Når området kobles til huben, legger SharePoint malen i en kø. Steget gjør dette:
 
-1. Det sjekker køen med en gang, og så hvert 15. sekund i inntil to minutter. Malen er ferdig når en kjøring er registrert og ingen oppgave står i kø.
+1. Det sjekker køen med en gang, og så hvert 15. sekund i inntil to minutter. Malen er ferdig når en ny kjøring er registrert etter hubtilknytningen og ingen oppgave står i kø.
 2. Er malen ikke kjørt da, fjerner steget køoppgaven for dette området og denne malen, og kjører malen direkte. Det prøver inntil tre ganger.
 3. Er malen Prosjektportalens «Prosjektområde», kontrollerer steget at oppsettsveiviseren ligger på området nøyaktig én gang. Den legges på hvis den mangler, og ekstra instanser fjernes.
 
-Steget er `Skipped` når området ikke kobles til en hub, og når huben ikke har noen områdemal. Det er `Failed` når malen ikke lar seg kjøre, når en handling i malen feilet, eller når veiviseren ikke kom på plass. Årsaken står i `StatusReason`. `ApplySiteDesign` er noe annet: det steget legger på malen fra bestillingen på nytt etter en PnP-mal.
+Steget er `Skipped` når området ikke kobles til en hub, og når huben ikke har noen områdemal. Det er `Failed` når malen ikke lar seg kjøre, når en handling i malen feilet, eller når veiviseren ikke kom på plass. Årsaken står i `StatusReason`. `ApplySiteDesign` er noe annet: det steget legger på malen fra bestillingen på nytt etter en PnP-mal. Har huben malen «Prosjektområde», kontrollerer også `ApplySiteDesign` at veiviseren ligger på området bare én gang.
 
 ### Feilhåndteringsflyt
 

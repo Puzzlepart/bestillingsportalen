@@ -335,6 +335,24 @@
             Guards   = @('#30', '#131')
         }
         @{
+            Id       = 'STAT-HSD-12'
+            Level    = 'Static'
+            Title    = 'En tidligere kjøring av hubens mal'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Kjøringer fra før hubtilknytningen teller ikke, så steget venter på en ny. Kan de ikke leses, kobles området til huben likevel.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#131')
+        }
+        @{
+            Id       = 'STAT-HSD-13'
+            Level    = 'Static'
+            Title    = 'ApplySiteDesign etter hubens mal'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Når huben har malen Prosjektområde, kontrolleres oppsettsveiviseren igjen etter ApplySiteDesign, og en ekstra instans fjernes. For andre huber røres den ikke.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#131')
+        }
+        @{
             Id       = 'STAT-F10-03'
             Level    = 'Static'
             Title    = 'ProcessProvisionRequest skriver Graph-feilen i StatusReason'

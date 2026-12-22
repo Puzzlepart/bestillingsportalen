@@ -75,6 +75,10 @@ $script:errorMessages = @()
 $script:stepResults = @()
 $script:currentStepSkipReason = $null
 
+# Handed from JoinOrRegisterHubSite to WaitForHubSiteDesign, and from there to ApplySiteDesign
+$script:runsBeforeHubJoin = @()
+$script:hubHasSetupWizard = $false
+
 # Connect helpers. Each step connects to the context it needs rather than relying on
 # whatever the previous step happened to leave behind - tenant-admin cmdlets such as
 # Set-PnPTenantSite used to be called while the connection pointed at the site itself.
@@ -434,6 +438,16 @@ function JoinOrRegisterHubSite {
             throw "Hub site with id '$hubSiteId' was not found in the tenant."
         }
 
+        # The logic app may already have applied the same design as the hub's, from the
+        # request. WaitForHubSiteDesign must not take that run for the one the join starts.
+        # Not worth failing the join for: without the list, any run of the design counts.
+        try {
+            $script:runsBeforeHubJoin = @(Get-PnPSiteDesignRun -WebUrl $siteUrl | ForEach-Object { "$($_.Id)" })
+        }
+        catch {
+            Write-Output "Could not read the site design runs before joining the hub: $($_.Exception.Message)"
+        }
+
         Add-PnPHubSiteAssociation -Site $siteUrl -HubSite $hubSite.SiteUrl
         Write-Output "Finished joining hub site"
         return
@@ -520,7 +534,7 @@ function Set-SingleSetupWizard {
 
     $count = @(Get-SetupWizardAction).Count
     if ($count -ne 1) {
-        throw "expected one instance on the site, but found $count instances"
+        throw "Expected one setup wizard on the site, but found $count instances"
     }
 }
 
@@ -562,7 +576,7 @@ function WaitForHubSiteDesign {
     $actions = $null
     $ranDirectly = $false
 
-    # Done means that a run is registered AND nothing is queued. An empty queue on its own
+    # Done means that a run is registered since the site was joined to the hub AND nothing is queued. An empty queue on its own
     # can also be a task that has not been queued yet.
     Write-Output "Waiting for SharePoint to run the hub's site design '$($design.Title)'"
     $delaySeconds = 15
@@ -570,7 +584,7 @@ function WaitForHubSiteDesign {
     for ($check = 1; $check -le $maxChecks; $check++) {
         if ($check -gt 1) { Start-Sleep -Seconds $delaySeconds }
         try {
-            $run = Get-PnPSiteDesignRun -WebUrl $siteUrl | Where-Object { "$($_.SiteDesignId)" -eq $hubDesignId } | Select-Object -First 1
+            $run = Get-PnPSiteDesignRun -WebUrl $siteUrl | Where-Object { "$($_.SiteDesignId)" -eq $hubDesignId -and "$($_.Id)" -notin $script:runsBeforeHubJoin } | Select-Object -First 1
             $queued = @(Get-PnPSiteDesignTask -WebUrl $siteUrl | Where-Object { "$($_.SiteDesignId)" -eq $hubDesignId })
             if ($null -ne $run -and $queued.Count -eq 0) {
                 $actions = @(Get-PnPSiteDesignRunStatus -Run $run)
@@ -622,9 +636,11 @@ function WaitForHubSiteDesign {
 
     # Checked also when the design failed, so the site is as usable as it can be.
     if ($design.Title -eq $projectSiteDesignTitle) {
+        $script:hubHasSetupWizard = $true
         if ($ranDirectly) {
             # The queued task may already have been running when it was removed. The design
-            # then runs twice and leaves two wizards, so let such a run finish first.
+            # then runs twice and leaves two wizards, so let such a run finish first. A fixed
+            # pause, because SharePoint does not show whether a removed task is still running.
             Write-Output "Waiting 30 seconds in case the site design was also running from the queue"
             Start-Sleep -Seconds 30
         }
@@ -916,6 +932,11 @@ function ApplySiteDesign {
     Write-Output "Applying site design $siteDesignId"
     Invoke-PnPSiteDesign -Identity $siteDesignId -WebUrl $siteUrl
     Write-Output "Finished applying site design"
+
+    # If this is the hub's design too, it has just added the setup wizard once more.
+    if ($script:hubHasSetupWizard) {
+        Set-SingleSetupWizard
+    }
 }
 
 function SetMetadata {

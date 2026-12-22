@@ -129,7 +129,7 @@ Describe 'ConfigureSpace: WaitForHubSiteDesign' -Tag Static {
         Import-Module (Join-Path $root 'BP.TestKit.psm1') -Force
         $runbook = Join-Path $root '..' '..' 'Source' 'Runbooks' 'ConfigureSpace.ps1'
         $workaround = Join-Path $root '..' '..' 'Source' 'Scripts' 'provisioning-workaround' 'New-PPSiteWithLanguageRetry.ps1'
-        $text = Get-BpScriptText -Path $runbook -Variable 'projectSiteDesignTitle', 'setupWizard' -Function 'Set-SpaceCreationFailed', 'Skip-Step', 'Invoke-Step', 'Get-FailedSiteDesignAction', 'Get-SetupWizardAction', 'Set-SingleSetupWizard', 'WaitForHubSiteDesign'
+        $text = Get-BpScriptText -Path $runbook -Variable 'projectSiteDesignTitle', 'setupWizard' -Function 'Set-SpaceCreationFailed', 'Skip-Step', 'Invoke-Step', 'Get-FailedSiteDesignAction', 'Get-SetupWizardAction', 'Set-SingleSetupWizard', 'JoinOrRegisterHubSite', 'WaitForHubSiteDesign', 'ApplySiteDesign'
         . ([scriptblock]::Create($text))
 
         # Names the runbook does not use. The fakes run inside its functions, so a name like
@@ -232,6 +232,7 @@ Describe 'ConfigureSpace: WaitForHubSiteDesign' -Tag Static {
         $hubSiteId = $testHub
         $script:stepResults = @([pscustomobject]@{ Step = 'JoinOrRegisterHubSite'; Status = 'Succeeded'; Detail = $null })
         $script:errorMessages = @(); $script:hasErrors = $false; $script:currentStepSkipReason = $null
+        $script:runsBeforeHubJoin = @(); $script:hubHasSetupWizard = $false
         # As default: the design ran from the queue before the first check, and all is well
         $sp = @{
             Context = ''; Connects = 0; Output = @()
@@ -381,6 +382,52 @@ Describe 'ConfigureSpace: WaitForHubSiteDesign' -Tag Static {
         $sp.Sleeps | Should -Not -Contain 30
         $sp.Added.Count | Should -Be 0
         @($sp.Log | Where-Object { $_ -match 'wizard' }).Count | Should -Be 0
+    }
+
+    It 'STAT-HSD-12: en kjøring av samme mal fra før tilknytningen regnes ikke som hubens' {
+        # The logic app has applied the same design to the site already, as the request's own
+        $earlier = [pscustomobject]@{ Id = [guid]::NewGuid(); SiteDesignId = [guid]$testDesign }
+        $sp.Joined = $false
+        function Add-PnPHubSiteAssociation($Site, $HubSite) { Assert-Context admin; $sp.Joined = $true; $sp.Polls = 0 }
+        function Get-PnPSiteDesignRun([string]$WebUrl) {
+            Assert-Context admin
+            $sp.Polls++
+            $earlier
+            if ($sp.Joined -and $sp.Polls -ge 3) { [pscustomobject]@{ Id = [guid]::NewGuid(); SiteDesignId = [guid]$testDesign } }
+        }
+        & { $ErrorActionPreference = 'Stop'; Invoke-Step 'JoinOrRegisterHubSite' } | Out-Null
+        $script:stepResults[-1].Status | Should -Be 'Succeeded' -Because $script:stepResults[-1].Detail
+        $sp.Joined | Should -BeTrue
+        $r = Invoke-TestStep
+        $r.Status | Should -Be 'Succeeded' -Because $r.Detail
+        @($sp.Sleeps) | Should -Be @(15, 15)
+        $sp.Direct | Should -Be 0
+
+        # Runs that cannot be read before the join do not stop the join
+        $sp.Joined = $false
+        function Get-PnPSiteDesignRun { throw 'The operation has timed out' }
+        & { $ErrorActionPreference = 'Stop'; Invoke-Step 'JoinOrRegisterHubSite' } | Out-Null
+        $script:stepResults[-1].Status | Should -Be 'Succeeded' -Because $script:stepResults[-1].Detail
+        $sp.Joined | Should -BeTrue
+    }
+
+    It 'STAT-HSD-13: ApplySiteDesign etterpå gir ikke dobbel oppsettsveiviser' {
+        $applyPnPTemplateEnabled = $true; $siteDesignId = $testDesign
+        function Invoke-PnPSiteDesign($Identity, $WebUrl) { Assert-Context admin; $sp.Direct++; $sp.Wizards += New-Wizard 'again' 5 }
+        (Invoke-TestStep).Status | Should -Be 'Succeeded'
+        & { $ErrorActionPreference = 'Stop'; Invoke-Step 'ApplySiteDesign' } | Out-Null
+        $script:stepResults[-1].Status | Should -Be 'Succeeded' -Because $script:stepResults[-1].Detail
+        $sp.Direct | Should -Be 1
+        @($sp.Wizards.Id) | Should -Be @('w1')
+
+        # Another hub: ApplySiteDesign does not touch the wizard
+        $sp.DesignTitle = 'Avdelingsområde'; $sp.Wizards = @()
+        $script:hubHasSetupWizard = $false
+        (Invoke-TestStep).Status | Should -Be 'Succeeded'
+        function Invoke-PnPSiteDesign { $sp.Direct++ }
+        & { $ErrorActionPreference = 'Stop'; Invoke-Step 'ApplySiteDesign' } | Out-Null
+        $sp.Direct | Should -Be 2
+        $sp.Added.Count | Should -Be 0
     }
 
     It 'STAT-HSD-11: steget står rett etter JoinOrRegisterHubSite' {
