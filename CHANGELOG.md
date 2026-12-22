@@ -21,6 +21,14 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **Oppgradering:** Listen, innstillingene og den nye Logic Appen `ProcessGuestRemoval` kommer bare når PnP-malen anvendes, det vil si når du svarer `y` på spørsmålet om å anvende malen. Se [Oppgradere: Fjerning av gjester](./Upgrade.md#fjerning-av-gjester-ny-liste-og-logic-app).
   - **Mer informasjon:** Se [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester) og [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
 
+### Feilrettinger
+
+- **Bestillingen ble meldt ferdig før hubens områdemal var lagt på**: Den som åpnet et nytt prosjektområde med en gang, kunne få SharePoints vanlige malvelger i stedet for oppsettsveiviseren i Prosjektportalen. SharePoint legger hubens områdemal i en kø når området kobles til huben, og ingenting ventet på køen. `ConfigureSpace` har nå steget `WaitForHubSiteDesign` rett etter `JoinOrRegisterHubSite`. Bestillingen får `Space Created`, og bestilleren får e-post, først når malen er kjørt. Se [Steg som kjøres](./Error-handling.md#steg-som-kjøres).
+  - **Køen henger:** Er malen ikke kjørt etter to minutter, fjerner steget køoppgaven for området og kjører malen direkte.
+  - **Oppsettsveiviseren:** Er malen Prosjektportalens «Prosjektområde», kontrollerer steget at veiviseren ligger på området nøyaktig én gang.
+  - **Feil i malen:** Lar malen seg ikke kjøre, eller feiler en handling i den, får bestillingen `Space Creation Failed` med årsaken i `StatusReason`. Før ble slike bestillinger meldt som ferdige.
+  - **Hvem det gjelder:** Bare områder som kobles til en hub med områdemal. Andre bestillinger tar like lang tid som før.
+
 ## 1.3.1 - 21.12.2026
 
 ### Viktig før oppgradering
