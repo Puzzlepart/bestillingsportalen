@@ -242,7 +242,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'WaitForHubSiteDesign blir Skipped uten å koble til SharePoint når JoinHub er av, området selv er en hub, hub-ID-en er tom eller JoinOrRegisterHubSite feilet.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-02'
@@ -251,7 +251,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Steget blir Skipped uten å vente når SiteDesignId er tom eller tom GUID, og når malen er slettet i tenanten.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-03'
@@ -260,7 +260,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Steget sjekker en gang uten å vente, og går videre.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-04'
@@ -269,7 +269,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Tom kø uten kjøring, og kjøring med oppgave i kø, er ikke ferdig. En feil under sjekken feiler ikke steget. Ny sjekk hvert 15. sekund.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-05'
@@ -278,7 +278,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Etter to minutter fjernes bare køoppgaven for dette området og denne malen, og malen kjøres direkte. Veiviseren kontrolleres 30 sekunder etterpå.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-06'
@@ -287,7 +287,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Tre forsøk. Lykkes det tredje, er steget Succeeded. Ellers er det Failed med malen og den siste feilen, og veiviseren legges på likevel.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-07'
@@ -296,7 +296,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Veiviseren legges på med de samme verdiene som i New-PPSiteWithLanguageRetry.ps1. Går ikke det, er steget Failed med årsaken.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-08'
@@ -305,7 +305,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Den med lavest Sequence beholdes, og resten fjernes, også på områdesamlingen. Er det fortsatt flere, er steget Failed.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-09'
@@ -314,7 +314,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Steget er Failed og navngir handlingene som feilet, både fra køen (OutcomeCode) og ved direkte kjøring (Outcome). NoOp og SucceededWithException er ikke feil.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-10'
@@ -323,7 +323,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Malen kjøres, men oppsettsveiviseren leses, legges på eller fjernes ikke.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-HSD-11'
@@ -332,7 +332,7 @@
             Changes  = 'Ingenting'
             Expected = 'WaitForHubSiteDesign står rett etter JoinOrRegisterHubSite i configurationSteps.'
             Cleanup  = 'Ingen'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'STAT-F10-03'
@@ -902,7 +902,7 @@
             Changes  = 'Ingenting utover PROV-HUB-01, som lager området. Hoppes over når HubSiteId ikke er satt, eller når huben ikke har noen områdemal.'
             Expected = 'Områdemalen har en registrert kjøring og ingen oppgave i kø. Er malen Prosjektområde, ligger oppsettsveiviseren på området nøyaktig én gang.'
             Cleanup  = 'Se PROV-HUB-01.'
-            Guards   = @('#30')
+            Guards   = @('#30', '#131')
         }
         @{
             Id       = 'PROV-NAME-01'
