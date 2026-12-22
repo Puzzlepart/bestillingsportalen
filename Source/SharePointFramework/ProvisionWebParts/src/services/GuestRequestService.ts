@@ -66,6 +66,24 @@ export class GuestRequestService {
       .top(500)()) as IGuestRequest[]
   }
 
+  /** Requests for one guest on every site. */
+  public async getForGuest(email: string): Promise<IGuestRequest[]> {
+    // Without an e-mail address there is nothing to search for.
+    if (!email) return []
+    const pages = this.sp.web.lists
+      .getByTitle(this.listTitle)
+      .items.select(...SELECT)
+      .expand(...EXPAND)
+      .filter(`Title eq '${email.replace(/'/g, "''")}'`)
+      .orderBy('Created', false)
+      .top(2000)
+    const requests: IGuestRequest[] = []
+    for await (const page of pages) {
+      requests.push(...(page as IGuestRequest[]))
+    }
+    return requests
+  }
+
   public async createMany(
     guests: IGuestInput[],
     siteUrl: string,
