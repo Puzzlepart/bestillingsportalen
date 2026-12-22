@@ -552,8 +552,8 @@ Slik slår du det på: sett `Value` på både `EnableGuestRemoval` og `EnableGue
 `Guest Removals` er loggen over hvem som fjernet hvem. Med Bidra kunne brukerne endret og slettet sine egne elementer. Derfor lager `deploy.ps1` tillatelsesnivået **Legg til uten å endre**, som er Lese pluss Legg til elementer, og bruker det på listen:
 
 - **Første gang** får listen egne tillatelser med en kopi av områdets. Bidra og Rediger byttes ut med det nye nivået. De som kan legge til elementer i `Guest Requests`, får også nivået, blant dem bestillergruppen.
-- **Senere** tar skriptet bare bort rettigheter til å endre loggen. Det gir ingen ny tilgang.
-- **Eierne og medlemmene av området og tjenestekontoen** beholder sin tilgang og kan endre loggen.
+- **Senere** tar skriptet bare bort rettigheter til å endre loggen. Det gir ikke brukerne ny tilgang. Unntaket er når ingen har nivået på listen, for eksempel fordi den første kjøringen feilet. Da får brukerne det nå.
+- **Eierne og medlemmene av området og tjenestekontoen** beholder sin tilgang og kan endre loggen. Er ikke tjenestekontoen administrator for områdesamlingen, får den Rediger på listen. Uten det kan ikke Logic Appen skrive resultatet.
 
 Resultatet står i oppsummeringen på linjen `Guest Removals: users add items but do not change them`. Står den som `WARNING`, viser teksten hva du må sjekke:
 

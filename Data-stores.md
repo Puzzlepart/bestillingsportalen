@@ -103,7 +103,7 @@ Denne listen er både kø og logg for fjerning av gjester. `InviteGuests`-webdel
 
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
-| Title | Single line of text | E-postadressen til gjesten, eller navnet når adressen mangler. |
+| Title | Single line of text | E-postadressen til gjesten, eller UPN-en når adressen mangler. Må stemme med kontoen i `GuestUserId`, ellers avvises fjerningen. |
 | GuestUserId | Text | Brukernavnet (UPN) eller objekt-ID-en til gjesten i Entra ID. |
 | GuestName | Text | Navnet på gjesten. |
 | SiteUrl | Text | URL til området gjesten fjernes fra. |

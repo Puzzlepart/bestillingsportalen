@@ -196,7 +196,7 @@ Når du prøver på nytt, opprettes en ny forespørsel. Den gamle mislykkede for
 
 ## Fjerne gjester fra et område
 
-Har organisasjonen slått på fjerning av gjester, viser webdelen **Gjesteinvitasjon** også listen «Gjester med tilgang». Bare eiere av området ser listen og kan fjerne gjester.
+Har organisasjonen slått på fjerning av gjester, viser webdelen **Gjesteinvitasjon** også listen «Gjester med tilgang». Bare eiere av området ser listen og kan fjerne gjester. Listen kan også være skjult på siden du står på.
 
 ### Se gjestene på området
 
@@ -208,7 +208,7 @@ Listen viser gjestene på området, også de som ikke er invitert med webdelen. 
 | Delt innhold                                               | Gjesten har også en delingslenke til en fil eller mappe.                                                     |
 | Delt innhold eller tidligere tilgang                       | Gjesten er kjent på området, men webdelen finner ingen gruppe.                                               |
 | Microsoft 365-gruppe, delt innhold eller tidligere tilgang | Som over, på et område med Microsoft 365-gruppe. Webdelen kan ikke se hvem som er medlem av gruppen.         |
-| Ingen kjent tilgang                                        | Gjesten er borte fra området, men den siste fjerningen ble ikke fullført.                                    |
+| Se resultatet                                              | Den siste fjerningen ble ikke fullført. Resultatet på raden sier hva som gjenstår.                           |
 
 Gjester som er lagt til i Teams, vises først når de har åpnet området. Listen vises ikke på underområder.
 
@@ -225,6 +225,10 @@ Gjester som er lagt til i Teams, vises først når de har åpnet området. Liste
 | **Fra hele området**                                    | Gjesten fjernes fra alle grupper på området og mister direkte tillatelser. Delingslenker kan være unntatt, se [under](#dette-kan-være-igjen-når-gjesten-er-fjernet). Kontoen slettes ikke. |
 | **Fra hele virksomheten**                               | Gjesten fjernes fra alle kjente områder, og kontoen slettes. Valget vises bare når organisasjonen har slått det på.          |
 
+*Kjente områder* er områdene Bestillingsportalen har invitert gjesten til. Slettes kontoen, slutter den å virke overalt, også på områder og i apper Bestillingsportalen ikke kjenner til.
+
+Dialogen viser adressen til gjesten. Se at det er riktig person før du fjerner.
+
 Raden viser «Fjernes …» til resultatet er klart. Det kan ta noen minutter. Du kan lukke siden imens.
 
 ### Slik leser du resultatet
@@ -233,7 +237,7 @@ Raden viser «Fjernes …» til resultatet er klart. Det kan ta noen minutter. D
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fjernet              | Tilgangen du valgte, er borte. Teksten sier fra om annen tilgang vi vet at gjesten fortsatt har.                                                                                                                                  |
 | Delvis fjernet       | Noe av tilgangen er igjen eller kunne ikke kontrolleres, eller kontoen ble ikke slettet. Teksten sier hva. Velg **Prøv igjen** hvis knappen vises. Står det «Kontakt administrator.» til slutt, må en administrator gjøre resten. |
-| Fjerningen mislyktes | Fjerningen ble avvist eller stoppet, eller fikk ikke svar innen en time. Gjesten kan fortsatt ha tilgang. Les teksten, og velg **Prøv igjen** eller kontakt administrator.                                                        |
+| Fjerningen mislyktes | Fjerningen ble avvist eller stoppet, eller fikk ikke svar innen en time. Gjesten kan fortsatt ha tilgang. Les teksten, og velg **Prøv igjen** eller kontakt administrator. Står det `does not match the guest account`, stemte ikke adressen med kontoen, og ingenting er fjernet. Kontakt da administrator.                                                        |
 
 Er gjesten borte fra området, men fjerningen ikke fullført, blir raden stående i 30 dager. **Fjernede gjester** under listen viser alle fjerninger på området: hvem som ble fjernet, av hvem, når og med hvilket resultat.
 
@@ -242,7 +246,9 @@ Er gjesten borte fra området, men fjerningen ikke fullført, blir raden ståend
 - **«Alle med lenken»-lenker.** De er ikke knyttet til en person. Slett lenken på filen eller mappen.
 - **Personlige delingslenker.** Det er ikke bekreftet at de slutter å virke, særlig lenker gjesten ikke har åpnet. Er innholdet følsomt, slett lenken på filen eller mappen også.
 - **Tilgang via en annen gruppe i Entra ID.** Resultatet sier hvilken gruppe det gjelder.
-- **Fellestilgang for gjester.** Noen organisasjoner gir alle gjester tilgang til et fellesområde. Den beholdes så lenge gjesten kan ha tilgang til andre områder.
+- **Områder som er delt med alle.** Er området delt med «Alle», kan gjesten fortsatt ha tilgang. Resultatet sier fra.
+- **Invitasjoner under behandling.** Er gjesten nettopp invitert til området, kan invitasjonen gi tilgangen tilbake. Resultatet sier fra. Fjern gjesten på nytt når invitasjonen er ferdig.
+- **Fellestilgang for gjester.** Noen organisasjoner gir alle gjester tilgang til et fellesområde. Den beholdes så lenge gjesten kan ha eller få tilgang til andre områder.
 
 ### Når blir kontoen slettet?
 

@@ -80,10 +80,13 @@ Eiere kan fjerne gjester når `EnableGuestRemoval` er `true`, og få slettet gje
 | Kontroll | Oppsett | Hvorfor |
 |--|--|--|
 | Eierskap | `RemoveGuestFromSite` fjerner bare gjester fra et område som den som opprettet elementet, eier. | Runbooken har full kontroll over alle områder. Alle som kan legge til elementer i `Guest Removals`, styrer hva et element inneholder. |
+| Riktig gjest | `RemoveGuestFromSite` krever at tittelen på elementet er en adresse til kontoen i `GuestUserId`. Webdelen bygger listen bare på elementer Logic Appen har behandlet, eller som brukeren selv har opprettet. | Et forfalsket element kunne ellers vise én gjest og få eieren til å fjerne en annen. |
 | Av og på | Runbooken leser innstillingene selv. | Å skjule valget i webdelen er ikke tilgangskontroll. |
 | Bare gjester | Runbooken krever `userType` = `Guest` i Entra ID. | Interne brukere kan aldri fjernes. |
 | Sletting av konto | Runbooken kontrollerer, og Logic Appen sletter. Er noe usikkert, beholdes kontoen. | Kontoen kan være i bruk på områder eieren ikke eier. |
 | Logg | Sluttbrukerne har **Legg til uten å endre** på `Guest Removals`. | Den som fjerner en gjest, skal ikke kunne endre eller slette sporet. |
+
+**Alle som kan endre listen `Provisioning Request Settings`, kan slå på sletting av kontoer.** Hold derfor kretsen av eiere og medlemmer på Bestillingsportalen-området liten.
 
 Eierne og medlemmene av Bestillingsportalen-området og tjenestekontoen kan endre loggen. Alle kontrollene, og vilkårene for å slette en konto, står i [Teknisk referanse](./App-teknisk-referanse.md#fjerning-av-gjester).
 
@@ -96,6 +99,7 @@ Denne tilgangen blir ikke fjernet:
 - «Alle med lenken»-lenker. De er ikke knyttet til en person og kan ikke stoppes for én gjest.
 - Tilgang via en annen gruppe i Entra ID. Resultatet blir `PartiallyRemoved` med navnet på gruppen.
 - Delte kanaler i Teams. De har egne medlemmer.
+- Tilgang gitt til «Alle». Resultatet sier fra når området er delt slik.
 
 Webdelen viser ikke disse gjestene:
 

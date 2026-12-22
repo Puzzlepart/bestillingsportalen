@@ -589,6 +589,8 @@ Ellers er webdelen som før, uten feilmelding. Innstillingene leses uten cache, 
 - **`Guest Requests`** gir firma, «Invitert» og «Invitert av», og hvem som er invitert til Microsoft 365-gruppen. Inviterte gjester som ikke står i brukerlisten ennå, vises også.
 - **`Guest Removals`** gir resultatet av fjerningene. En gjest som er borte fra området, men der den siste fjerningen ikke er fullført, har en rad i 30 dager.
 
+Alle som kan bestille, kan skrive elementer i begge listene, også om områder og gjester de ikke har noe med å gjøre. Radene, resultatet og **Prøv igjen** bygger derfor bare på elementer som sist er endret av en annen enn den som opprettet dem, eller som brukeren selv har opprettet. På et element som er behandlet, er det Logic Appen som har endret det sist. En fjerning en annen eier har bedt om, vises derfor på raden først når den er ferdig. «Fjernede gjester» viser alle elementene.
+
 Webdelen leser ikke medlemmene i Microsoft 365-gruppen, fordi det krever en ny Graph-tillatelse. En gjest som er lagt til i Teams og aldri har åpnet området, vises derfor ikke.
 
 #### Flyten ved fjerning
@@ -643,9 +645,12 @@ Runbooken stoler ikke på elementet, av samme grunn som `AddGuestToSite`. Den le
 | Den som opprettet elementet, eier området | Samme eierkontroll som i `AddGuestToSite`, se [Kontroll på serversiden](#kontroll-på-serversiden). |
 | Målområdet er et vanlig område | Ikke OneDrive, SharePoint-administrasjonssenteret, en app-katalog, Bestillingsportalen-området eller et underområde. |
 | Brukeren er gjest | `userType` er `Guest` i Entra ID. Interne brukere kan aldri fjernes. |
+| Tittelen er gjesten | `Title` er en adresse til kontoen: `mail`, en av `otherMails`, UPN-en eller adressen UPN-en er laget av. En gjest som er invitert med et alias, godtas også når aliaset er `Title` på et element i `Guest Requests` med status `Invited`, riktig `GuestId` og en annen `Editor` enn `Author`. Ellers avvises fjerningen med `does not match the guest account`. Uten denne kontrollen kunne et forfalsket element vise én gjest og få eieren til å fjerne en annen. |
 | Gruppen kan velges | Gruppen i `SPGroupName` finnes på området. Gruppene SharePoint selv lager for delingslenker og begrenset tilgang, avvises. |
 
 En avvist fjerning får status `Failed` med årsaken i `ResultMessage`. Da er ingenting fjernet.
+
+Finnes ikke kontoen lenger i Entra ID, kan ikke gjesten kontrolleres. Runbooken fjerner da ingenting. Den svarer `Removed` når området ikke har noen bruker med innloggingen eller adressen til gjesten, og ellers `PartiallyRemoved` med henvisning til administrator. Det gjelder bare når Graph svarer at brukeren ikke finnes. Andre feil i oppslaget gir `Failed`.
 
 #### Den felles gjestegruppen
 
@@ -654,15 +659,18 @@ Er `guestEntraGroup` satt, legges alle inviterte gjester i en felles gruppe. Med
 - Gjesten har tilgang til et annet område i `Guest Requests` med status `Invited`. Runbooken sjekker tilgangen på området, ikke bare i listen.
 - Gjesten er med i en annen Microsoft 365-gruppe.
 - Et av områdene, eller gruppene til gjesten, kunne ikke leses.
+- En invitasjon til gjesten er under behandling, til dette området eller et annet. Det er elementer i `Guest Requests` med status `Pending` og `GuestId` eller en adresse til gjesten. Et element som har vært `Pending` i mer enn et døgn, regnes som forlatt.
 - Noe av tilgangen til området er ikke fjernet.
 
-Resultatet sier da at gjesten fortsatt har fellestilgang, og hvorfor. Det hindrer ikke status `Removed`. Med omfangene `SPGroup` og `M365Group` vurderer ikke runbooken gruppen. Ett unntak: er `guestEntraGroup` områdets egen Microsoft 365-gruppe, fjernes gjesten fra den når eieren velger `M365Group` eller `Site` der.
+Resultatet sier da at gjesten fortsatt har fellestilgang, og hvorfor. Det hindrer ikke status `Removed`. Med omfangene `SPGroup` og `M365Group` vurderer ikke runbooken gruppen. Er gjesten i gruppen bare via en annen gruppe, kan ikke runbooken gjøre noe med det, og resultatet henviser til administrator. Ett unntak: er `guestEntraGroup` områdets egen Microsoft 365-gruppe, fjernes gjesten fra den når eieren velger `M365Group` eller `Site` der.
 
 #### Når kontoen kan slettes
 
 Runbooken gjør alle kontrollene før den fjerner noe. Kontoen slettes bare når alt dette stemmer:
 
-- Eieren eier alle de kjente områdene gjesten har tilgang til. Kjente områder er de som står i `Guest Requests` med status `Invited`. Alle må kunne kontrolleres.
+- Eieren eier alle de kjente områdene gjesten har tilgang til. Kjente områder er de som står i `Guest Requests` med status `Invited`. Alle må kunne kontrolleres, og ingen av dem kan være et område runbooken aldri behandler, for eksempel OneDrive eller Bestillingsportalen-området.
+- Gruppene til gjesten kunne leses, og `guestEntraGroup` viser til nøyaktig én gruppe når den er satt.
+- Ingen invitasjon til gjesten er under behandling, se [over](#den-felles-gjestegruppen).
 - Eieren eier alle Microsoft 365-gruppene gjesten er med i, eller områdene de hører til.
 - Gjesten er ikke med i noen annen gruppe i Entra ID enn den felles gjestegruppen. Medlemskap via en annen gruppe teller. En dynamisk gruppe, for eksempel «alle gjester», stopper derfor også slettingen.
 - Ingen annen gjestebruker på områdene har samme e-postadresse.
@@ -685,6 +693,11 @@ Runbooken skriver resultatet som JSON etter `##RESULT##` på siste utdatalinje. 
 | `Removed` | Tilgangen er lest tilbake og er borte. |
 | `PartiallyRemoved` | Noe er igjen eller kunne ikke kontrolleres, eller kontoen ble ikke slettet. |
 | `Failed` | Fjerningen ble avvist, jobben stoppet, eller den ga ikke noe resultat. |
+
+Meldingen starter med adressen til kontoen som ble behandlet, så eieren ser hvem det gjelder. Den sier også fra om dette, uten at det endrer statusen:
+
+- En invitasjon til området er under behandling og kan gi tilgangen tilbake.
+- Området er delt med «Alle» (`c:0(.s|true`). Det gjelder omfangene `Site` og `Account`. «Alle unntatt eksterne brukere» omfatter ikke gjester og gir ingen melding.
 
 Slutter `ResultMessage` med «Kontakt administrator.», kan ikke et nytt forsøk hjelpe. Webdelen viser da ikke **Prøv igjen**. Knappen lager et nytt element, og det gamle blir stående som logg.
 
