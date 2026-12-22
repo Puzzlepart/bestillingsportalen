@@ -8,6 +8,11 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 - **Teams admin center avviste Teams-appen**: Opplastingen av `bestillingsportalen-teams-app.zip` feilet. Meldingen sa at `validDomains` ikke kan ha jokertegn i vertsnavnet, og ikke domener organisasjonen ikke styrer. Manifestet hadde standardlisten fra SPFx: `*.sharepoint.com`, `*.login.microsoftonline.com`, `*.sharepoint-df.com` og fire domener organisasjonen ikke styrer. Nå har `validDomains` bare to domener: tenantens egen SharePoint-adresse og `login.microsoftonline.com`. `deploy.ps1` setter inn adressen fra `spoTenantName` i parameterfilen. Publiseringen via Graph sender den samme zip-en.
   - **Zip-en er ikke lenger med i installasjonspakken:** Den må ha tenantens egen adresse, så `deploy.ps1` lager den ved hver kjøring, i samme mappe som før. Med `-SkipSPFxDeploy` lages ingen zip. Se [Teams-appen](./Deployment-guide.md#teams-appen).
+- **Bestillingen ble meldt ferdig før hubens områdemal var lagt på**: Den som åpnet et nytt prosjektområde med en gang, kunne få SharePoints vanlige malvelger i stedet for oppsettsveiviseren i Prosjektportalen. SharePoint legger hubens områdemal i en kø når området kobles til huben, og ingenting ventet på køen. `ConfigureSpace` har nå steget `WaitForHubSiteDesign` rett etter `JoinOrRegisterHubSite`. Bestillingen får `Space Created`, og bestilleren får e-post, først når malen er kjørt. Se [Steg som kjøres](./Error-handling.md#steg-som-kjøres).
+  - **Køen henger:** Er malen ikke kjørt etter to minutter, fjerner steget køoppgaven for området og kjører malen direkte.
+  - **Oppsettsveiviseren:** Er malen Prosjektportalens «Prosjektområde», kontrollerer steget at veiviseren ligger på området nøyaktig én gang.
+  - **Feil i malen:** Lar malen seg ikke kjøre, eller feiler en handling i den, får bestillingen `Space Creation Failed` med årsaken i `StatusReason`. Før ble slike bestillinger meldt som ferdige.
+  - **Hvem det gjelder:** Bare områder som kobles til en hub med områdemal. Andre bestillinger tar like lang tid som før.
 
 ## 1.3.1 - 21.12.2026
 
