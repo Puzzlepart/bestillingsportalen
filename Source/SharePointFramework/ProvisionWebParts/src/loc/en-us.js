@@ -240,7 +240,7 @@ define([], function () {
       "FromOrganization": "From the whole organization",
       "GroupText": "{0} is taken out of {1}, but keeps any other access to the site.",
       "StillInText": "{0} is still in {1}.",
-      "SiteText": "{0} is removed from every group on the site and loses access to files and folders that are shared directly. The account is not deleted.",
+      "SiteText": "{0} is removed from every group on the site and loses access to files and folders that are shared directly. Sharing links may still work. Delete the link on the file if the content is sensitive. The account is not deleted.",
       "AccountText": "{0} loses all access in the organization, and the account is deleted. An administrator can restore it for 30 days.",
       "OtherSitesHeader": "Known sites {0} also loses access to",
       "OtherSitesLoading": "Loading known sites …",
@@ -251,7 +251,7 @@ define([], function () {
       "TakesMinutes": "This can take a few minutes.",
       "SendFailed": "We do not know if the request was sent. Reload the page before you try again.",
       "HistoryLabel": "Removed guests",
-      "AccessNone": "No known access",
+      "AccessSeeResult": "See the result",
       "TeamsHint": "Guests added in Teams only appear after they have opened the site.",
       "Unanswered": "The removal has not been answered. Try again, or contact an administrator."
     },

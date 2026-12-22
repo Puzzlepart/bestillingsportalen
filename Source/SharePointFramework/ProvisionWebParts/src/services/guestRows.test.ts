@@ -1,6 +1,11 @@
 import type { IGuestRemoval } from '../models/IGuestRemoval'
 import type { IGuestRequest } from '../models/IGuestRequest'
-import { buildGuestRows as buildRowsAt, findOtherSites, type IGuestRow } from './guestRows'
+import {
+  buildGuestRows as buildRowsAt,
+  findOtherSites as findSitesAs,
+  getGuestAddress,
+  type IGuestRow
+} from './guestRows'
 import type { IGuestSiteUser } from './GuestAccessService'
 
 const SITE = 'https://contoso.sharepoint.com/sites/alfa'
@@ -16,12 +21,26 @@ const user = (over: Partial<IGuestSiteUser> = {}): IGuestSiteUser => ({
   ...over
 })
 
+const ME = 7
+const STRANGER = 8
+const LOGIC_APP = 99
+// Written by the Logic App last, as every item it has handled.
+const HANDLED = { Author: { Id: STRANGER, Title: 'Per' }, Editor: { Id: LOGIC_APP } }
+/** Written by somebody else, and by nobody after them. */
+const FORGED = { Author: { Id: STRANGER, Title: 'Per' }, Editor: { Id: STRANGER } }
+
 const NOW = Date.parse('2026-06-15T10:00:00Z')
 const buildGuestRows = (
   users: IGuestSiteUser[],
   requests: IGuestRequest[],
   removals: IGuestRemoval[]
-): IGuestRow[] => buildRowsAt(users, requests, removals, NOW)
+): IGuestRow[] => buildRowsAt(users, requests, removals, NOW, ME)
+const findOtherSites = (
+  row: IGuestRow,
+  siteUrl: string,
+  requests: IGuestRequest[],
+  removals: IGuestRemoval[]
+): { title: string; url: string }[] => findSitesAs(row, siteUrl, requests, removals, ME)
 
 let nextId = 1
 const request = (over: Partial<IGuestRequest> = {}): IGuestRequest => ({
@@ -33,6 +52,7 @@ const request = (over: Partial<IGuestRequest> = {}): IGuestRequest => ({
   GuestId: GUEST_ID,
   Created: '2026-03-01T10:00:00Z',
   Modified: '2026-03-01T10:00:00Z',
+  ...HANDLED,
   ...over
 })
 
@@ -44,6 +64,7 @@ const removal = (over: Partial<IGuestRemoval> = {}): IGuestRemoval => ({
   RemovalScope: 'Site',
   Status: 'Removed',
   Created: '2026-04-01T10:00:00Z',
+  ...HANDLED,
   ...over
 })
 
@@ -350,10 +371,120 @@ describe('a guest known only from a removal', () => {
     expect(buildGuestRows([], [request()], [refused()])).toHaveLength(1)
   })
 
+  it('shows the address when the title is a UPN', () => {
+    const [row] = buildGuestRows([], [], [refused({ Title: UPN, GuestUserId: GUEST_ID })])
+    expect(row.email).toBe('kari@firma.no')
+    expect(getGuestAddress(row)).toBe('kari@firma.no')
+  })
+
   it('takes the address from the UPN when the title is a name', () => {
     const [row] = buildGuestRows([], [], [refused({ Title: 'Kari Nilsen', GuestName: undefined })])
     expect(row.name).toBe('Kari Nilsen')
     expect(row.email).toBe('kari@firma.no')
+  })
+})
+
+describe('a guest known from an invitation, after a removal of everything', () => {
+  const invitation = request({
+    M365GroupRole: 'Member',
+    SPGroupAction: 'AddToExisting',
+    SPGroupName: 'Leverandører'
+  })
+
+  it.each(['Site', 'Account'] as const)(
+    'does not claim the invited groups when the %s removal was partial',
+    (RemovalScope) => {
+      const partial = removal({ RemovalScope, Status: 'PartiallyRemoved' })
+      const [row] = buildGuestRows([], [invitation], [partial])
+      expect(row.noKnownAccess).toBe(true)
+      expect(row.spGroups).toEqual([])
+      expect(row.inM365Group).toBe(false)
+      expect(row.latestRemoval).toEqual(partial)
+    }
+  )
+
+  it('claims them when the removal failed, was for one group or came before the invitation', () => {
+    for (const other of [
+      removal({ Status: 'Failed' }),
+      removal({ Status: 'PartiallyRemoved', RemovalScope: 'SPGroup', SPGroupName: 'Andre' }),
+      removal({ Status: 'PartiallyRemoved', Created: '2026-02-01T10:00:00Z' })
+    ]) {
+      const [row] = buildGuestRows([], [invitation], [other])
+      expect(row.noKnownAccess).toBeUndefined()
+      expect(row.spGroups).toEqual(['Leverandører'])
+      expect(row.inM365Group).toBe(true)
+    }
+  })
+})
+
+describe('items somebody else wrote, and nobody after them', () => {
+  const forgedRemoval = (over: Partial<IGuestRemoval> = {}): IGuestRemoval =>
+    removal({ Status: 'Failed', GuestName: 'Kari', ...FORGED, ...over })
+
+  it('makes no row from a forged removal or invitation', () => {
+    expect(buildGuestRows([], [], [forgedRemoval()])).toEqual([])
+    expect(buildGuestRows([], [request(FORGED)], [])).toEqual([])
+  })
+
+  it('does not hide a guest after a forged Removed item', () => {
+    const forged = forgedRemoval({ Status: 'Removed' })
+    expect(buildGuestRows([], [request()], [forged])).toHaveLength(1)
+    const [row] = buildGuestRows([], [request({ M365GroupRole: 'Member' })], [forged])
+    expect(row.inM365Group).toBe(true)
+  })
+
+  it('gives a guest on the site no result, address or company from them', () => {
+    const [row] = buildGuestRows(
+      [user()],
+      [request({ ...FORGED, Title: 'per@firma.no', GuestId: UPN, Company: 'Feil AS' })],
+      [forgedRemoval()]
+    )
+    expect(row.latestRemoval).toBeUndefined()
+    expect(row.email).toBe('kari@firma.no')
+    expect(row.company).toBeUndefined()
+  })
+
+  it('does not trust an item without a known author or editor', () => {
+    expect(buildGuestRows([], [], [forgedRemoval({ Author: undefined })])).toEqual([])
+    expect(buildGuestRows([], [], [forgedRemoval({ Editor: undefined })])).toEqual([])
+  })
+
+  it('uses what the current user wrote', () => {
+    const mine = { Author: { Id: ME, Title: 'Jeg' }, Editor: { Id: ME } }
+    const own = forgedRemoval({ ...mine, Status: 'Pending', Created: '2026-06-15T09:50:00Z' })
+    expect(buildGuestRows([], [], [own])).toHaveLength(1)
+    expect(buildGuestRows([user()], [], [own])[0].latestRemoval).toEqual(own)
+    expect(buildGuestRows([], [request(mine)], [])).toHaveLength(1)
+  })
+
+  it('does not hide other sites after a forged removal, and shows them for a forged invitation', () => {
+    const [row] = buildGuestRows([user()], [], [])
+    const elsewhere = request({ SiteUrl: OTHER, SiteTitle: 'Beta' })
+    const forged = forgedRemoval({ Status: 'Removed', RemovalScope: 'Account' })
+    expect(findOtherSites(row, SITE, [elsewhere], [forged])).toHaveLength(1)
+    // Too many sites in the warning is better than too few.
+    expect(findOtherSites(row, SITE, [{ ...elsewhere, ...FORGED }], [])).toHaveLength(1)
+  })
+
+  it('does not take the id of another guest from a forged invitation', () => {
+    const [row] = buildGuestRows([user()], [], [])
+    const other = removal({ Title: 'per@firma.no', GuestUserId: 'per-id', RemovalScope: 'Account' })
+    expect(
+      findOtherSites(
+        row,
+        SITE,
+        [request({ SiteUrl: OTHER }), request({ ...FORGED, GuestId: 'per-id' })],
+        [other]
+      )
+    ).toHaveLength(1)
+  })
+})
+
+describe('getGuestAddress', () => {
+  it('is the address, or the UPN when there is none, and never the name', () => {
+    const [row] = buildGuestRows([user()], [], [])
+    expect(getGuestAddress(row)).toBe('kari@firma.no')
+    expect(getGuestAddress({ ...row, email: '' })).toBe(UPN)
   })
 })
 

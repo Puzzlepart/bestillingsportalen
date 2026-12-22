@@ -3,6 +3,7 @@ import type { IGuestRemoval } from '../../../models/IGuestRemoval'
 import {
   buildGuestRows,
   findOtherSites,
+  getGuestAddress,
   type IGuestRemovalSettings,
   type IGuestRow,
   type IGuestSiteUser
@@ -20,6 +21,7 @@ export interface IOtherSite {
 interface IGuestData {
   users: IGuestSiteUser[]
   removals: IGuestRemoval[]
+  currentUserId: number
   readAt: number
 }
 
@@ -81,6 +83,8 @@ export function useGuestAccess(): IUseGuestAccessResult {
   }, [])
 
   const read = React.useCallback(async (): Promise<void> => {
+    // Decides which items can be trusted, so without it there is nothing to show.
+    const currentUserId = await guestRemovalService.getCurrentUserId()
     let removals: IGuestRemoval[]
     let users: IGuestSiteUser[]
     do {
@@ -97,7 +101,7 @@ export function useGuestAccess(): IUseGuestAccessResult {
       (r) => pendingIds.current.has(r.Id) && awaiting.indexOf(r.Id) === -1
     )
     pendingIds.current = new Set(awaiting)
-    setData({ users, removals, readAt })
+    setData({ users, removals, currentUserId, readAt })
     setLoadFailed(false)
     if (done.length > 0) {
       setSentFor(undefined)
@@ -170,12 +174,13 @@ export function useGuestAccess(): IUseGuestAccessResult {
 
   const remove = React.useCallback(
     async (row: IGuestRow, choice: IRemoveChoice): Promise<void> => {
+      const currentUserId = await guestRemovalService.getCurrentUserId()
       await guestRemovalService.create(row, choice.scope, siteUrl, siteTitle, choice.spGroupName)
       if (!mounted.current) return
       // Shown at once, so the guest cannot be removed twice while the list is read.
       const sent: IGuestRemoval = {
         Id: -Date.now(),
-        Title: row.email || row.name,
+        Title: getGuestAddress(row),
         GuestUserId: row.guestUserId,
         GuestName: row.name,
         SiteUrl: siteUrl,
@@ -183,7 +188,8 @@ export function useGuestAccess(): IUseGuestAccessResult {
         RemovalScope: choice.scope,
         SPGroupName: choice.spGroupName,
         Status: 'Pending',
-        Created: new Date().toISOString()
+        Created: new Date().toISOString(),
+        Author: { Id: currentUserId, Title: '' }
       }
       setData((d) => d && { ...d, removals: [sent, ...d.removals] })
       setFinished([])
@@ -198,11 +204,12 @@ export function useGuestAccess(): IUseGuestAccessResult {
       // Guest Requests is searched by address. Without one, an empty answer would
       // look as if the guest had no other sites.
       if (!row.email) throw new Error('The guest has no e-mail address to search for.')
-      const [guestRequests, guestRemovals] = await Promise.all([
+      const [guestRequests, guestRemovals, currentUserId] = await Promise.all([
         service.getForGuest(row.email),
-        guestRemovalService.getForGuest(row.guestUserId, row.email)
+        guestRemovalService.getForGuest(row.guestUserId, row.email),
+        guestRemovalService.getCurrentUserId()
       ])
-      return findOtherSites(row, siteUrl, guestRequests, guestRemovals)
+      return findOtherSites(row, siteUrl, guestRequests, guestRemovals, currentUserId)
     },
     [service, guestRemovalService, siteUrl]
   )
@@ -221,7 +228,7 @@ export function useGuestAccess(): IUseGuestAccessResult {
   const rows = React.useMemo(
     () =>
       data && requestsRead
-        ? buildGuestRows(data.users, requests, data.removals, data.readAt)
+        ? buildGuestRows(data.users, requests, data.removals, data.readAt, data.currentUserId)
         : undefined,
     [data, requests, requestsRead]
   )

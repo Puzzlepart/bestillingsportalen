@@ -17,8 +17,23 @@ export interface IGuestRow {
   invited?: string
   invitedBy?: string
   latestRemoval?: IGuestRemoval
-  /** The guest is only here for the result of `latestRemoval`. */
+  /** Nobody knows what the guest has left: the result of `latestRemoval` says it. */
   noKnownAccess?: boolean
+}
+
+/** What identifies the guest account: the address, or the UPN when there is none. */
+export const getGuestAddress = (row: IGuestRow): string => row.email || row.guestUserId
+
+/**
+ * Anyone who can order can write items in both lists, about any site and guest.
+ * An item says something only when the Logic App wrote it last, which it does with
+ * every item it handles, or when the current user made it. SharePoint sets both.
+ */
+const isTrusted = (item: IGuestRemoval | IGuestRequest, currentUserId: number): boolean => {
+  const author = item.Author?.Id
+  const editor = item.Editor?.Id
+  if (!author) return false
+  return author === currentUserId || (!!editor && editor !== author)
 }
 
 const lower = (value: string | undefined): string => (value || '').trim().toLowerCase()
@@ -38,6 +53,8 @@ interface IPerson {
 const isUpnOf = (upn: string, address: string): boolean =>
   address.indexOf('@') !== -1 && upn.indexOf(`${address.replace('@', '_')}#ext#`) === 0
 
+const isUpn = (value: string): boolean => value.toLowerCase().indexOf('#ext#') !== -1
+
 /** The invited address, read back from the UPN. A domain cannot contain '_'. */
 const addressFromUpn = (upn: string): string => {
   const name = upn.slice(0, upn.toLowerCase().indexOf('#ext#'))
@@ -53,7 +70,7 @@ const isRequestFor = (person: IPerson, request: IGuestRequest): boolean =>
   (!!request.GuestId && person.ids.indexOf(lower(request.GuestId)) !== -1) ||
   hasUpnOf(person, lower(request.Title))
 
-// The title of a removal is the e-mail address, or the name when there is none.
+// The title of a removal is the e-mail address, or the UPN when there is none.
 // A removal saved from the user list has the UPN as GuestUserId, which also has
 // to match a person only known from Guest Requests.
 const isRemovalFor = (person: IPerson, removal: IGuestRemoval): boolean =>
@@ -108,6 +125,11 @@ const invitedSpGroups = (requests: IGuestRequest[], removals: IGuestRemoval[]): 
     )
     .map((r) => r.SPGroupName as string)
 
+/** Whether everything was to go, and only some of it did. */
+const isPartlyGone = (removal: IGuestRemoval | undefined): boolean =>
+  removal?.Status === 'PartiallyRemoved' &&
+  (removal.RemovalScope === 'Site' || removal.RemovalScope === 'Account')
+
 const isSystemGroup = (title: string): boolean =>
   title.indexOf('SharingLinks.') === 0 || title.indexOf('Limited Access System Group') === 0
 
@@ -146,8 +168,9 @@ const buildRemovalRows = (
   const seen = new Set<IGuestRemoval>()
   for (const newest of removals) {
     if (seen.has(newest)) continue
-    const isAddress = newest.Title.indexOf('@') !== -1
-    // Two guests can have the same name, so only an address identifies anyone.
+    // A UPN has an '@' too. Two guests can have the same name, so only an address
+    // identifies anyone.
+    const isAddress = newest.Title.indexOf('@') !== -1 && !isUpn(newest.Title)
     const person: IPerson = {
       email: isAddress ? lower(newest.Title) : '',
       ids: [lower(newest.GuestUserId)]
@@ -165,7 +188,9 @@ const buildRemovalRows = (
       key: lower(newest.GuestUserId),
       guestUserId: newest.GuestUserId,
       name: newest.GuestName || newest.Title,
-      email: isAddress ? newest.Title : addressFromUpn(newest.GuestUserId),
+      email: isAddress
+        ? newest.Title
+        : addressFromUpn(isUpn(newest.Title) ? newest.Title : newest.GuestUserId),
       spGroups: [],
       inM365Group: false,
       hasSharedContent: false,
@@ -177,19 +202,24 @@ const buildRemovalRows = (
 }
 
 /**
- * The guests with access to a site, and those with a removal that is not done. `requests` and `removals` must be for that
- * site only. The user list of the site is the truth for those in it; Guest
- * Requests adds those who only have access through the Microsoft 365 group and
- * have not opened the site. `now` is the current time in milliseconds.
+ * The guests with access to a site, and those with a removal that is not done.
+ * `requests` and `removals` must be for that site only, and only the ones that can
+ * be trusted are used. The user list of the site is the truth for those in it;
+ * Guest Requests adds those who only have access through the Microsoft 365 group
+ * and have not opened the site. `now` is the current time in milliseconds, and
+ * `currentUserId` the id on the site of the lists.
  */
 export const buildGuestRows = (
   users: IGuestSiteUser[],
   requests: IGuestRequest[],
   removals: IGuestRemoval[],
-  now: number
+  now: number,
+  currentUserId: number
 ): IGuestRow[] => {
-  const invitations = newestFirst(requests.filter((r) => r.Status === 'Invited'))
-  const allRemovals = newestFirst(removals)
+  const invitations = newestFirst(
+    requests.filter((r) => r.Status === 'Invited' && isTrusted(r, currentUserId))
+  )
+  const allRemovals = newestFirst(removals.filter((r) => isTrusted(r, currentUserId)))
   const claimed = new Set<IGuestRequest>()
   const claimedRemovals = new Set<IGuestRemoval>()
 
@@ -252,6 +282,9 @@ export const buildGuestRows = (
     if (!guestId || removedAt > invitedAt) continue
     ownRemovals.forEach((r) => claimedRemovals.add(r))
     const current = own.filter((r) => time(r.Created) > removedAt)
+    const latestRemoval = removalAfter(ownRemovals, invitedAt)
+    // The guest lost some of what the invitation gave, and only the result says what.
+    const isPartial = isPartlyGone(latestRemoval)
     const fullName = [own[0].FirstName, own[0].LastName].filter(Boolean).join(' ')
     requestRows.push({
       key: lower(guestId),
@@ -259,10 +292,11 @@ export const buildGuestRows = (
       name: fullName || own[0].Title,
       email: own[0].Title,
       ...invitationFields(own),
-      spGroups: sortedGroups(invitedSpGroups(current, ownRemovals)),
-      inM365Group: claimsM365Group(current, ownRemovals),
+      spGroups: isPartial ? [] : sortedGroups(invitedSpGroups(current, ownRemovals)),
+      inM365Group: !isPartial && claimsM365Group(current, ownRemovals),
       hasSharedContent: false,
-      latestRemoval: removalAfter(ownRemovals, invitedAt)
+      ...(isPartial ? { noKnownAccess: true } : {}),
+      latestRemoval
     })
   }
 
@@ -277,20 +311,23 @@ export const buildGuestRows = (
 
 /**
  * Other sites Guest Requests knows the guest has access to. `requests` and
- * `removals` cover every site.
+ * `removals` cover every site. An invitation nobody can vouch for still counts:
+ * one site too many in the warning is better than one too few. It may not say which
+ * accounts are the guest's, though, and an untrusted removal may not hide a site.
  */
 export const findOtherSites = (
   row: IGuestRow,
   siteUrl: string,
   requests: IGuestRequest[],
-  removals: IGuestRemoval[]
+  removals: IGuestRemoval[],
+  currentUserId: number
 ): { title: string; url: string }[] => {
   const person: IPerson = { email: lower(row.email), ids: [lower(row.guestUserId)] }
   addIds(
     person,
-    requests.filter((r) => isRequestFor(person, r))
+    requests.filter((r) => isTrusted(r, currentUserId) && isRequestFor(person, r))
   )
-  const ownRemovals = removals.filter((r) => isRemovalFor(person, r))
+  const ownRemovals = removals.filter((r) => isTrusted(r, currentUserId) && isRemovalFor(person, r))
   const seen = new Set<string>([normalizeSiteUrl(siteUrl)])
   const sites: { title: string; url: string }[] = []
   const invitations = newestFirst(

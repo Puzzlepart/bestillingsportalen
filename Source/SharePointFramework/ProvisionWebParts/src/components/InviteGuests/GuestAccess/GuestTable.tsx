@@ -30,7 +30,7 @@ const formatDay = (iso: string): string =>
 
 const accessLabel = (row: IGuestRow, isGroupConnected: boolean): string => {
   const s = strings.GuestAccess
-  if (row.noKnownAccess) return s.AccessNone
+  if (row.noKnownAccess) return s.AccessSeeResult
   const access = [...row.spGroups]
   if (row.inM365Group) access.push(s.M365Group)
   // The web part cannot read who is in the Microsoft 365 group without a new

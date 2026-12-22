@@ -29,9 +29,11 @@ const SELECT = [
   'Modified',
   'RequestedBy/Id',
   'RequestedBy/Title',
-  'RequestedBy/EMail'
+  'RequestedBy/EMail',
+  'Author/Id',
+  'Editor/Id'
 ]
-const EXPAND = ['RequestedBy']
+const EXPAND = ['RequestedBy', 'Author', 'Editor']
 
 /**
  * Clamps a stored role down to what may be re-submitted. 'Owner' (pre-lock

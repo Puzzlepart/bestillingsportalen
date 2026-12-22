@@ -26,7 +26,7 @@ import {
 } from './removeChoices'
 import type { IOtherSite } from './useGuestAccess'
 import { format } from '../../../utils/format'
-import type { IGuestRemovalSettings, IGuestRow } from '../../../services'
+import { getGuestAddress, type IGuestRemovalSettings, type IGuestRow } from '../../../services'
 
 interface IRemoveGuestDialogProps {
   row: IGuestRow
@@ -177,6 +177,9 @@ export const RemoveGuestDialog: React.FC<IRemoveGuestDialogProps> = ({
         <DialogBody>
           <DialogTitle>{format(retry ? s.RetryDialogTitle : s.DialogTitle, row.name)}</DialogTitle>
           <DialogContent className={styles.dialogContent}>
+            {/* The name comes from an item anyone can write. The address is what the
+                runbook checks against the account. */}
+            <div className={styles.email}>{getGuestAddress(row)}</div>
             {retry ? (
               <p className={styles.listHeading}>{choiceLabel(retry, false)}</p>
             ) : (

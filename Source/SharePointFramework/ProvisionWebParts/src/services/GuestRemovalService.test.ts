@@ -47,7 +47,8 @@ describe('GuestRemovalService', () => {
     await service.create(row, 'SPGroup', 'https://x/sites/a', 'A', 'Gjester')
     await service.create(row, 'Site', 'https://x/sites/a', 'A', 'Gjester')
     expect(added[0]).toEqual({
-      Title: 'Kari',
+      // The UPN: the runbook refuses a title that is only a name
+      Title: 'upn',
       GuestUserId: 'upn',
       GuestName: 'Kari',
       SiteUrl: 'https://x/sites/a',
@@ -56,5 +57,42 @@ describe('GuestRemovalService', () => {
       SPGroupName: 'Gjester'
     })
     expect(added[1].SPGroupName).toBeUndefined()
+    await service.create({ ...row, email: 'kari@firma.no' }, 'Site', 'https://x/sites/a', 'A')
+    expect(added[2].Title).toBe('kari@firma.no')
+  })
+
+  it('reads who wrote each item first and last', async () => {
+    const calls: string[] = []
+    const items: any = {
+      select: (...fields: string[]) => {
+        calls.push(...fields)
+        return items
+      },
+      expand: (...fields: string[]) => {
+        calls.push(...fields.map((f) => `expand ${f}`))
+        return items
+      },
+      filter: () => items,
+      orderBy: () => items,
+      top: () => items,
+      async *[Symbol.asyncIterator]() {
+        yield []
+      }
+    }
+    const sp = { web: { lists: { getByTitle: () => ({ items }) } } } as unknown as SPFI
+    await new GuestRemovalService(sp).getForSite('https://x/sites/a')
+    expect(calls).toEqual(
+      expect.arrayContaining(['Author/Id', 'Editor/Id', 'expand Author', 'expand Editor'])
+    )
+  })
+
+  it('reads the id of the current user on the requests site once', async () => {
+    let reads = 0
+    const sp = {
+      web: { currentUser: { select: () => () => Promise.resolve({ Id: ++reads }) } }
+    } as unknown as SPFI
+    const service = new GuestRemovalService(sp)
+    expect(await service.getCurrentUserId()).toBe(1)
+    expect(await service.getCurrentUserId()).toBe(1)
   })
 })

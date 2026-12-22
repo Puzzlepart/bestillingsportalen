@@ -4,7 +4,10 @@ export type GuestRemovalStatus = 'Pending' | 'Removed' | 'PartiallyRemoved' | 'F
 
 export interface IGuestRemoval {
   Id: number
-  /** E-mail address of the guest, or the name when there is none. */
+  /**
+   * E-mail address of the guest, or the UPN when there is none. The runbook
+   * refuses the removal when it is not the guest in GuestUserId.
+   */
   Title: string
   /** Object id in Entra ID or user principal name. */
   GuestUserId: string
@@ -16,5 +19,6 @@ export interface IGuestRemoval {
   Status: GuestRemovalStatus
   ResultMessage?: string
   Created: string
-  Author?: { Title: string }
+  Author?: { Id: number; Title: string }
+  Editor?: { Id: number }
 }

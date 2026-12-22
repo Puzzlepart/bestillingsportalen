@@ -240,7 +240,7 @@ define([], function () {
       "FromOrganization": "Fra hele virksomheten",
       "GroupText": "{0} tas ut av {1}, men beholder annen tilgang til området.",
       "StillInText": "{0} er fortsatt i {1}.",
-      "SiteText": "{0} fjernes fra alle grupper på området og mister tilgang til filer og mapper som er delt direkte. Kontoen slettes ikke.",
+      "SiteText": "{0} fjernes fra alle grupper på området og mister tilgang til filer og mapper som er delt direkte. Delingslenker kan fortsatt virke. Slett lenken på filen hvis innholdet er følsomt. Kontoen slettes ikke.",
       "AccountText": "{0} mister all tilgang i virksomheten, og kontoen slettes. En administrator kan gjenopprette den i 30 dager.",
       "OtherSitesHeader": "Kjente områder {0} også mister tilgangen til",
       "OtherSitesLoading": "Henter kjente områder …",
@@ -251,7 +251,7 @@ define([], function () {
       "TakesMinutes": "Det kan ta noen minutter.",
       "SendFailed": "Vi vet ikke om forespørselen ble sendt. Last siden på nytt før du prøver igjen.",
       "HistoryLabel": "Fjernede gjester",
-      "AccessNone": "Ingen kjent tilgang",
+      "AccessSeeResult": "Se resultatet",
       "TeamsHint": "Gjester som er lagt til i Teams, vises først når de har åpnet området.",
       "Unanswered": "Fjerningen har ikke fått svar. Prøv igjen, eller kontakt administrator."
     },

@@ -1,6 +1,6 @@
 import type { SPFI } from '@pnp/sp'
 import type { GuestRemovalScope, IGuestRemoval } from '../models/IGuestRemoval'
-import type { IGuestRow } from './guestRows'
+import { getGuestAddress, type IGuestRow } from './guestRows'
 
 export interface IGuestRemovalSettings {
   enabled: boolean
@@ -19,7 +19,9 @@ const SELECT = [
   'Status',
   'ResultMessage',
   'Created',
-  'Author/Title'
+  'Author/Id',
+  'Author/Title',
+  'Editor/Id'
 ]
 const PAGE_SIZE = 2000
 
@@ -27,6 +29,8 @@ const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`
 
 /** The Guest Removals list and the settings that turn removal on. */
 export class GuestRemovalService {
+  private currentUserId: number | undefined
+
   constructor(
     private readonly sp: SPFI,
     private readonly listTitle: string = 'Guest Removals'
@@ -60,6 +64,14 @@ export class GuestRemovalService {
     }
   }
 
+  /** The id on the site of the lists, which is not the id on the site of the page. */
+  public async getCurrentUserId(): Promise<number> {
+    if (this.currentUserId === undefined) {
+      this.currentUserId = (await this.sp.web.currentUser.select('Id')()).Id
+    }
+    return this.currentUserId
+  }
+
   public getForSite(siteUrl: string): Promise<IGuestRemoval[]> {
     // The filter ignores case, but not a trailing slash.
     const url = siteUrl.replace(/\/+$/, '')
@@ -81,7 +93,7 @@ export class GuestRemovalService {
     spGroupName?: string
   ): Promise<void> {
     await this.sp.web.lists.getByTitle(this.listTitle).items.add({
-      Title: row.email || row.name,
+      Title: getGuestAddress(row),
       GuestUserId: row.guestUserId,
       GuestName: row.name,
       SiteUrl: siteUrl,
@@ -95,7 +107,7 @@ export class GuestRemovalService {
     const pages = this.sp.web.lists
       .getByTitle(this.listTitle)
       .items.select(...SELECT)
-      .expand('Author')
+      .expand('Author', 'Editor')
       .filter(filter)
       .orderBy('Created', false)
       .top(PAGE_SIZE)
