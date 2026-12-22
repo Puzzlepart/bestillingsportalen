@@ -75,9 +75,10 @@ Etterpå leser runbooken tilgangen på nytt. Status blir `Removed` bare når kon
 
 **Den felles gjestegruppen** gir gjerne tilgang til et fellesområde som gjestene trenger så lenge de er med i minst ett prosjekt. Runbooken leter derfor etter andre områder to steder:
 
-- områdene i `Guest Requests` der gjesten har status `Invited`; tilgangen sjekkes på området, ikke bare i listen
+- områdene i `Guest Requests` der gjesten har status `Invited`, eller `Failed` med ID-en til gjesten; tilgangen sjekkes på området, ikke bare i listen
 - andre Microsoft 365-grupper gjesten er medlem av, også via en annen gruppe
 - invitasjoner under behandling (`Pending`) til dette området eller et annet, når de er yngre enn et døgn
+- invitasjoner som er kommet mens fjerningen pågikk; `Guest Requests` leses på nytt etter fjerningen
 
 Finnes minst ett, beholdes medlemskapet. Det beholdes også når et område eller gruppene ikke kan leses, og når noe av tilgangen til området ikke er fjernet. Årsaken står i resultatet.
 
@@ -160,7 +161,7 @@ Egen innstilling: `EnableGuestAccountDeletion`, standard `false`. Den virker bar
      - Status er `Invited`, og `GuestId` er ID-en til gjesten.
      - `InviteRedeemUrl` har en verdi. Fantes gjesten fra før, er feltet tomt.
      - Forespørselen er sist endret av en annen enn den som opprettet den. Bestilleren kan endre sine egne forespørsler, så `InviteRedeemUrl` er ikke nok alene.
-     - Kontoen er ikke eldre enn forespørselen.
+     - Kontoen ble opprettet etter forespørselen, og innen ett døgn.
 3. Er kontrollen ren, fjernes gjesten fra alle kjente områder og grupper, og tilgangen leses tilbake. Bare når ingenting er igjen, sletter Logic Appen kontoen. Den identiteten har alt `User.ReadWrite.All`; runbooken trenger ikke ny tillatelse for å slette.
 4. Er kontrollen ikke ren, fjernes gjesten bare fra området eieren står på. Status blir `PartiallyRemoved`. Resultatet sier hvorfor kontoen ikke ble slettet, og henviser til administrator.
 

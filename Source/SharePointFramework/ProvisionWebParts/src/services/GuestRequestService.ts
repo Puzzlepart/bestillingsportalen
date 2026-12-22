@@ -62,11 +62,16 @@ export class GuestRequestService {
     return this.getItems(`SiteUrl eq '${siteUrl.replace(/'/g, "''")}'`)
   }
 
-  /** Requests for one guest on every site. */
+  /** Requests for one address on every site. */
   public getForGuest(email: string): Promise<IGuestRequest[]> {
     // Without an e-mail address there is nothing to search for.
     if (!email) return Promise.resolve([])
     return this.getItems(`Title eq '${email.replace(/'/g, "''")}'`)
+  }
+
+  /** Requests for one account on every site, whatever address it was invited with. */
+  public getForGuestId(guestId: string): Promise<IGuestRequest[]> {
+    return this.getItems(`GuestId eq '${guestId.replace(/'/g, "''")}'`)
   }
 
   // Every page: a guest known only from an old invitation must not be missing.

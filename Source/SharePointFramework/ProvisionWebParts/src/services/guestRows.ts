@@ -309,6 +309,30 @@ export const buildGuestRows = (
   return [...siteRows, ...requestRows, ...removalRows].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** The object ids of the guest's account, from the requests that can be trusted. */
+export const findGuestIds = (
+  row: IGuestRow,
+  requests: IGuestRequest[],
+  currentUserId: number
+): string[] => {
+  const person: IPerson = { email: lower(row.email), ids: [lower(row.guestUserId)] }
+  addIds(
+    person,
+    requests.filter((r) => isTrusted(r, currentUserId) && isRequestFor(person, r))
+  )
+  return person.ids.filter((id) => !!id && !isUpn(id))
+}
+
+/**
+ * The removals to show in the log. Anyone who can order can add an item that says
+ * 'Removed'. Only the Logic App gives a real result, and it writes the item last. A
+ * removal without a result is shown whoever asked for it.
+ */
+export const getLoggedRemovals = (
+  removals: IGuestRemoval[],
+  currentUserId: number
+): IGuestRemoval[] => removals.filter((r) => r.Status === 'Pending' || isTrusted(r, currentUserId))
+
 /**
  * Other sites Guest Requests knows the guest has access to. `requests` and
  * `removals` cover every site. An invitation nobody can vouch for still counts:
@@ -331,7 +355,12 @@ export const findOtherSites = (
   const seen = new Set<string>([normalizeSiteUrl(siteUrl)])
   const sites: { title: string; url: string }[] = []
   const invitations = newestFirst(
-    requests.filter((r) => r.Status === 'Invited' && isRequestFor(person, r))
+    requests.filter(
+      // A request can fail after the guest got access. Without an id it never came that far.
+      (r) =>
+        (r.Status === 'Invited' || (r.Status === 'Failed' && !!r.GuestId)) &&
+        isRequestFor(person, r)
+    )
   )
   // Newest first, so the first invitation of a site decides.
   for (const request of invitations) {

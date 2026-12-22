@@ -114,6 +114,9 @@ Løsningen oppdager ikke dette:
 - Grupper gjesten eier uten å være medlem.
 - Et område som en bestiller har skjult ved å endre sitt eget element i `Guest Requests`.
 - Apper der kontoen er i bruk uten gruppemedlemskap.
+- En invitasjon som kommer mellom den siste kontrollen i runbooken og slettingen i Logic Appen.
+- En gruppe gjesten blir lagt til i mens fjerningen pågår. Gruppene leses bare før fjerningen.
+- Et element i `Guest Requests` fra før denne versjonen, der bestilleren byttet `GuestId` og `InviteRedeemUrl` mens invitasjonen ble behandlet. Det kan bevise feil konto, men bare når den kontoen ble opprettet innen ett døgn etter elementet.
 
 Kontoen slettes altså ut fra *kjente* områder og grupper. En konto kan derfor bli slettet selv om gjesten bruker den et sted løsningen ikke kjenner til. På samme måte kan gjesten miste den felles gjestegruppen. En administrator kan gjenopprette kontoen i 30 dager.
 

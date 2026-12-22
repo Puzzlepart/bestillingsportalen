@@ -2,8 +2,10 @@ import * as React from 'react'
 import type { IGuestRemoval } from '../../../models/IGuestRemoval'
 import {
   buildGuestRows,
+  findGuestIds,
   findOtherSites,
   getGuestAddress,
+  getLoggedRemovals,
   type IGuestRemovalSettings,
   type IGuestRow,
   type IGuestSiteUser
@@ -209,9 +211,13 @@ export function useGuestAccess(): IUseGuestAccessResult {
         guestRemovalService.getForGuest(row.guestUserId, row.email),
         guestRemovalService.getCurrentUserId()
       ])
-      return findOtherSites(row, siteUrl, guestRequests, guestRemovals, currentUserId)
+      // The guest can have been invited to other sites with another address.
+      const ids = findGuestIds(row, [...requests, ...guestRequests], currentUserId)
+      const byId = await Promise.all(ids.map((id) => service.getForGuestId(id)))
+      const all = [...requests, ...guestRequests].concat(...byId)
+      return findOtherSites(row, siteUrl, all, guestRemovals, currentUserId)
     },
-    [service, guestRemovalService, siteUrl]
+    [service, guestRemovalService, requests, siteUrl]
   )
 
   // Wait for the first read of the requests only: a later refresh of the
@@ -237,7 +243,7 @@ export function useGuestAccess(): IUseGuestAccessResult {
     settings,
     isGroupConnected,
     rows,
-    removals: data ? data.removals : [],
+    removals: data ? getLoggedRemovals(data.removals, data.currentUserId) : [],
     readAt: data ? data.readAt : 0,
     requestsFailed,
     loadFailed,

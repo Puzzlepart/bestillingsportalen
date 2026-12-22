@@ -544,18 +544,22 @@ function Test-WrittenByOther($row) {
     return ($row.AuthorId -and $row.EditorId -and [int]$row.EditorId -ne [int]$row.AuthorId)
 }
 
-# The guest's rows in Guest Requests: Rows are those with status Invited. PendingHere
+# The guest's rows in Guest Requests: Rows are those with status Invited. FailedRows got
+# as far as the guest's id before they failed. The guest can have access from them, so
+# their sites are checked, but they prove nothing about the account. PendingHere
 # and PendingElsewhere say that an invitation is not finished, for this site or
 # another one, so the guest can soon get access nobody can see now. Everything is read
 # and sorted out here: a filter on a column without an index fails on a large list.
 function Get-GuestRequestRows {
-    $result = @{ Complete = $false; Rows = @(); PendingHere = $false; PendingElsewhere = $false; Error = '' }
+    $result = @{ Complete = $false; Rows = @(); FailedRows = @(); PendingHere = $false; PendingElsewhere = $false; Error = '' }
     try {
         $listId = [Guid]::Empty
         if (-not [Guid]::TryParse($guestRequestsListId, [ref]$listId)) { throw "guestRequestsListId '$guestRequestsListId' is not a list id (GUID)" }
         $all = @(Get-AllRows "/_api/web/lists(guid'$listId')/items?`$select=Id,Title,Status,SiteUrl,GuestId,InviteRedeemUrl,AuthorId,EditorId,Created&`$top=5000" $requestsConnection)
         $invited = @($all | Where-Object { "$($_.Status)" -eq 'Invited' })
         $result.Rows = @($invited | Where-Object { "$($_.GuestId)".Trim() -eq $guestId })
+
+        $result.FailedRows = @($all | Where-Object { "$($_.Status)" -eq 'Failed' -and "$($_.GuestId)".Trim() -eq $guestId })
 
         # A row stays Pending until the Logic App is done with it, and it gets the
         # guest's id on the way. The names the guest was invited with before count too.
@@ -598,14 +602,17 @@ function Test-TitleIsGuest($requests) {
 # counts only when somebody else wrote it last: on a genuine row the Logic App did.
 # That alone is not enough. The Logic App now writes the redeem URL again with the
 # status, but on older rows the requester could write it in between. An account that
-# is older than the request was not made for it, and nobody can edit those two times.
+# is older than the request was not made for it, and neither is one from more than a day
+# after it. Nobody can edit those two times.
 function Test-CreatedByInvitation($rows) {
     if (-not $guest.createdDateTime) { return $false }
     $accountCreated = ([datetime]$guest.createdDateTime).ToUniversalTime()
     foreach ($row in $rows) {
         if ("$($row.GuestId)".Trim() -ne $guestId -or [string]::IsNullOrWhiteSpace("$($row.InviteRedeemUrl)")) { continue }
         if (-not (Test-WrittenByOther $row)) { continue }
-        if ($row.Created -and ([datetime]$row.Created).ToUniversalTime() -le $accountCreated) { return $true }
+        if (-not $row.Created) { continue }
+        $requested = ([datetime]$row.Created).ToUniversalTime()
+        if ($requested -le $accountCreated -and $accountCreated -le $requested.AddDays(1)) { return $true }
     }
     return $false
 }
@@ -619,6 +626,7 @@ function Connect-CheckedSite([string] $url, $siteId) {
 
 $protectedReason = 'gjesten er registrert på et område som ikke kan behandles her'
 $pendingReason = 'en invitasjon til gjesten er under behandling'
+$newInvitationReason = 'gjesten har fått en ny invitasjon mens fjerningen pågikk'
 $sameEmailReason = 'en annen gjestebruker med samme e-postadresse må kontrolleres'
 
 # The guest's other sites. Complete is false when one of them is unknown, cannot be
@@ -643,7 +651,7 @@ function Get-OtherGuestSites($requests) {
     $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $siteIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     [void]$siteIds.Add("$($site.Id)")
-    foreach ($row in $requests.Rows) { [void]$urls.Add("$($row.SiteUrl)".Trim().TrimEnd('/')) }
+    foreach ($row in @($requests.Rows) + @($requests.FailedRows)) { [void]$urls.Add("$($row.SiteUrl)".Trim().TrimEnd('/')) }
     foreach ($url in $urls) {
         if (Test-SameText $url $siteUrl.Trim().TrimEnd('/')) { continue }
         $reason = $unreadableReason
@@ -965,6 +973,25 @@ if ($accountApproved) {
 # to something else
 # =====================================================================
 
+# The removal takes minutes. An invitation from that time was not among what was checked
+# before it, so read the requests again. What is left is the short time until the Logic
+# App deletes the account.
+$newInvitation = ''
+if ($otherSites -and $requests.Complete) {
+    $latest = Get-GuestRequestRows
+    $known = @(@($requests.Rows) + @($requests.FailedRows) | ForEach-Object { [int]$_.Id })
+    if (-not $latest.Complete) { $newInvitation = 'invitasjonene til gjesten ikke kunne kontrolleres på nytt' }
+    elseif ($latest.PendingHere -or $latest.PendingElsewhere) { $newInvitation = $pendingReason }
+    elseif (@(@($latest.Rows) + @($latest.FailedRows) | Where-Object { $known -notcontains [int]$_.Id }).Count -gt 0) { $newInvitation = $newInvitationReason }
+    if ($newInvitation) {
+        Write-Output "[CHECK] Guest Requests has changed since the removal started: $newInvitation $($latest.Error)"
+        if ($accountApproved) {
+            $accountApproved = $false
+            $accountBlockers = @($newInvitation)
+        }
+    }
+}
+
 $accessLeft = $remaining.Count -gt 0
 if ($wholeSite -and $sharedGroup.Configured -and $sharedGroup.Id -ne "$($site.GroupId)") {
     $keepReason = ''
@@ -974,6 +1001,7 @@ if ($wholeSite -and $sharedGroup.Configured -and $sharedGroup.Id -ne "$($site.Gr
             $keepReason = 'gjesten har tilgang til andre områder'
         }
         elseif ($requests.PendingHere -or $requests.PendingElsewhere) { $keepReason = $pendingReason }
+        elseif ($newInvitation) { $keepReason = $newInvitation }
         elseif (-not $otherSites.Complete -or -not $entraGroups.Complete) { $keepReason = 'annen tilgang ikke kunne kontrolleres' }
     }
     if ($keepReason) {

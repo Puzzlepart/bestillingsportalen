@@ -2,8 +2,10 @@ import type { IGuestRemoval } from '../models/IGuestRemoval'
 import type { IGuestRequest } from '../models/IGuestRequest'
 import {
   buildGuestRows as buildRowsAt,
+  findGuestIds,
   findOtherSites as findSitesAs,
   getGuestAddress,
+  getLoggedRemovals,
   type IGuestRow
 } from './guestRows'
 import type { IGuestSiteUser } from './GuestAccessService'
@@ -302,11 +304,40 @@ describe('a guest on the site whose e-mail is not the invited address', () => {
     expect(findOtherSites({ ...row, email: '' }, SITE, [elsewhere], [])).toHaveLength(1)
   })
 
+  it('finds a site the guest was invited to with another address', () => {
+    const [row] = buildGuestRows([noEmail], [], [])
+    const here = request()
+    const alias = request({ SiteUrl: OTHER, SiteTitle: 'Beta', Title: 'alias@firma.no' })
+    expect(findGuestIds(row, [here], ME)).toEqual([GUEST_ID])
+    expect(findOtherSites(row, SITE, [here, alias], [])).toEqual([{ title: 'Beta', url: OTHER }])
+  })
+
+  it('takes no account id from a request somebody else wrote last', () => {
+    const [row] = buildGuestRows([noEmail], [], [])
+    expect(findGuestIds(row, [request(FORGED)], ME)).toEqual([])
+  })
+
+  it('counts a failed request only when it got as far as the account', () => {
+    const [row] = buildGuestRows([noEmail], [], [])
+    const failed = request({ SiteUrl: OTHER, SiteTitle: 'Beta', Status: 'Failed' })
+    expect(findOtherSites(row, SITE, [failed], [])).toHaveLength(1)
+    expect(findOtherSites(row, SITE, [{ ...failed, GuestId: undefined }], [])).toEqual([])
+  })
+
   it('does not match an address that only ends like the UPN', () => {
     const [row] = buildGuestRows([noEmail], [], [])
     expect(
       findOtherSites(row, SITE, [request({ SiteUrl: OTHER, Title: 'i@firma.no', GuestId: '' })], [])
     ).toEqual([])
+  })
+})
+
+describe('the log', () => {
+  it('leaves out a result the Logic App did not write', () => {
+    const real = removal({ Status: 'Removed' })
+    const forged = removal({ Status: 'Removed', ...FORGED })
+    const waiting = removal({ Status: 'Pending', ...FORGED })
+    expect(getLoggedRemovals([real, forged, waiting], ME)).toEqual([real, waiting])
   })
 })
 
@@ -503,7 +534,7 @@ describe('findOtherSites', () => {
         [
           request({ SiteUrl: OTHER, SiteTitle: 'Gammelt navn', Created: '2026-01-01T10:00:00Z' }),
           request({ SiteUrl: `${OTHER.toUpperCase()}/`, SiteTitle: 'Beta' }),
-          request({ SiteUrl: `${OTHER}-2`, SiteTitle: 'Feilet', Status: 'Failed' })
+          request({ SiteUrl: `${OTHER}-2`, Status: 'Failed', GuestId: undefined })
         ],
         []
       )

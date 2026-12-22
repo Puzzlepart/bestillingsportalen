@@ -656,21 +656,22 @@ Finnes ikke kontoen lenger i Entra ID, kan ikke gjesten kontrolleres. Runbooken 
 
 Er `guestEntraGroup` satt, legges alle inviterte gjester i en felles gruppe. Med omfanget `Site` tar runbooken gjesten ut av den bare når den ikke finner annen tilgang. Gjesten blir værende i gruppen når ett av disse punktene stemmer:
 
-- Gjesten har tilgang til et annet område i `Guest Requests` med status `Invited`. Runbooken sjekker tilgangen på området, ikke bare i listen.
+- Gjesten har tilgang til et annet område i `Guest Requests` med status `Invited`, eller `Failed` med ID-en til gjesten. En forespørsel kan feile etter at gjesten har fått tilgang. Runbooken sjekker tilgangen på området, ikke bare i listen.
 - Gjesten er med i en annen Microsoft 365-gruppe.
 - Et av områdene, eller gruppene til gjesten, kunne ikke leses.
 - En invitasjon til gjesten er under behandling, til dette området eller et annet. Det er elementer i `Guest Requests` med status `Pending` og `GuestId` eller en adresse til gjesten. Et element som har vært `Pending` i mer enn et døgn, regnes som forlatt.
+- Gjesten har fått en ny invitasjon mens fjerningen pågikk. Runbooken leser `Guest Requests` på nytt etter fjerningen.
 - Noe av tilgangen til området er ikke fjernet.
 
 Resultatet sier da at gjesten fortsatt har fellestilgang, og hvorfor. Det hindrer ikke status `Removed`. Med omfangene `SPGroup` og `M365Group` vurderer ikke runbooken gruppen. Er gjesten i gruppen bare via en annen gruppe, kan ikke runbooken gjøre noe med det, og resultatet henviser til administrator. Ett unntak: er `guestEntraGroup` områdets egen Microsoft 365-gruppe, fjernes gjesten fra den når eieren velger `M365Group` eller `Site` der.
 
 #### Når kontoen kan slettes
 
-Runbooken gjør alle kontrollene før den fjerner noe. Kontoen slettes bare når alt dette stemmer:
+Runbooken gjør alle kontrollene før den fjerner noe, og ser etter nye invitasjoner på nytt etterpå. Kontoen slettes bare når alt dette stemmer:
 
-- Eieren eier alle de kjente områdene gjesten har tilgang til. Kjente områder er de som står i `Guest Requests` med status `Invited`. Alle må kunne kontrolleres, og ingen av dem kan være et område runbooken aldri behandler, for eksempel OneDrive eller Bestillingsportalen-området.
+- Eieren eier alle de kjente områdene gjesten har tilgang til. Kjente områder er de som står i `Guest Requests` med status `Invited`, eller `Failed` med ID-en til gjesten. Alle må kunne kontrolleres, og ingen av dem kan være et område runbooken aldri behandler, for eksempel OneDrive eller Bestillingsportalen-området.
 - Gruppene til gjesten kunne leses, og `guestEntraGroup` viser til nøyaktig én gruppe når den er satt.
-- Ingen invitasjon til gjesten er under behandling, se [over](#den-felles-gjestegruppen).
+- Ingen invitasjon til gjesten er under behandling, og ingen ny er kommet mens fjerningen pågikk, se [over](#den-felles-gjestegruppen).
 - Eieren eier alle Microsoft 365-gruppene gjesten er med i, eller områdene de hører til.
 - Gjesten er ikke med i noen annen gruppe i Entra ID enn den felles gjestegruppen. Medlemskap via en annen gruppe teller. En dynamisk gruppe, for eksempel «alle gjester», stopper derfor også slettingen.
 - Ingen annen gjestebruker på områdene har samme e-postadresse.
@@ -678,7 +679,7 @@ Runbooken gjør alle kontrollene før den fjerner noe. Kontoen slettes bare når
   - `Status` er `Invited`, og `GuestId` er ID-en til gjesten.
   - `InviteRedeemUrl` har en verdi.
   - Elementet er sist endret av en annen enn den som opprettet det. På et ekte element er det Logic Appen.
-  - Kontoen er ikke eldre enn elementet.
+  - Kontoen ble opprettet etter elementet, og innen ett døgn.
 
 Stemmer ikke alt, fjernes gjesten bare fra området eieren står på. Status blir `PartiallyRemoved`. `ResultMessage` sier hvorfor kontoen ikke er slettet, og ber eieren kontakte administrator. Begrunnelsen nevner ikke navn på områder eller grupper, fordi eieren kanskje ikke kjenner til dem.
 

@@ -61,6 +61,7 @@ function New-State {
         EntraGroups   = @()      # what a lookup of a group by name finds
         GuestCreated  = '2026-05-01T10:01:00Z'
         GuestRequests = @()
+        NewRequests   = @()      # rows that are there only after the first removal
         Sites         = @{
             $RequestsUrl = (New-FakeSite $RequestsUrl '99999999-9999-9999-9999-999999999999')
             $TargetUrl   = (New-FakeSite $TargetUrl '88888888-8888-8888-8888-888888888888')
@@ -141,8 +142,9 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
             if (-not $isRequestsSite -or $s.FailRequests) { throw '404 list' }
             # One row per page, so a row on a later page is only found by following the link
             $skip = if ($Url -match 'skip=(\d+)') { [int]$Matches[1] } else { 0 }
-            $page = [ordered]@{ value = @($s.GuestRequests | Select-Object -Skip $skip -First 1) }
-            if ($skip + 1 -lt @($s.GuestRequests).Count) { $page['odata.nextLink'] = "$($site.Url)/_api/web/lists(guid'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')/items?skip=$($skip + 1)" }
+            $rows = @($s.GuestRequests) + @(if ($s.Removed.Count -gt 0) { $s.NewRequests })
+            $page = [ordered]@{ value = @($rows | Select-Object -Skip $skip -First 1) }
+            if ($skip + 1 -lt $rows.Count) { $page['odata.nextLink'] = "$($site.Url)/_api/web/lists(guid'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')/items?skip=$($skip + 1)" }
             return [pscustomobject]$page }
         "lists/getbytitle\('Provisioning Request Settings'\)/items\?.*Title eq '([^']+)'" {
             if (-not $isRequestsSite) { throw '404 list' }
@@ -281,7 +283,7 @@ function Add-GuestTo([string[]] $Names) { foreach ($n in $Names) { $S.Site.Group
 function Set-GuestInM365Group { $S.Site.GroupId = [guid]$M365GroupId; $S.MemberOf[$GuestId] = @($M365GroupId) }
 # A row the Logic App has written last (EditorId). The guest's account was made for the first one.
 function Add-Request([string] $Url = $TargetUrl, [hashtable] $Values = @{}) {
-    $row = @{ Title = 'Guest@fabrikam.com'; Status = 'Invited'; SiteUrl = $Url; GuestId = $GuestId; InviteRedeemUrl = $null; AuthorId = 10; EditorId = 99; Created = '2026-05-01T10:00:00Z' }
+    $row = @{ Id = @($S.GuestRequests).Count + 1; Title = 'Guest@fabrikam.com'; Status = 'Invited'; SiteUrl = $Url; GuestId = $GuestId; InviteRedeemUrl = $null; AuthorId = 10; EditorId = 99; Created = '2026-05-01T10:00:00Z' }
     foreach ($k in $Values.Keys) { $row[$k] = $Values[$k] }
     $S.GuestRequests = @($S.GuestRequests) + [pscustomobject]$row
 }
@@ -535,7 +537,15 @@ Test-Scenario 'Site C: the guest is still a user, without access' { . $shared; .
 Test-Scenario 'An old row without a guest id' { . $shared; . $onSiteC; $S.GuestRequests[-1].GuestId = $null } -ExpectRemoved 'user:B' -Message $kept
 Test-Scenario "Another guest's row" { . $shared; . $onSiteC; $S.GuestRequests[-1].GuestId = $MemberId; $S.GuestRequests[-1].Title = 'other@fabrikam.com' } -ExpectRemoved $gone
 Test-Scenario 'An old row without a guest id, and the guest has no e-mail' { . $shared; Add-Request $OtherUrl @{ GuestId = $null }; $S.GuestMail = $null } -ExpectRemoved 'user:B' -Message $kept
-Test-Scenario 'A failed request does not count' { . $shared; . $onSiteC; $S.GuestRequests[-1].Status = 'Failed' } -ExpectRemoved $gone
+# Access can have been given before the request failed, for example when only the e-mail did
+Test-Scenario 'A failed request for site C, where the guest has access' { . $shared; . $onSiteC; $S.GuestRequests[-1].Status = 'Failed' } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'A failed request for site C, where the guest has no access' { . $shared; Add-Request $OtherUrl @{ Status = 'Failed' } } -ExpectRemoved $gone
+Test-Scenario 'A failed request that never got a guest id' { . $shared; Add-Request 'https://contoso.sharepoint.com/sites/unknown' @{ Status = 'Failed'; GuestId = $null } } -ExpectRemoved $gone
+# Invitations that came while the runbook worked
+function Add-NewRequest([hashtable] $Values = @{}) { Add-Request $OtherUrl (@{ Id = 900 } + $Values); $S.NewRequests = @($S.GuestRequests[-1]); $S.GuestRequests = @($S.GuestRequests | Select-Object -SkipLast 1) }
+Test-Scenario 'An invitation arrives during the removal' { . $shared; Add-NewRequest @{ Status = 'Pending'; GuestId = $null; Created = $recent } } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'An invitation arrives and is done during the removal' { . $shared; Add-NewRequest } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'An invitation for another guest arrives during the removal' { . $shared; Add-NewRequest @{ Status = 'Pending'; GuestId = $null; Title = 'other@fabrikam.com'; Created = $recent } } -ExpectRemoved $gone
 Test-Scenario 'The same site with other case and a trailing slash' { . $shared; Add-Request 'https://contoso.sharepoint.com/Sites/b/' } -ExpectRemoved $gone
 Test-Scenario 'In another Microsoft 365 group' { . $shared; $S.GuestGroups.groups += $otherM365 } -ExpectRemoved 'user:B' -Message $kept -NotMessage 'Hemmelig'
 Test-Scenario 'In another security group only' { . $shared; $S.GuestGroups.groups += $partners } -ExpectRemoved $gone
@@ -629,6 +639,9 @@ Test-Scenario 'In the Microsoft 365 group of the Bestillingsportalen site' {
 Test-Scenario 'An invitation to site C is pending' { . $account; Add-Pending $OtherUrl } -ExpectRemoved 'user:B' @refused -Message $underWay, $kept -NotMessage 'sites/C'
 Test-Scenario 'An invitation to this site is pending' { . $account; Add-Pending $TargetUrl } -ExpectRemoved 'user:B' @refused -Message $underWay, $pendingHere, $kept
 Test-Scenario 'An invitation has been pending for more than a day' { . $account; Add-Pending $OtherUrl @{ Created = $old } } -ExpectRemoved $gone -DeleteAccount
+Test-Scenario 'An invitation arrives during the removal' { . $account; Add-NewRequest @{ Status = 'Pending'; GuestId = $null; Created = $recent } } -ExpectRemoved 'user:B' @refused -Message $underWay, $kept
+Test-Scenario 'An invitation arrives and is done during the removal' { . $account; Add-NewRequest } -ExpectRemoved 'user:B' @refused -Message 'ny invitasjon', $kept -NotMessage 'sites/C'
+Test-Scenario 'A failed request for site C, which the creator does not own' { . $account; . $onSiteC; $S.GuestRequests[-1].Status = 'Failed'; $S.Sites[$OtherUrl].OwnerGroupUsers = @() } -ExpectRemoved 'user:B' @refused -Message 'som du ikke eier' -NotMessage 'sites/C'
 foreach ($id in $GuestId, $GuestUpn) {
     Test-Scenario "Run twice, and the account was deleted the first time ($id)" {
         . $account; $S.Item.GuestUserId = $id
@@ -645,6 +658,7 @@ Test-Scenario 'No rows at all' { . $account; $S.GuestRequests = @() } -ExpectRem
 Test-Scenario 'Forged: the creator of the row wrote it last' { . $account; $S.GuestRequests[0].EditorId = 10 } -ExpectRemoved $gone @refused -Message $noProof
 Test-Scenario 'Forged: an extra row by the creator' { . $account; $S.GuestRequests[0].InviteRedeemUrl = ''; Add-Request $TargetUrl @{ InviteRedeemUrl = 'x'; AuthorId = 10; EditorId = 10 } } -ExpectRemoved $gone @refused -Message $noProof
 Test-Scenario 'Forged: written while the invitation ran, so the Logic App wrote last' { . $account; $S.GuestCreated = '2026-04-30T10:00:00Z' } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'The account was made long after the request' { . $account; $S.GuestCreated = '2026-05-03T10:00:00Z' } -ExpectRemoved $gone @refused -Message $noProof
 Test-Scenario 'Nobody knows when the account was made' { . $account; $S.GuestCreated = $null } -ExpectRemoved $gone @refused -Message $noProof
 Test-Scenario 'The row has no editor' { . $account; $S.GuestRequests[0].EditorId = $null } -ExpectRemoved $gone @refused -Message $noProof
 Test-Scenario 'The row with the redeem URL failed' { . $account; $S.GuestRequests[0].Status = 'Failed' } -ExpectRemoved $gone @refused -Message $noProof
