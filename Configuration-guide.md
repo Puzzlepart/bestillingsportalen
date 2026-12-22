@@ -75,6 +75,7 @@ Legg brukerne som skal bestille, inn i gruppen **Bestillingsportalen-bestillere*
 | Bestillingsområdet | Lese |
 | `Provisioning Requests` | Bidra |
 | `Guest Requests` | Bidra |
+| `Guest Removals` | Legg til uten å endre, se [Tillatelsene på Guest Removals](#tillatelsene-på-guest-removals) |
 
 Slik legger du inn brukerne:
 
@@ -110,6 +111,7 @@ Kan ikke `deploy.ps1` lage gruppen, kan du gjøre det selv:
 2. Klikk **Opprett gruppe**. Gi den navnet `Bestillingsportalen-bestillere`, la eiergruppen til området eie den, og gi den tillatelsen **Lese**.
 3. Åpne listen `Provisioning Requests` og gå til **Listeinnstillinger** > **Tillatelser for denne listen**. Klikk **Stopp arv av tillatelser**, og gi gruppen **Bidra**.
 4. Gjør det samme på listen `Guest Requests`.
+5. Skal brukerne kunne fjerne gjester, gi gruppen **Legg til uten å endre** på listen `Guest Removals`. Se [Tillatelsene på Guest Removals](#tillatelsene-på-guest-removals).
 
 Bruk navnet over, slik at lenken på forsiden og sjekklisten finner gruppen.
 
@@ -127,7 +129,7 @@ Detaljer om disse:
 - **SyncGroupSettings** – Henter gruppe-innstillinger (blokkerte ord og klassifiseringer) fra Entra ID og oppdaterer listeelementer i `Provisioning Request Settings`-listen. `SiteClassifications` overskrives bare når Entra ID har en `ClassificationList` med verdier. Se [Klassifisering i bestillingsskjemaet](#merknad-klassifisering-i-bestillingsskjemaet).
 - **SyncLabels** – Henter alle sensitivitetsmerker fra Purview i tenanten og legger dem til i `IP Labels`-listen.
 
-> **MERK:** `ProcessGuestRequest` Logic App trigges automatisk når et nytt element legges til i `Guest Requests`-listen (1-min polling) og skal **ikke** kjøres manuelt. Det samme gjelder `ProcessApprovalRequest`, som trigges når en bestilling får status `Submitted`. Begge deployes som del av `deploy.ps1`.
+> **MERK:** `ProcessGuestRequest` Logic App trigges automatisk når et nytt element legges til i `Guest Requests`-listen (1-min polling) og skal **ikke** kjøres manuelt. Det samme gjelder `ProcessGuestRemoval`, som trigges av nye elementer i `Guest Removals`, og `ProcessApprovalRequest`, som trigges når en bestilling får status `Submitted`. Alle tre deployes som del av `deploy.ps1`.
 
 **Raskest: kjør alle med sjekklisten.** `Test-Installation.ps1 -TriggerLogicApps` starter alle Logic Apps med tidsstyrt trigger samtidig, venter på resultatet (opptil 10 minutter, juster med `-LogicAppTimeoutMinutes`) og viser én linje per Logic App i sjekklisten. Linjen viser `OK` med kjøretid, eller `MISSING` med handlingen som feilet og feilkoden. Det krever Logic App Contributor (eller Contributor) på ressursgruppen. Lesetilgang holder for resten av sjekklisten. Deaktiverte Logic Apps startes ikke. Se [Steg 7](#steg-7-verifiser-med-en-testbestilling).
 
@@ -491,6 +493,91 @@ foreach ($request in $requests) {
 ```
 
 Skriptet krever PowerShell 7.4 og PnP.PowerShell, slik som `deploy.ps1`. Lagre det som UTF-8, så æ, ø og å i klassenavnene leses riktig. Kontoen må være SharePoint-administrator. For områder med gruppe kan dere kontrollere etiketten etterpå ved å lese `assignedLabels` på gruppen (`GroupId`), slik `ConfigureSpace` gjør.
+
+## Merknad: Fjerning av gjester
+
+Eiere kan fjerne gjester fra en gruppe eller fra hele området med webdelen **Gjesteinvitasjon** (`InviteGuests`). Dere kan også la eiere slette gjestekontoer. Begge deler er slått av som standard og styres i `Provisioning Request Settings`:
+
+| Innstilling | Standard | Virkning når verdien er `true` |
+|--|--|--|
+| `EnableGuestRemoval` | `false` | Eiere ser «Gjester med tilgang» i webdelen og kan fjerne gjester fra en gruppe eller fra hele området. |
+| `EnableGuestAccountDeletion` | `false` | Eiere kan også fjerne en gjest fra hele virksomheten og slette kontoen. Virker bare når `EnableGuestRemoval` også er `true`. |
+
+[Brukerveiledningen](./App-brukerveiledning.md#fjerne-gjester-fra-et-område) viser hvordan eierne bruker listen. [Teknisk referanse](./App-teknisk-referanse.md#fjerning-av-gjester) forklarer hva som fjernes og hva som kontrolleres.
+
+### Før dere slår på fjerning
+
+Prøv fjerning i en testtenant først. **Det er ikke bekreftet at personlige delingslenker slutter å virke når gjesten fjernes. Det gjelder særlig lenker gjesten ikke har åpnet.** «Alle med lenken»-lenker kan ikke stoppes for én gjest i det hele tatt.
+
+Bruk [`Source/Diagnostics/Test-GuestRemoval.ps1`](./Source/Diagnostics/Test-GuestRemoval.ps1) i en testtenant der Bestillingsportalen er installert:
+
+1. Les hjelpeteksten øverst i skriptet, og lag testområdet, testgjesten og de to delte filene den beskriver.
+2. Logg inn med `Connect-AzAccount` mot testtenanten.
+3. Kjør skriptet fra `Source/Diagnostics`. Uten `Remove` leser det bare:
+
+   ```powershell
+   .\Invoke-DiagnosticRunbook.ps1 -ScriptPath .\Test-GuestRemoval.ps1 -Parameters @{
+       SiteUrl = 'https://contoso.sharepoint.com/sites/guesttest'
+       GuestUpn = 'kari_fabrikam.com#EXT#@contoso.onmicrosoft.com' }
+   ```
+
+4. Kjør det igjen med `Remove = $true` i `-Parameters`.
+5. La gjesten prøve begge lenkene i et privat nettleservindu.
+
+Virker en lenke fortsatt, må eierne slette slike lenker selv på filen eller mappen. Ta stilling til om det er godt nok før dere slår på funksjonen. Les også de andre [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
+
+### Slå på fjerning
+
+1. Sjekk at listen `Guest Removals` finnes på bestillingsområdet. Mangler den, følg [Oppgraderingsveiledningen](./Upgrade.md#fjerning-av-gjester-ny-liste-og-logic-app).
+2. Kjør `Test-Installation.ps1`, og sjekk linjen «SharePoint: Guest Removals permissions». Se [Tillatelsene på Guest Removals](#tillatelsene-på-guest-removals).
+3. Åpne `Provisioning Request Settings`, og sett `Value` på `EnableGuestRemoval` til `true`.
+4. Åpne en side med Gjesteinvitasjon som eier av området, og fjern en testgjest.
+
+Fjerning gjelder da alle områder med webdelen. Vil dere skjule den på ett område, slå av «Vis gjester med tilgang» i webdelens egenskaper. Det skjuler bare listen på siden. Det er `EnableGuestRemoval` som avgjør om en fjerning blir utført.
+
+### Sletting av kontoer
+
+**Avklar sletting av kontoer med dem som drifter Entra ID før dere slår det på.** Eiere av områder får da slettet kontoer i tenanten. Bare en administrator kan gjenopprette dem, og fristen er 30 dager.
+
+Kontoen slettes bare når eieren eier alle kjente områder gjesten har tilgang til, og Bestillingsportalen opprettet kontoen. Kontoer som fantes før Bestillingsportalen inviterte gjesten, slettes aldri. Alle vilkårene står i [Når kontoen kan slettes](./App-teknisk-referanse.md#når-kontoen-kan-slettes).
+
+Stemmer ikke vilkårene, fjernes gjesten bare fra området eieren står på. Eieren får beskjed om å kontakte administrator. Avtal derfor hvem som tar imot slike henvendelser.
+
+> **Har dere en dynamisk gruppe med alle gjester?** Da blir ingen kontoer slettet. Bare den felles gjestegruppen (`guestEntraGroup`) og Microsoft 365-grupper der eieren eier gruppen eller området, er unntatt. Alle andre grupper stopper slettingen.
+
+Slik slår du det på: sett `Value` på både `EnableGuestRemoval` og `EnableGuestAccountDeletion` til `true`.
+
+### Tillatelsene på Guest Removals
+
+`Guest Removals` er loggen over hvem som fjernet hvem. Med Bidra kunne brukerne endret og slettet sine egne elementer. Derfor lager `deploy.ps1` tillatelsesnivået **Legg til uten å endre**, som er Lese pluss Legg til elementer, og bruker det på listen:
+
+- **Første gang** får listen egne tillatelser med en kopi av områdets. Bidra og Rediger byttes ut med det nye nivået. De som kan legge til elementer i `Guest Requests`, får også nivået, blant dem bestillergruppen.
+- **Senere** tar skriptet bare bort rettigheter til å endre loggen. Det gir ingen ny tilgang.
+- **Eierne og medlemmene av området og tjenestekontoen** beholder sin tilgang og kan endre loggen.
+
+Resultatet står i oppsummeringen på linjen `Guest Removals: users add items but do not change them`. Står den som `WARNING`, viser teksten hva du må sjekke:
+
+| Teksten i oppsummeringen | Hva du gjør |
+|--|--|
+| `can change the log - only the portal's administrators should` | Noen har `Design`, `Full Control` eller et eget nivå som gir rett til å administrere listen. Er de ikke administratorer av Bestillingsportalen, gi dem **Legg til uten å endre** i stedet. |
+| `can invite guests but not remove them` | Skal de kunne fjerne gjester, gi dem **Legg til uten å endre** på listen. Ellers kan du se bort fra advarselen. Den kommer igjen ved hver kjøring. |
+| `the service account may lack write access` | Gjør tjenestekontoen til administrator for områdesamlingen. Uten skrivetilgang får ingen fjerning et resultat. |
+| `can still change items` eller `cannot remove guests` | Skriptet fikk ikke endret tilgangen. Sett den for hånd. |
+| `Set it by hand` | Skriptet stoppet før det var ferdig. Kjør `./deploy.ps1 -Upgrade` på nytt, eller sett tillatelsene for hånd. |
+
+Slik setter du tillatelsene for hånd:
+
+1. Åpne `Guest Removals`, og gå til **Listeinnstillinger** > **Tillatelser for denne listen**.
+2. Klikk **Stopp arv av tillatelser** hvis listen arver fra området.
+3. Gi sluttbrukerne **Legg til uten å endre**, og fjern Bidra og Rediger fra dem. Mangler nivået, lag det på området: kopier nivået Lese, og legg til **Legg til elementer**.
+
+`Test-Installation.ps1` kontrollerer det samme på linjen «SharePoint: Guest Removals permissions».
+
+### Når en fjerning ikke får svar
+
+Et element som står som `Pending`, venter på Logic Appen `ProcessGuestRemoval`. Webdelen viser fjerningen som mislykket etter en time. Sjekk da kjørehistorikken til Logic Appen, jobben for runbooken `RemoveGuestFromSite` i Automation-kontoen, og at API-tilkoblingene er `Connected`. Eieren kan prøve igjen fra webdelen.
+
+En ufullført fjerning er synlig for eieren i 30 dager etter at gjesten er borte fra området. I `Guest Removals` blir den stående.
 
 ## Merknad: Webdelen Samarbeidsparter
 

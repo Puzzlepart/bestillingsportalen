@@ -2,6 +2,8 @@
 
 Status: **godkjent 22.12.2026. Alle tre valgene er med i samme leveranse.** Gjelder [#67](https://github.com/Puzzlepart/bestillingsportalen/issues/67).
 
+Oppdatert etter at løsningen ble bygd: teksten beskriver det som er bygd. Prøvene i tenant gjenstår.
+
 ## Hensikt
 
 Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samlet sted å se hvem som har tilgang, eller å fjerne dem. Eieren skal gjøre begge deler samme sted.
@@ -31,27 +33,31 @@ Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samle
 |---|---|---|
 | 1. Fjern fra en gruppe | Gjesten tas ut av valgt SharePoint-gruppe, samarbeidspart eller Microsoft 365-gruppen på området. Annen tilgang beholdes. | Finnes. Samme tilganger som dagens invitasjon bruker. |
 | 2. Fjern fra området | Alle grupper, direkte tillatelser og delinger til personen på området. | Finnes, men personlige delingslenker må prøves i en tenant. |
-| 3. Fjern fra virksomheten | Som valg 2 på alle kjente områder, og kontoen slettes. | Finnes. Oversikten over områder blir ikke komplett. |
+| 3. Fjern fra virksomheten | Som valg 2 på alle kjente områder, og kontoen slettes. Er ikke alle vilkårene oppfylt, skjer bare valg 2. | Finnes. Oversikten over områder blir ikke komplett. |
 
 ## Fjerne fra gruppe eller område (valg 1 og 2)
 
 ### Det eieren ser
 
-Webdelen får visningen «Gjester med tilgang». Bare eiere ser den.
+Webdelen får visningen «Gjester med tilgang». Bare eiere ser den. Den vises ikke på underområder, fordi brukere og grupper hører til hele områdesamlingen.
 
 | Navn | Firma | Tilgang via | Invitert | Invitert av | |
 |---|---|---|---|---|---|
 | Kari Nilsen | Firma AS | Ekstern leverandør | 12.03.2026 | Ola Hansen | Fjern |
-| Per Berg | – | Medlem av teamet | – | – | Fjern |
+| Per Berg | – | Microsoft 365-gruppe, delt innhold eller tidligere tilgang | – | – | Fjern |
+| Liv Dahl | Firma AS | Microsoft 365-gruppen | 03.04.2026 | Ola Hansen | Fjern |
 
-- Listen bygger på faktisk tilgang på området. `Guest Requests` brukes bare til å fylle på firma, «Invitert» og «Invitert av», fra den nyeste forespørselen med status `Invited`. Uten forespørsel vises «–».
-- Gjester som står i brukerlisten på området, men ikke i en gruppe vi finner, vises med «Delt innhold eller tidligere tilgang». De kan også fjernes. Webdelen søker ikke gjennom alle filer og mapper, fordi det er tregt på store områder.
+- Listen bygger på brukerlisten på området. `Guest Requests` fyller på firma, «Invitert» og «Invitert av», fra den nyeste forespørselen med status `Invited`. Uten forespørsel vises «–». Inviterte gjester som ikke står i brukerlisten ennå, kommer også fra `Guest Requests`.
+- «Microsoft 365-gruppen» vises når gjesten er invitert til gruppen med webdelen. Webdelen kan ikke lese medlemmene i gruppen uten en ny Graph-tillatelse.
+- Gjester som står i brukerlisten på området, men ikke i en gruppe vi finner, vises med «Delt innhold eller tidligere tilgang». På områder med Microsoft 365-gruppe er teksten «Microsoft 365-gruppe, delt innhold eller tidligere tilgang». De kan også fjernes. Webdelen søker ikke gjennom alle filer og mapper, fordi det er tregt på store områder.
 - **Fjern** åpner en dialog med valgene:
   - **Fra gruppen …** Eieren velger gruppen når gjesten er i flere. Dialogen viser hvilke andre grupper gjesten fortsatt er i. Er det bare én, anbefaler dialogen å fjerne fra området.
   - **Fra hele området** «Kari fjernes fra alle grupper på området og mister tilgang til filer og mapper som er delt direkte. Kontoen slettes ikke.»
   - **Fra hele virksomheten** vises bare når `EnableGuestAccountDeletion` er på.
 - Raden viser deretter «Fjernes …», og så resultatet. Behandlingen skjer i bakgrunnen og kan ta noen minutter. Dialogen sier det.
-- Ved delvis resultat vises hva som gjenstår, og knappen **Prøv igjen**.
+- Ved delvis resultat vises hva som gjenstår, og knappen **Prøv igjen**. Knappen vises ikke når bare en administrator kan gjøre resten.
+- Får fjerningen ikke svar innen en time, regnes den som mislykket, og eieren kan prøve igjen.
+- Er gjesten borte fra området, men fjerningen ikke fullført, blir raden stående i 30 dager med «Ingen kjent tilgang».
 - «Fjernede gjester» viser tidligere fjerninger på området. Dette er loggen i prosjektet.
 
 ### Hva som fjernes
@@ -61,7 +67,7 @@ Webdelen får visningen «Gjester med tilgang». Bare eiere ser den.
 **Valg 2** fjerner:
 
 1. Medlemskap i områdets Microsoft 365-gruppe, når området har en.
-2. Brukeren på området: alle SharePoint-grupper, direkte tillatelser og delinger til personen.
+2. Brukeren på området: først gruppene for delingslenker, så brukeren med alle SharePoint-grupper og direkte tillatelser.
 3. Medlemskap i den felles gjestegruppen (`guestEntraGroup`), men **bare når gjesten ikke har andre kjente områder**.
 
 Etterpå leser runbooken tilgangen på nytt. Status blir `Removed` bare når kontrollen er ren.
@@ -69,20 +75,24 @@ Etterpå leser runbooken tilgangen på nytt. Status blir `Removed` bare når kon
 **Den felles gjestegruppen** gir gjerne tilgang til et fellesområde som gjestene trenger så lenge de er med i minst ett prosjekt. Runbooken leter derfor etter andre områder to steder:
 
 - områdene i `Guest Requests` der gjesten har status `Invited`; tilgangen sjekkes på området, ikke bare i listen
-- andre Microsoft 365-grupper gjesten er medlem av
+- andre Microsoft 365-grupper gjesten er medlem av, også via en annen gruppe
 
-Finnes minst ett, beholdes medlemskapet. Kan et område ikke leses, beholdes det også. Årsaken står i resultatet.
+Finnes minst ett, beholdes medlemskapet. Det beholdes også når et område eller gruppene ikke kan leses, og når noe av tilgangen til området ikke er fjernet. Årsaken står i resultatet.
 
 Den felles gjestegruppen telles ikke som et annet område, selv om den er en Microsoft 365-gruppe.
 
-Har gjestegruppen selv tilgang til området, har gjesten fortsatt den tilgangen når medlemskapet beholdes. Det er tilsiktet: status blir `Removed`, med merknaden «Har fortsatt fellestilgang via {gruppe}».
+Har gjestegruppen selv tilgang til området, har gjesten fortsatt den tilgangen når medlemskapet beholdes. Det er tilsiktet: status blir `Removed`, med merknaden «Gjesten har fortsatt fellestilgang via {gruppe}, fordi …».
+
+Er gjestegruppen områdets egen Microsoft 365-gruppe, fjernes gjesten fra den. Det er det eieren ba om på det området.
 
 ### Kjente begrensninger
 
 - «Alle med lenken»-lenker er ikke knyttet til en person og blir ikke stoppet.
-- Tilgang via en annen Entra-gruppe som er gitt tilgang til området, blir ikke fjernet. Status blir `PartiallyRemoved` med navnet på gruppen. **Prøv igjen** vises ikke, fordi en administrator må rydde i gruppen.
+- Tilgang via en annen Entra-gruppe som er gitt tilgang til området, blir ikke fjernet. Status blir `PartiallyRemoved` med navnet på gruppen. **Prøv igjen** vises ikke når en administrator må rydde i gruppen. Eier eieren gruppen selv, sier resultatet at eieren kan fjerne gjesten der.
 - Delte kanaler i Teams har egne medlemmer og dekkes ikke.
 - Tilgang til et annet område som er gitt utenom webdelen, og uten Microsoft 365-gruppe, blir ikke oppdaget.
+- Underområder støttes ikke. Runbooken avviser dem, og webdelen viser ikke gjestene der.
+- En gjest med nytt brukernavn, der e-postadressen på området heller ikke stemmer, blir ikke funnet på området. Stemmer e-postadressen, blir resultatet `PartiallyRemoved`, og en administrator må kontrollere brukeren.
 
 ### Komponenter
 
@@ -102,9 +112,9 @@ Statuser: `Pending`, `Removed`, `PartiallyRemoved`, `Failed`. **Prøv igjen** la
 Runbooken stoler ikke på elementet. Den gjentar kontrollene fra `AddGuestToSite` og avviser forespørselen når ett av disse punktene ikke stemmer:
 
 - Elementet er uendret, og den som opprettet det (`Author`), eier området.
-- Området er ikke bestillingsområdet, OneDrive, administrasjonssenteret eller en app-katalog.
+- Området er ikke bestillingsområdet, OneDrive, administrasjonssenteret, en app-katalog eller et underområde.
 - Personen er gjest i Entra ID (`userType` = `Guest`). Interne brukere kan aldri fjernes.
-- Funksjonen er slått på for virksomheten.
+- Funksjonen er slått på for virksomheten. Sletting av kontoen krever at begge innstillingene er på.
 
 En runbook må være én selvstendig fil. Eierkontrollen ligger derfor i begge, og en test stopper bygget når funksjonene ikke er like.
 
@@ -119,11 +129,11 @@ Innstillingen for virksomheten bestemmer, og runbooken håndhever den. Egenskape
 
 ### Logg
 
-`Guest Removals` er loggen. Den er synlig for interne som kan lese listen i dag, og for eieren i webdelen. Brukerne kan legge til elementer, men ikke endre eller slette dem, så den som fjerner en gjest, kan ikke endre loggen. Medlemmer og eiere av bestillingsområdet kan fortsatt endre listen. Ingen automatisk sletting i første versjon. Den skjulte aktivitetsloggen i Samarbeidsparter brukes ikke, fordi feil der ignoreres.
+`Guest Removals` er loggen. Den er synlig for interne som kan lese listen i dag, og for eieren i webdelen. Brukerne har tillatelsesnivået «Legg til uten å endre» (Lese pluss Legg til elementer), så den som fjerner en gjest, kan ikke endre loggen. Medlemmer og eiere av bestillingsområdet kan fortsatt endre listen. Ingen automatisk sletting i første versjon. Den skjulte aktivitetsloggen i Samarbeidsparter brukes ikke, fordi feil der ignoreres.
 
 ## Fjerne fra virksomheten og slette kontoen (valg 3)
 
-Egen innstilling: `EnableGuestAccountDeletion`, standard `false`.
+Egen innstilling: `EnableGuestAccountDeletion`, standard `false`. Den virker bare når `EnableGuestRemoval` også er på.
 
 **Hvem kan slette:** Eieren må eie alle kjente områder gjesten har tilgang til. Ellers slettes ikke kontoen, og eieren blir bedt om å kontakte administrator.
 
@@ -132,15 +142,30 @@ Egen innstilling: `EnableGuestAccountDeletion`, standard `false`.
 1. Dialogen viser de andre områdene fra `Guest Requests` og advarer om at gjesten mister tilgangen der. Den sier «kjente områder», at kontoen kan gjenopprettes av en administrator i 30 dager, og at annen bruk av kontoen også stopper.
 2. Runbooken gjør den endelige kontrollen, fordi webdelen ikke ser alt. Kontoen slettes bare når alle punktene stemmer:
    - Den som ba om det, eier alle kjente områder. Kan et område ikke leses, regnes det som ikke eid.
-   - Alle Microsoft 365-gruppene gjesten er medlem av, tilhører områder eieren eier.
-   - Gjesten er ikke medlem av andre Entra-grupper enn den felles gjestegruppen.
-   - Kontoen ble opprettet av Bestillingsportalen. En forespørsel med verdi i `InviteRedeemUrl` viser det. Fantes gjesten fra før, er feltet tomt.
-3. Er kontrollen ren, fjernes gjesten fra alle kjente områder. Deretter sletter Logic Appen kontoen. Den identiteten har alt `User.ReadWrite.All`; runbooken trenger ikke ny tillatelse for å slette.
-4. Er kontrollen ikke ren, fjernes gjesten bare fra området eieren står på. Resultatet sier hvorfor kontoen ikke ble slettet, og henviser til administrator.
+   - Eieren eier alle Microsoft 365-gruppene gjesten er medlem av, eller områdene de tilhører.
+   - Gjesten er ikke medlem av andre Entra-grupper enn den felles gjestegruppen. Medlemskap via en annen gruppe teller (`transitiveMemberOf`), så en dynamisk gruppe med alle gjester stopper slettingen.
+   - Ingen annen gjestebruker på områdene har samme e-postadresse.
+   - Kontoen ble opprettet av Bestillingsportalen. En forespørsel viser det når alt dette stemmer:
+     - Status er `Invited`, og `GuestId` er ID-en til gjesten.
+     - `InviteRedeemUrl` har en verdi. Fantes gjesten fra før, er feltet tomt.
+     - Forespørselen er sist endret av en annen enn den som opprettet den. Bestilleren kan endre sine egne forespørsler, så `InviteRedeemUrl` er ikke nok alene.
+     - Kontoen er ikke eldre enn forespørselen.
+3. Er kontrollen ren, fjernes gjesten fra alle kjente områder og grupper, og tilgangen leses tilbake. Bare når ingenting er igjen, sletter Logic Appen kontoen. Den identiteten har alt `User.ReadWrite.All`; runbooken trenger ikke ny tillatelse for å slette.
+4. Er kontrollen ikke ren, fjernes gjesten bare fra området eieren står på. Status blir `PartiallyRemoved`. Resultatet sier hvorfor kontoen ikke ble slettet, og henviser til administrator.
 
 Gjesten fjernes fra områdene i `Guest Requests` og fra Microsoft 365-gruppene før kontoen slettes. Ellers kan en ny konto med samme navn få feil ID på områder som husker den gamle.
 
-**Begrensning:** SharePoint-områder uten Microsoft 365-gruppe, der gjesten er lagt til utenom Bestillingsportalen, blir ikke oppdaget. Heller ikke apper der kontoen er i bruk uten gruppemedlemskap. Kravet om at Bestillingsportalen opprettet kontoen, gjør risikoen mindre, men fjerner den ikke.
+**Begrensninger:** Dette blir ikke oppdaget:
+
+- SharePoint-områder uten Microsoft 365-gruppe, der gjesten er lagt til utenom Bestillingsportalen
+- delingslenker på områder med Microsoft 365-gruppe som ikke står i `Guest Requests`
+- grupper gjesten eier uten å være medlem
+- et område som en bestiller har skjult ved å endre sin egen forespørsel
+- apper der kontoen er i bruk uten gruppemedlemskap
+
+Gjesten kan også bli stående i brukerlisten på et område eieren ikke eier, når gjesten ikke har noen tilgang der.
+
+Kravet om at Bestillingsportalen opprettet kontoen, gjør risikoen mindre, men fjerner den ikke.
 
 ## Fremgangsmåter
 
@@ -150,10 +175,12 @@ Gjesten fjernes fra områdene i `Guest Requests` og fra Microsoft 365-gruppene f
 
 ## Må prøves i en tenant før bygging
 
+Prøvene er ikke gjort ennå. Løsningen er bygd uten svarene, og de må finnes før en virksomhet slår på funksjonen. `Source/Diagnostics/Test-GuestRemoval.ps1` gjør prøvene. Runbooken tar allerede gjesten ut av gruppene for delingslenker, men det er ikke bekreftet at lenkene slutter å virke.
+
 1. Stopper fjerning av brukeren fra området også personlige delingslenker til filer og mapper? Prøv både en lenke gjesten har åpnet, og en som er sendt, men ikke åpnet. Hvis ikke, må runbooken fjerne dem hver for seg.
 2. Hvilke gjester i Microsoft 365-gruppen står i brukerlisten på området? Webdelen bruker den listen og `Guest Requests`, og ber ikke om ny Graph-tillatelse. En gjest som er lagt til i Teams og aldri har åpnet området, kan derfor mangle til de åpner det.
 
-Logic Appen leser hvilke grupper gjesten er medlem av, og sender dem til runbooken. Den har alt `Directory.Read.All`.
+Logic Appen leser hvilke grupper gjesten er medlem av, også via andre grupper, og sender dem til runbooken. Den har alt `Directory.Read.All`.
 
 ## Tester som må bestå i tenant
 

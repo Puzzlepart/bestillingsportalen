@@ -2,6 +2,23 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
+## Uutgitt
+
+### Ny funksjonalitet
+
+- **Eiere kan se og fjerne gjester ([#67](https://github.com/Puzzlepart/bestillingsportalen/issues/67))**: Webdelen Gjesteinvitasjon har fått listen «Gjester med tilgang». Eieren kan fjerne en gjest fra en gruppe, fra hele området eller fra hele virksomheten med kontoen. Funksjonen er slått av som standard.
+  - **To innstillinger:** `EnableGuestRemoval` slår på fjerning. `EnableGuestAccountDeletion` slår på sletting av kontoer, og virker bare når begge er `true`. Avklar sletting med dem som drifter Entra ID først.
+  - **Prøv i en testtenant først:** Det er ikke bekreftet at personlige delingslenker slutter å virke når gjesten fjernes, særlig lenker gjesten ikke har åpnet. Det nye skriptet `Source/Diagnostics/Test-GuestRemoval.ps1` prøver det.
+  - **Kontroll på serversiden:** Den nye runbooken `RemoveGuestFromSite` fjerner bare gjester, og bare når den som ba om det, eier området. Etterpå leser den tilgangen tilbake.
+  - **Sletting av konto:** Kontoen slettes bare når eieren eier alle kjente områder gjesten har tilgang til, og Bestillingsportalen opprettet kontoen. Ellers fjernes gjesten bare fra området, og eieren blir bedt om å kontakte administrator.
+  - **Den felles gjestegruppen** (`guestEntraGroup`) beholdes så lenge gjesten har et annet kjent område, eller når det er usikkert.
+  - **Logg:** Den nye listen `Guest Removals` viser hvem som fjernet hvem, når og med hvilket resultat. Sluttbrukerne får det nye tillatelsesnivået **Legg til uten å endre**, så de ikke kan endre loggen.
+  - **Webdelen:** Den nye egenskapen `showGuestAccess` («Vis gjester med tilgang») skjuler listen på ett område.
+  - **Tillatelser:** Ingen nye Graph- eller SharePoint-tillatelser.
+  - **`Test-Installation.ps1`** sjekker listen, runbooken, Logic Appen og tillatelsene på `Guest Removals`.
+  - **Oppgradering:** Listen, innstillingene og den nye Logic Appen `ProcessGuestRemoval` kommer bare når PnP-malen anvendes, det vil si når du svarer `y` på spørsmålet om å anvende malen. Se [Oppgradere: Fjerning av gjester](./Upgrade.md#fjerning-av-gjester-ny-liste-og-logic-app).
+  - **Mer informasjon:** Se [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester) og [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
+
 ## 1.3.1 - 21.12.2026
 
 ### Viktig før oppgradering
