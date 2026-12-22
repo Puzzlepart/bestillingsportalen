@@ -470,6 +470,15 @@
             Guards   = @('#67')
         }
         @{
+            Id       = 'STAT-GUEST-13'
+            Level    = 'Static'
+            Title    = 'Listen for fjerning av gjester og de to innstillingene er i malen'
+            Changes  = 'Ingenting'
+            Expected = 'Guest Removals har feltene og valgene runbooken og webdelen bruker, versjonering, plass i venstremenyen og felt-ID-er som ikke finnes i Guest Requests. EnableGuestRemoval og EnableGuestAccountDeletion er false.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
             Id       = 'STAT-APPR-01'
             Level    = 'Static'
             Title    = 'ProcessProvisionRequest krever godkjenning i listen'

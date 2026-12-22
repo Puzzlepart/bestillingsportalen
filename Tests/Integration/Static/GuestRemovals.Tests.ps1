@@ -60,4 +60,47 @@ Describe 'Fjerning av gjester' -Tag Static {
             $remove[$name] | Should -BeExactly $add[$name] -Because "$name skal være lik i begge runbookene"
         }
     }
+
+    It 'STAT-GUEST-13: listen Guest Removals og innstillingene for fjerning er med i malen' {
+        $lists = Join-Path $root '..' '..' 'Source' 'Templates' 'Objects' 'Lists'
+        [xml]$removals = Get-Content -LiteralPath (Join-Path $lists 'Guest Removals.xml') -Raw -Encoding utf8
+        [xml]$requests = Get-Content -LiteralPath (Join-Path $lists 'Guest Requests.xml') -Raw -Encoding utf8
+        Get-Content -LiteralPath (Join-Path $lists '@.xml') -Raw -Encoding utf8 |
+            Should -Match 'href="Objects/Lists/Guest Removals\.xml"' -Because 'ellers lages ikke listen'
+
+        $list = $removals.DocumentElement
+        $list.Title | Should -BeExactly 'Guest Removals'
+        $list.Url | Should -BeExactly 'Lists/GuestRemovals'
+        $list.EnableVersioning | Should -BeExactly 'true'
+        $list.OnQuickLaunch | Should -BeExactly 'true'
+
+        $fields = @($removals.SelectNodes("//*[local-name()='Fields']/*[local-name()='Field']"))
+        @($fields | ForEach-Object { "$($_.Name):$($_.Type)" }) | Should -Be @(
+            'GuestUserId:Text', 'GuestName:Text', 'SiteUrl:Text', 'SiteTitle:Text', 'RemovalScope:Choice',
+            'SPGroupName:Text', 'Status:Choice', 'ResultMessage:Note')
+        $byName = @{}
+        foreach ($field in $fields) { $byName[$field.Name] = $field }
+        @($byName.RemovalScope.CHOICES.CHOICE) | Should -BeExactly @('SPGroup', 'M365Group', 'Site', 'Account')
+        @($byName.Status.CHOICES.CHOICE) | Should -BeExactly @('Pending', 'Removed', 'PartiallyRemoved', 'Failed')
+        $byName.Status.Default | Should -BeExactly 'Pending'
+
+        # The view is the log for administrators: newest first, with who asked and when
+        $view = $removals.SelectSingleNode("//*[local-name()='View'][@DefaultView='TRUE']")
+        @($view.ViewFields.FieldRef.Name) | Should -Contain 'Author'
+        @($view.ViewFields.FieldRef.Name) | Should -Contain 'Created'
+        $view.Query.OrderBy.FieldRef.Name | Should -BeExactly 'Created'
+        $view.Query.OrderBy.FieldRef.Ascending | Should -BeExactly 'FALSE'
+
+        $ids = @(@($removals, $requests) | ForEach-Object { $_.SelectNodes("//*[local-name()='Field']") } |
+                ForEach-Object { $_.ID.Trim('{', '}').ToLowerInvariant() })
+        @($ids | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name) | Should -BeNullOrEmpty -Because 'felt-ID-ene skal være unike'
+
+        [xml]$settings = Get-Content -LiteralPath (Join-Path $lists 'Provisioning Request Settings.xml') -Raw -Encoding utf8
+        foreach ($name in 'EnableGuestRemoval', 'EnableGuestAccountDeletion') {
+            $row = @($settings.SelectNodes("//*[local-name()='DataRow'][*[local-name()='DataValue'][@FieldName='Title']='$name']"))
+            $row.Count | Should -Be 1 -Because "$name skal finnes én gang"
+            $value = $row[0].SelectSingleNode("*[local-name()='DataValue'][@FieldName='Value']")
+            $value.InnerText | Should -BeExactly 'false' -Because "$name skal være av som standard"
+        }
+    }
 }
