@@ -82,6 +82,22 @@ describe('toOwnProvisionRequests', () => {
     expect(requests.map((request) => request.id)).toEqual([1, 2])
   })
 
+  it('shows a user without an e-mail address the requests the user sent from the web part', () => {
+    // The web part leaves Requested By empty unless "Bestilt på vegne av" is filled
+    // in, so the user is found as Author only. The old filter compared Author/EMail
+    // with pageContext.user.email, which never matched for an account without an
+    // e-mail address, and "Se mine bestillinger" stayed empty.
+    const requests = toOwnProvisionRequests(
+      [
+        item({ Id: 1, AuthorId: 9, RequestedById: [], Created: '2026-12-22T09:00:00Z' }),
+        item({ Id: 2, AuthorId: 9, RequestedById: null, Created: '2026-12-22T09:05:00Z' }),
+        item({ Id: 3, AuthorId: 4, RequestedById: [], Created: '2026-12-22T09:10:00Z' })
+      ],
+      9
+    )
+    expect(requests.map((request) => request.id)).toEqual([1, 2])
+  })
+
   it('sorts the requests by creation time, oldest first', () => {
     const requests = toOwnProvisionRequests(
       [
