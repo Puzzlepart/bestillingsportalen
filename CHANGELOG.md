@@ -2,6 +2,13 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
+## Ikke utgitt
+
+### Feilrettinger
+
+- **Teams admin center avviste Teams-appen**: Opplastingen av `bestillingsportalen-teams-app.zip` feilet. Meldingen sa at `validDomains` ikke kan ha jokertegn i vertsnavnet, og ikke domener organisasjonen ikke styrer. Manifestet hadde standardlisten fra SPFx: `*.sharepoint.com`, `*.login.microsoftonline.com`, `*.sharepoint-df.com` og fire domener organisasjonen ikke styrer. Nå har `validDomains` bare to domener: tenantens egen SharePoint-adresse og `login.microsoftonline.com`. `deploy.ps1` setter inn adressen fra `spoTenantName` i parameterfilen. Publiseringen via Graph sender den samme zip-en.
+  - **Zip-en er ikke lenger med i installasjonspakken:** Den må ha tenantens egen adresse, så `deploy.ps1` lager den ved hver kjøring, i samme mappe som før. Med `-SkipSPFxDeploy` lages ingen zip. Se [Teams-appen](./Deployment-guide.md#teams-appen).
+
 ## 1.3.1 - 21.12.2026
 
 ### Viktig før oppgradering

@@ -16,10 +16,9 @@
         bestillingsportalen-<version>.zip   What an installation needs, and nothing else:
                                             the scripts, templates, ARM templates, runbooks,
                                             assets and the documentation, with the
-                                            built .sppkg and the
-                                            Teams app zip in place under
+                                            built .sppkg in place under
                                             Source/SharePointFramework/<solution>/sharepoint/solution/,
-                                            where deploy.ps1 looks for them. Unpack it and
+                                            where deploy.ps1 looks for it. Unpack it and
                                             run deploy.ps1 - no Node.js needed.
         SHA256SUMS.txt                      Checksum of the package, in sha256sum format.
 
@@ -27,7 +26,8 @@
 
     Left out of the package: the SPFx source (the built .sppkg replaces it; building
     needs a clone of the repo), the documentation images, and the GitHub and editor
-    settings.
+    settings. Also the Teams app zip: its manifest names the tenant's own SharePoint
+    host in validDomains, so deploy.ps1 builds it for each tenant from the teams/ folder.
 
 .PARAMETER Version
     The version to build, MAJOR.MINOR.PATCH - the tag without its 'v'.
@@ -147,21 +147,8 @@ try {
         Copy-Item $sppkg -Destination $target
         Write-Host "Packaged $relative/sharepoint/$zippedPackage"
 
-        # Teams app: icons + manifest stamped with the version, zipped flat - as
-        # PublishTeamsApp in deploy.ps1 does it, under the same name
-        $teamsFolder = Join-Path $solution.FullName 'teams'
-        $manifestPath = Join-Path $teamsFolder 'manifest.json'
-        if (Test-Path $manifestPath -PathType Leaf) {
-            $teamsStaging = Join-Path $staging "teams-$name"
-            New-Item -ItemType Directory -Path $teamsStaging | Out-Null
-            Get-ChildItem $teamsFolder -File | Where-Object Name -ne 'manifest.json' | Copy-Item -Destination $teamsStaging
-            $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
-            $manifest.version = $Version
-            WriteUtf8 (Join-Path $teamsStaging 'manifest.json') ($manifest | ConvertTo-Json -Depth 10)
-            $teamsZip = Join-Path $target 'bestillingsportalen-teams-app.zip'
-            [System.IO.Compression.ZipFile]::CreateFromDirectory($teamsStaging, $teamsZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-            Write-Host "Packaged the Teams app $Version"
-        }
+        # No Teams app zip: its validDomains must name the tenant's own SharePoint host,
+        # which only deploy.ps1 knows - PublishTeamsApp builds it from the teams/ folder
     }
 
     # --- The package ---

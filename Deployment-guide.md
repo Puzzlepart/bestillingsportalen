@@ -308,7 +308,7 @@ Deploy-scriptet publiserer automatisk alle SPFx-løsninger under `Source/SharePo
 
 Når webdelen er publisert kan den legges til på en hvilken som helst SharePoint-side. Husk å konfigurere `guestRequestSiteUrl` i property pane til URL-en til Bestillingsportalen-admin-området slik at gjesteforespørsler skrives til riktig liste.
 
-**Pakka publiseres ferdig bygd.** Installasjonspakken `bestillingsportalen-<versjon>.zip` under [Releases](https://github.com/Puzzlepart/bestillingsportalen/releases) har den bygde `.sppkg`-fila på plass i `Source/SharePointFramework/*/sharepoint/solution/`, og `deploy.ps1` laster den opp som den er. Ingenting bygges, og Node.js trengs ikke. Forhåndssjekken viser hvilken pakke som publiseres og når den ble bygd. Samme pakke går til alle tenanter som installerer versjonen. Teams-app-zipen ligger i samme mappe, til manuell opplasting.
+**Pakka publiseres ferdig bygd.** Installasjonspakken `bestillingsportalen-<versjon>.zip` under [Releases](https://github.com/Puzzlepart/bestillingsportalen/releases) har den bygde `.sppkg`-fila på plass i `Source/SharePointFramework/*/sharepoint/solution/`, og `deploy.ps1` laster den opp som den er. Ingenting bygges, og Node.js trengs ikke. Forhåndssjekken viser hvilken pakke som publiseres og når den ble bygd. Samme pakke går til alle tenanter som installerer versjonen. Teams-app-zipen er ikke med i installasjonspakken. `deploy.ps1` lager den i samme mappe, se [Teams-appen](#teams-appen).
 
 **Bygging skjer bare i en klone av repoet.** Der finnes ingen `.sppkg` før den er bygd, så første kjøring kjører `npm install` og `npm run build` (krever Node.js 22.14+). Senere kjøringer publiserer den bygde pakka som den er. Har du endret kildekoden, varsler forhåndssjekken om at kilden er nyere enn pakka. Bygg på nytt med `-BuildSPFx`:
 
@@ -329,9 +329,11 @@ Når webdelen er publisert kan den legges til på en hvilken som helst SharePoin
 Bestillingsportalen skal også være tilgjengelig som personlig app i Teams. Som del av SPFx-distribusjonen pakker `deploy.ps1` Teams-app-manifestet (`ProvisionWebParts/teams/`, versjon synkronisert fra `package-solution.json`) til `bestillingsportalen-teams-app.zip` og forsøker å publisere den til Teams-appkatalogen via Graph. Automatisk publisering krever delegert `AppCatalog.ReadWrite.All` på PnP-appen (se [PnP PowerShell App Registration](#pnp-powershell-app-registration)) — en tillatelse de fleste tenanter ikke gir. Forhåndssjekken leser dette ut av PnP-tokenet og varsler med `WARNING` på forhånd; mangler tillatelsen, hopper skriptet over publiseringsforsøket. **Regn derfor med å laste opp appen manuelt** (skriptet minner om det på slutten av kjøringen):
 
 1. Åpne **Teams admin center** → `Teams-apper` → `Administrer apper`
-2. `Handlinger` → `Last opp ny app`, og velg `Source/SharePointFramework/ProvisionWebParts/sharepoint/solution/bestillingsportalen-teams-app.zip` (ligger i installasjonspakken, og produseres på nytt av deploy-skriptet, som også skriver ut stien)
+2. `Handlinger` → `Last opp ny app`, og velg `Source/SharePointFramework/ProvisionWebParts/sharepoint/solution/bestillingsportalen-teams-app.zip` (deploy-skriptet lager den og skriver ut stien)
 3. Finnes appen **Bestillingsportalen** i katalogen fra før (f.eks. synkronisert fra Prosjektportalen 365 tidligere), åpne den eksisterende appen og bruk `Last opp fil` for å oppdatere den i stedet
 4. Verifiser at appen åpner i Teams
+
+**Zip-en gjelder bare én tenant.** Teams admin center godtar ikke jokertegn i `validDomains`, og heller ikke domener organisasjonen ikke styrer. Manifestet i zip-en har derfor bare to domener: tenantens egen SharePoint-adresse (`<spoTenantName>.sharepoint.com` fra parameterfilen) og `login.microsoftonline.com`. `deploy.ps1` setter inn adressen når zip-en lages. Zip-en er ikke med i installasjonspakken, og en zip laget for én tenant kan ikke lastes opp i en annen. Med `-SkipSPFxDeploy` lages ingen zip.
 
 Steget trengs ved førstegangsinstallasjon og ved oppgraderinger som gir ny appversjon. Ikke bruk `Sync to Teams`-knappen i SharePoint-appkatalogen — den er upålitelig (deaktivert eller «Failed to sync» i mange tenanter), og zip-opplastingen gjør nøyaktig det samme.
 

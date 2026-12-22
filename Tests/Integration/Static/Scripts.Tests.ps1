@@ -27,3 +27,56 @@ Describe 'Test-Installation.ps1' -Tag Static {
         ConvertAzText (& $asRead $ansi) | Should -BeExactly '["Åpen","Intern"]'
     }
 }
+
+Describe 'deploy.ps1' -Tag Static {
+    BeforeAll {
+        $root = Split-Path -Parent $PSScriptRoot
+        Import-Module (Join-Path $root 'BP.TestKit.psm1') -Force
+        $source = Join-Path $root '..' '..' 'Source'
+        $spfx = Join-Path $source 'SharePointFramework' 'ProvisionWebParts'
+        . ([scriptblock]::Create((Get-BpScriptText -Path (Join-Path $source 'Scripts' 'deploy.ps1') -Function 'PublishTeamsApp')))
+    }
+
+    It 'STAT-TEAMS-01: Teams-pakken har tenantens egen SharePoint-vert i validDomains, uten jokertegn' {
+        # The Teams admin center refused the package with the SPFx default list
+        # (*.sharepoint.com, akamaihd.net and more). Built here as deploy.ps1 builds it,
+        # from a copy of the solution's teams/ folder and package-solution.json.
+        $solution = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'ProvisionWebParts')
+        Copy-Item (Join-Path $spfx 'teams') -Destination $solution.FullName -Recurse
+        New-Item -ItemType Directory -Path (Join-Path $solution.FullName 'config'), (Join-Path $solution.FullName 'sharepoint' 'solution') | Out-Null
+        Copy-Item (Join-Path $spfx 'config' 'package-solution.json') -Destination (Join-Path $solution.FullName 'config')
+
+        $recorded = [System.Collections.Generic.List[object]]::new()
+        function RecordDeployStatus { param($Component, $Status, $Detail) $recorded.Add([pscustomobject]@{ Status = $Status; Detail = $Detail }) }
+        $SkipTeamsApp = $false
+        # As when the preflight found AppCatalog.ReadWrite.All missing: the zip is built, Graph is not called
+        $script:teamsAppPublishScope = $false
+        $savedTenantUrl = $global:tenantUrl
+        $savedUploadZip = $global:teamsAppManualUploadZip
+        try {
+            $global:tenantUrl = 'https://contoso.sharepoint.com'
+            PublishTeamsApp -Solution $solution 6>$null
+        }
+        finally {
+            $global:tenantUrl = $savedTenantUrl
+            $global:teamsAppManualUploadZip = $savedUploadZip
+        }
+
+        # The manual upload path, not the catch that reports a failure
+        @($recorded).Count | Should -Be 1
+        $recorded[0].Detail | Should -BeLike 'Manual upload required*'
+        $zip = Join-Path $solution.FullName 'sharepoint' 'solution' 'bestillingsportalen-teams-app.zip'
+        $zip | Should -Exist
+        $unpacked = Join-Path $TestDrive 'unpacked'
+        Expand-Archive -Path $zip -DestinationPath $unpacked
+        $manifest = Get-Content (Join-Path $unpacked 'manifest.json') -Raw | ConvertFrom-Json
+
+        @($manifest.validDomains) | Should -Be @('contoso.sharepoint.com', 'login.microsoftonline.com')
+        @($manifest.validDomains | Where-Object { $_ -match '[*{}]' }) | Should -BeNullOrEmpty
+        $solutionVersion = (Get-Content (Join-Path $spfx 'config' 'package-solution.json') -Raw | ConvertFrom-Json).solution.version
+        $manifest.version | Should -BeExactly ((($solutionVersion -split '\.')[0..2]) -join '.')
+        # The icons the manifest names are in the zip, next to it
+        Join-Path $unpacked $manifest.icons.color | Should -Exist
+        Join-Path $unpacked $manifest.icons.outline | Should -Exist
+    }
+}
