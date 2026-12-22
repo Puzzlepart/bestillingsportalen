@@ -23,8 +23,15 @@ import '@pnp/sp/security'
 import * as strings from 'ProvisionWebPartsStrings'
 import { InviteGuests } from '../../components/InviteGuests'
 import type { IInviteGuestsProps } from '../../components/InviteGuests/types'
-import { GraphService, GuestRequestService, SiteService } from '../../services'
+import {
+  GraphService,
+  GuestAccessService,
+  GuestRemovalService,
+  GuestRequestService,
+  SiteService
+} from '../../services'
 import { getTenantDefaultProvisionUrl } from '../../services/provisionInstances'
+import { normalizeSiteUrl } from '../../utils/siteUrl'
 
 export interface IInviteGuestsWebPartProps {
   title: string
@@ -66,6 +73,7 @@ export interface IInviteGuestsWebPartProps {
   hiddenSpGroups: string
   allowedSpGroups: string
   fixedRoleGroups: string
+  showGuestAccess: boolean
   guestRequestListTitle: string
   guestRequestSiteUrl: string
 }
@@ -74,6 +82,8 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
   private _service!: GuestRequestService
   private _siteService!: SiteService
   private _graphService!: GraphService
+  private _guestAccessService!: GuestAccessService
+  private _guestRemovalService!: GuestRemovalService
   private _resolvedDefaultGuestRequestSiteUrl!: string
 
   /**
@@ -86,6 +96,15 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
    */
   private get _defaultGuestRequestSiteUrl(): string {
     return new URL('/sites/bestillingsportalen', this.context.pageContext.web.absoluteUrl).href
+  }
+
+  /**
+   * Users and groups belong to the whole site collection, so an owner of a
+   * subsite could remove guests from all of it. The runbook refuses subsites.
+   */
+  private get _isSubsite(): boolean {
+    const { site, web } = this.context.pageContext
+    return normalizeSiteUrl(site.absoluteUrl) !== normalizeSiteUrl(web.absoluteUrl)
   }
 
   protected async onInit(): Promise<void> {
@@ -104,7 +123,9 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
       adminSp,
       this.properties.guestRequestListTitle || 'Guest Requests'
     )
+    this._guestRemovalService = new GuestRemovalService(adminSp)
     this._siteService = new SiteService(currentSp)
+    this._guestAccessService = new GuestAccessService(currentSp)
     const graphClient = await this.context.msGraphClientFactory.getClient('3')
     this._graphService = new GraphService(graphClient)
   }
@@ -164,11 +185,14 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
       hiddenSpGroups: this.properties.hiddenSpGroups || '',
       allowedSpGroups: this.properties.allowedSpGroups || '',
       fixedRoleGroups: this.properties.fixedRoleGroups || '',
+      showGuestAccess: this.properties.showGuestAccess !== false && !this._isSubsite,
       siteUrl: this.context.pageContext.web.absoluteUrl,
       siteTitle: this.context.pageContext.web.title,
       service: this._service,
       siteService: this._siteService,
       graphService: this._graphService,
+      guestAccessService: this._guestAccessService,
+      guestRemovalService: this._guestRemovalService,
       themeProvider: this.context.serviceScope
     })
     ReactDom.render(element, this.domElement)
@@ -256,7 +280,16 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
                   ]
                 }),
                 paneDescription('inviteModeDescription', strings.InviteModeFieldDescription),
-                paneDescription('inviteAccessDescription', strings.InviteAccessDescription)
+                paneDescription('inviteAccessDescription', strings.InviteAccessDescription),
+                PropertyPaneToggle('showGuestAccess', {
+                  label: strings.ShowGuestAccessFieldLabel,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
+                paneDescription(
+                  'showGuestAccessDescription',
+                  strings.ShowGuestAccessFieldDescription
+                )
               ]
             },
             {

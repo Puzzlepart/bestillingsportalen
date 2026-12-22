@@ -56,6 +56,8 @@ declare interface IProvisionWebPartsStrings {
   DisplayModeFieldDescription: string
   InviteModeFieldDescription: string
   InviteAccessDescription: string
+  ShowGuestAccessFieldLabel: string
+  ShowGuestAccessFieldDescription: string
   ShowSpActionsDescription: string
   ShowAccessPreviewFieldDescription: string
   ShowM365GroupRoleSectionFieldDescription: string
@@ -199,6 +201,66 @@ declare interface IProvisionWebPartsStrings {
   BooleanYes: string
   BooleanNo: string
   FiltersString: string
+  GuestAccess: {
+    Header: string
+    Description: string
+    Loading: string
+    Empty: string
+    LoadFailed: string
+    RefreshFailed: string
+    ColumnName: string
+    ColumnCompany: string
+    ColumnAccess: string
+    ColumnInvited: string
+    ColumnInvitedBy: string
+    ColumnActions: string
+    ColumnScope: string
+    ColumnRemovedBy: string
+    ColumnDate: string
+    ColumnResult: string
+    NoValue: string
+    AccessUnknown: string
+    AccessUnknownGroupConnected: string
+    AccessShared: string
+    M365Group: string
+    M365GroupInText: string
+    GroupTemplate: string
+    QuotedTemplate: string
+    And: string
+    WholeSite: string
+    WholeOrganization: string
+    StatusPending: string
+    StatusRemoved: string
+    StatusPartial: string
+    StatusFailed: string
+    SentText: string
+    RemoveButton: string
+    RemoveLabel: string
+    RetryButton: string
+    RetryLabel: string
+    SendingButton: string
+    DialogTitle: string
+    RetryDialogTitle: string
+    ChoiceLabel: string
+    FromGroup: string
+    FromM365Group: string
+    FromSite: string
+    FromSiteRecommended: string
+    FromOrganization: string
+    GroupText: string
+    StillInText: string
+    SiteText: string
+    AccountText: string
+    OtherSitesHeader: string
+    OtherSitesLoading: string
+    OtherSitesNone: string
+    OtherSitesFailed: string
+    AccountOwnerText: string
+    AccountCheckbox: string
+    TakesMinutes: string
+    SendFailed: string
+    HistoryLabel: string
+  }
   Aria: {
     MenuOverflowCount: string
     MoveDisabled: string
