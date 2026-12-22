@@ -25,6 +25,8 @@ import { format } from '../utils/format'
 import { normalizeHubSiteId } from '../utils/normalizeHubSiteId'
 import { deferRequestStatus } from '../utils/deferRequestStatus'
 import { IRegionalOption, toRegionalOptions } from '../utils/regionalSettings'
+import { toUserIds } from '../utils/userIds'
+import { PROVISION_REQUEST_FIELDS, toOwnProvisionRequests } from './provisionRequests'
 
 /**
  * Title of the project data list on hub sites ("Prosjektdata"). Previously
@@ -253,7 +255,7 @@ export class ProvisionService {
           'SuffixText',
           'SuffixUseAttribute',
           'SuffixAttribute',
-          'VisibleTo/EMail',
+          'VisibleToId',
           'DefaultVisibility',
           'DefaultConfidentialData',
           'DefaultMetadata',
@@ -266,7 +268,6 @@ export class ProvisionService {
           'DefaultRetentionLabel',
           'TemplateId'
         )
-        .expand('VisibleTo')
         .using(DefaultCaching)()
       return spItems
         .filter((item) => item.Allowed)
@@ -286,7 +287,8 @@ export class ProvisionService {
               suffixUseAttribute: item.SuffixUseAttribute,
               suffixAttribute: item.SuffixAttribute
             },
-            visibleTo: item.VisibleTo,
+            // User IDs on the provisioning site - see isVisibleToUser
+            visibleTo: toUserIds(item.VisibleToId),
             defaultVisibility: item.DefaultVisibility,
             defaultConfidentialData: item.DefaultConfidentialData,
             defaultMetadata: item.DefaultMetadata,
@@ -489,54 +491,36 @@ export class ProvisionService {
     }
   }
 
-  public async fetchProvisionRequests(user: string, provisionUrl: string): Promise<any[]> {
+  /**
+   * The current user's ID on the provisioning site. The people fields in its
+   * lists hold IDs from that site's user list, which can differ from the IDs on
+   * the site the web part is on.
+   */
+  public async getCurrentUserId(provisionUrl: string): Promise<number> {
+    const { Id } = await this._spfi(provisionUrl).web.currentUser.select('Id')<{ Id: number }>()
+    return Id
+  }
+
+  /**
+   * The user's own requests in 'Provisioning Requests': those the user created
+   * and those ordered for the user (Requested By), oldest first. The list is
+   * read in pages and filtered here, as Author and Requested By are not indexed.
+   *
+   * @param userId The current user's ID on the provisioning site - see `getCurrentUserId`
+   * @param provisionUrl URL of the provisioning site
+   */
+  public async fetchProvisionRequests(userId: number, provisionUrl: string): Promise<any[]> {
     try {
       const provisionRequestsList =
         this._spfi(provisionUrl).web.lists.getByTitle('Provisioning Requests')
       // PnPjs v4 removed `getAll()` — page through all items with the
       // async iterator instead.
       const spItems: any[] = []
-      const pagedItems = provisionRequestsList.items
-        .select(
-          'Id',
-          'Title',
-          'SpaceDisplayName',
-          'SpaceType',
-          'SiteURL',
-          'Status',
-          'StatusReason',
-          'Stage',
-          'Comments',
-          'ApprovedDate',
-          'Created',
-          'Author/EMail',
-          'RequestedBy/EMail'
-        )
-        .expand('Author', 'RequestedBy')
-        .top(500)
+      const pagedItems = provisionRequestsList.items.select(...PROVISION_REQUEST_FIELDS).top(500)
       for await (const page of pagedItems) {
         spItems.push(...page)
       }
-      return spItems
-        .filter((item) => item.Author?.EMail === user || item?.RequestedBy?.EMail === user)
-        .sort((a, b) => (a.Created > b.Created ? 1 : -1))
-        .map((item) => {
-          return {
-            id: item.Id,
-            title: item.Title,
-            displayName: item.SpaceDisplayName,
-            type: item.SpaceType,
-            siteUrl: item.SiteURL?.Url,
-            status: item.Status,
-            statusReason: item.StatusReason,
-            stage: item.Stage,
-            comments: item.Comments,
-            approvedDate: item.ApprovedDate,
-            created: item.Created,
-            author: item.Author?.EMail,
-            requestedBy: item.RequestedBy?.EMail
-          }
-        })
+      return toOwnProvisionRequests(spItems, userId)
     } catch (error) {
       throw new Error(
         format(strings.Provision.ProvisionError, 'Provisioning Requests', error.message || error)
