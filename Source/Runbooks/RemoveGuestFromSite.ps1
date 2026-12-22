@@ -294,13 +294,23 @@ function Get-AllRows([string] $url) {
 }
 
 function Get-SiteUsers {
-    return @(Get-AllRows '/_api/web/siteusers?$select=Id,LoginName&$top=5000')
+    return @(Get-AllRows '/_api/web/siteusers?$select=Id,LoginName,Email&$top=5000')
 }
 
 # The guest's row among the site's users, or $null. A claims login name ends
 # with the UPN ('i:0#.f|membership|upn').
 function Find-GuestSiteUser($siteUsers) {
     return ($siteUsers | Where-Object { "$($_.LoginName)".Split('|')[-1] -eq $guestUpn } | Select-Object -First 1)
+}
+
+# Is there another guest user on the site with the guest's e-mail address? It can be
+# the same person under an older login name. An e-mail address is no proof of
+# identity, so such a user is reported and never removed.
+function Test-SameEmailGuestUser($siteUsers) {
+    $mail = "$($guest.mail)"
+    if ([string]::IsNullOrWhiteSpace($mail)) { return $false }
+    # '#ext#' is a guest in Entra ID, 'urn:spo:guest' one who signs in with a code.
+    return (@($siteUsers | Where-Object { "$($_.Email)" -eq $mail -and "$($_.LoginName)" -match '#ext#|urn(:|%3a)spo(:|%3a)guest' }).Count -gt 0)
 }
 
 function Get-GuestSpGroups($guestSiteUser) {
@@ -362,16 +372,16 @@ function Invoke-RemovalStep([string] $failureText, [scriptblock] $step) {
 
 function Remove-GuestFromM365Group([string] $role) {
     # Try without asking first: Graph can leave out a new membership, or one in a
-    # group with hidden members. Removing a membership that is not there gives an
-    # error, and then the membership is looked up.
+    # group with hidden members. Only Graph's "the reference does not exist" means
+    # the guest is not there. After any other error the membership can still be
+    # there, whatever a lookup says.
     try {
         # Keep /$ref: without it Graph deletes the user account, not the membership.
         Invoke-PnPGraphMethod -Url "v1.0/groups/$($site.GroupId)/$role/$guestId/`$ref" -Method Delete | Out-Null
     }
     catch {
-        $removeError = $_
-        if (Test-GuestInM365Group $role) { throw $removeError }
-        Write-Output "[REMOVE] The guest is not among the $role of Microsoft 365 group $($site.GroupId): $($removeError.Exception.Message)"
+        if ("$_" -notmatch 'Request_ResourceNotFound|does not exist or one of its queried reference-property objects|\b404\b') { throw }
+        Write-Output "[REMOVE] The guest is not among the $role of Microsoft 365 group $($site.GroupId): $($_.Exception.Message)"
         return
     }
     Write-Output "[REMOVE] Removed the guest from the $role of Microsoft 365 group $($site.GroupId)"
@@ -458,6 +468,10 @@ try {
     if ($isGroupConnected -and @('M365Group', 'Site') -contains $scope) {
         if (Test-GuestStillInM365Group 'members') { $remaining.Add('Gjesten er fortsatt medlem av områdets Microsoft 365-gruppe.') }
         if (Test-GuestStillInM365Group 'owners') { $remaining.Add('Gjesten er fortsatt eier av områdets Microsoft 365-gruppe.') }
+    }
+
+    if ($scope -ne 'M365Group' -and -not $guestUser -and (Test-SameEmailGuestUser $siteUsers)) {
+        $remaining.Add('En gjestebruker på området har samme e-postadresse, men et annet brukernavn. Den er ikke fjernet. En administrator må kontrollere den.')
     }
 
     if ($scope -eq 'Site') {

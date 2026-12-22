@@ -33,6 +33,7 @@ function New-FakeSite([string] $Url, [string] $Id) {
         OwnerGroupUsers = @($OwnerLogin)
         HasOwnerGroup   = $true
         Users           = [ordered]@{ 10 = $OwnerLogin; 30 = $GuestLogin }
+        Emails          = @{ 10 = 'owner@contoso.com'; 30 = 'Guest@fabrikam.com' }
         Groups          = [ordered]@{
             'B Members'                    = @{ Id = 5; Members = @() }
             'Readers X'                    = @{ Id = 20; Members = @() }
@@ -70,6 +71,8 @@ function New-State {
         # A removal in Failing throws. One in Ignored reports success and changes nothing.
         Failing       = @()
         Ignored       = @()
+        FailureText   = 'Simulated failure'
+        GuestMail     = 'guest@fabrikam.com'
         UserPageSize  = 5000
         HideMembers   = $false   # Graph does not show the members of the groups
         FailReadBack  = $false
@@ -80,7 +83,7 @@ function New-State {
 
 # Records a removal. Returns $true when the fake tenant should change.
 function global:Register-FakeRemoval([string] $Key) {
-    if ($global:S.Failing -contains $Key) { throw "Simulated failure for $Key" }
+    if ($global:S.Failing -contains $Key) { throw "$($global:S.FailureText) for $Key" }
     $global:S.Removed.Add($Key)
     return ($global:S.Ignored -notcontains $Key)
 }
@@ -123,7 +126,9 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
         'associatedownergroup\?' { if ($site.HasOwnerGroup) { return [pscustomobject]@{ Id = 3 } }; throw '404' }
         '/_api/web/siteusers\?' {
             $skip = if ($Url -match 'skip=(\d+)') { [int]$Matches[1] } else { 0 }
-            $all = @($site.Users.Keys | ForEach-Object { [pscustomobject]@{ Id = $_; LoginName = $site.Users[[object]$_] } })
+            $all = @($site.Users.Keys | ForEach-Object { [pscustomobject]@{ Id = $_; LoginName = $site.Users[[object]$_]; Email = $site.Emails[$_] } })
+            # As in SharePoint, a property that is not selected is not there
+            if ($Url -match 'select=' -and $Url -notmatch 'select=[^&]*Email') { $all = @($all | Select-Object Id, LoginName) }
             $page = [ordered]@{ value = @($all | Select-Object -Skip $skip -First $s.UserPageSize) }
             if ($skip + $s.UserPageSize -lt $all.Count) { $page['odata.nextLink'] = "$($site.Url)/_api/web/siteusers?skip=$($skip + $s.UserPageSize)" }
             return [pscustomobject]$page }
@@ -138,7 +143,7 @@ function global:Invoke-PnPGraphMethod { param($Url, $Method = 'Get', $Content)
     switch -Regex ("$Method $Url") {
         '^Get v1\.0/users/([^/?]+)\?\$select=id' {
             $user = Find-FakeUser ([uri]::UnescapeDataString($Matches[1]))
-            return [pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = 'guest@fabrikam.com'; userPrincipalName = $user.Upn } }
+            return [pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = $s.GuestMail; userPrincipalName = $user.Upn } }
         '^Get v1\.0/groups/([^/]+)/owners' {
             $groupId = $Matches[1]
             return [pscustomobject]@{ value = @($s.OwnerOf.Keys | Where-Object { $s.OwnerOf[$_] -contains $groupId } | ForEach-Object { [pscustomobject]@{ id = $_ } }) } }
@@ -149,7 +154,7 @@ function global:Invoke-PnPGraphMethod { param($Url, $Method = 'Get', $Content)
         '^Delete v1\.0/groups/([^/]+)/(members|owners)/([^/]+)/\$ref$' {
             $groupId = $Matches[1]; $role = $Matches[2]; $userId = $Matches[3]
             $table = if ($role -eq 'owners') { $s.OwnerOf } else { $s.MemberOf }
-            if (@($table[$userId]) -notcontains $groupId) { throw "Request_ResourceNotFound: Resource '$userId' does not exist or one of its queried reference-property objects are not present." }
+            if (@($table[$userId]) -notcontains $groupId) { throw "Resource '$userId' does not exist or one of its queried reference-property objects are not present." }
             $key = if ($role -eq 'owners') { "m365owner:$groupId" } else { "m365:$groupId" }
             if (Register-FakeRemoval $key) { $table[$userId] = @($table[$userId] | Where-Object { $_ -ne $groupId }) }
             return }
@@ -286,6 +291,12 @@ Test-Scenario 'SPGroup: unknown group list' { . $readersX; Add-GuestTo 'Readers 
 
 Test-Scenario 'M365Group: member' { $S.Item.RemovalScope = 'M365Group'; Set-GuestInM365Group } -ExpectRemoved "m365:$M365GroupId"
 Test-Scenario 'M365Group: a membership Graph does not show' { $S.Item.RemovalScope = 'M365Group'; Set-GuestInM365Group; $S.HideMembers = $true } -ExpectRemoved "m365:$M365GroupId"
+foreach ($graphError in 'Insufficient privileges to complete the operation.', 'Too many requests (429)', 'Service unavailable (503)') {
+    Test-Scenario "M365Group: the removal fails and Graph does not show the membership ($graphError)" {
+        $S.Item.RemovalScope = 'M365Group'; Set-GuestInM365Group; $S.HideMembers = $true
+        $S.Failing = @("m365:$M365GroupId"); $S.FailureText = $graphError
+    } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining $graphError
+}
 Test-Scenario 'M365Group: member and owner' { $S.Item.RemovalScope = 'M365Group'; Set-GuestInM365Group; $S.OwnerOf[$GuestId] = @($M365GroupId) } -ExpectRemoved "m365:$M365GroupId", "m365owner:$M365GroupId"
 Test-Scenario 'M365Group: not in the group' { $S.Item.RemovalScope = 'M365Group'; $S.Site.GroupId = [guid]$M365GroupId } -ExpectRemoved @()
 Test-Scenario 'M365Group: the last owner cannot be removed' {
@@ -301,6 +312,16 @@ Test-Scenario 'Site: the guest is on a later page of users' { . $wholeSite; $S.U
 Test-Scenario 'Site: the guest is already gone' { $S.Site.Users.Remove([object]30) } -ExpectRemoved @()
 Test-Scenario 'Site: the guest is still there afterwards' { $S.Ignored = @('user:B') } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'brukerlisten'
 Test-Scenario 'Site: the access cannot be read back' { $S.FailReadBack = $true } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'leses'
+$otherLogin = { $S.Site.Users[[object]30] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com' }
+Test-Scenario 'Site: only the e-mail matches, so the user is left and reported' { . $otherLogin; Add-GuestTo 'Readers X' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
+Test-Scenario 'Site: e-mail match on a one-time code login' { $S.Site.Users[[object]30] = 'i:0#.f|membership|urn%3aspo%3aguest#guest@fabrikam.com' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
+Test-Scenario 'Site: a second guest user with the same e-mail is reported' {
+    $S.Site.Users[[object]31] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com'; $S.Site.Emails[31] = 'guest@fabrikam.com'
+} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
+Test-Scenario 'Site: another guest with another e-mail is not reported' { . $otherLogin; $S.Site.Emails[30] = 'other@fabrikam.com' } -ExpectRemoved @()
+Test-Scenario 'Site: an internal user with the same e-mail is not reported' { $S.Site.Users[[object]30] = $StrangerLogin } -ExpectRemoved @()
+Test-Scenario 'Site: users without an e-mail do not match a guest without one' { . $otherLogin; $S.Site.Emails[30] = ''; $S.GuestMail = $null } -ExpectRemoved @()
+Test-Scenario 'SPGroup: only the e-mail matches, so the user is left and reported' { . $readersX; . $otherLogin; Add-GuestTo 'Readers X' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
 Test-Scenario 'Site: one step fails, the rest goes on' { . $wholeSite; $S.Failing = @("m365:$M365GroupId") } -ExpectRemoved "sp:$LinkGroup", 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining "Simulated failure for m365:$M365GroupId"
 Test-Scenario 'Site: a failed sharing link is reported even when the user is gone' { . $wholeSite; $S.Failing = @("sp:$LinkGroup") } -ExpectRemoved "m365:$M365GroupId", 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Simulated failure for sp:'
 
