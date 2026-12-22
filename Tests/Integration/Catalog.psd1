@@ -474,7 +474,7 @@
             Level    = 'Static'
             Title    = 'Listen for fjerning av gjester og de to innstillingene er i malen'
             Changes  = 'Ingenting'
-            Expected = 'Guest Removals har feltene og valgene runbooken og webdelen bruker, versjonering, plass i venstremenyen og felt-ID-er som ikke finnes i Guest Requests. EnableGuestRemoval og EnableGuestAccountDeletion er false, og en oppgradering endrer dem ikke.'
+            Expected = 'Guest Removals har feltene og valgene runbooken og webdelen bruker, versjonering, indeks på SiteUrl, plass i venstremenyen og felt-ID-er som ikke finnes i Guest Requests. EnableGuestRemoval og EnableGuestAccountDeletion er false, og en oppgradering endrer dem ikke.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
@@ -501,7 +501,7 @@
             Level    = 'Static'
             Title    = 'Brukerne kan legge til fjerninger, men ikke endre dem'
             Changes  = 'Ingenting'
-            Expected = 'Alle som kan legge til i Guest Requests, kan legge til i Guest Removals. Bare eiere, medlemmer og tjenestekontoen kan endre. En ny kjøring endrer ingenting når tillatelsene er riktige, og gir ikke tilbake tilgang en administrator har fjernet.'
+            Expected = 'Alle som kan legge til i Guest Requests, kan legge til i Guest Removals. Bare eiere, medlemmer og tjenestekontoen kan endre. En ny kjøring endrer ingenting når tillatelsene er riktige, og gir ikke tilbake tilgang en administrator har fjernet. Fikk ingen nivået i den første kjøringen, gir den neste det.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }

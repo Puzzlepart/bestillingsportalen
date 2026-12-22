@@ -1130,8 +1130,9 @@ function ReadGuestRemovalsListId {
 # add a removal too.
 #
 # Users without access to Guest Removals get it only in the run that breaks the
-# inheritance. After that, a missing access can be an administrator's choice, so later runs
-# only take rights away and name those who cannot add a removal. A second run on a list that
+# inheritance, or in a later one when that run failed before anybody got the level. Once
+# somebody has it, a missing access can be an administrator's choice, so later runs only
+# take rights away and name those who cannot add a removal. A second run on a list that
 # is right only reads.
 #
 # The Logic App writes the result as the service account (the bestillingsportalen-spo
@@ -1204,6 +1205,8 @@ function EnsureGuestRemovalsPermissions {
             $list = Get-PnPList -Identity $guestRemovalsListName -Includes HasUniqueRoleAssignments -ErrorAction Stop
         }
         $current = @(ReadAccess $list)
+        # Read before anything is changed below, where Contribute is replaced by the level
+        $nobodyHasLevel = @($current | Where-Object { @($_.Roles | ForEach-Object Name) -contains $levelName }).Count -eq 0
     }
     catch {
         $reason = ($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')
@@ -1241,7 +1244,7 @@ function EnsureGuestRemovalsPermissions {
     foreach ($inviter in $inviters) {
         $entry = $current | Where-Object { $_.Member.Id -eq $inviter.Member.Id } | Select-Object -First 1
         if ($entry -and (CanAdd $entry.Roles)) { continue }
-        if (-not $firstRun) {
+        if (-not $firstRun -and -not $nobodyHasLevel) {
             $problems += "'$($inviter.Member.Title)' can invite guests but not remove them - give '$levelName' on the list if that is not intended"
             continue
         }

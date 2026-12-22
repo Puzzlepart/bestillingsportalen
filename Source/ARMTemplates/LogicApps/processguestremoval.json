@@ -280,9 +280,10 @@
                                                         ]
                                                     },
                                                     "type": "Query",
+                                                    "description": "The message can say 'Kontoen er ikke slettet, fordi ...'. The same without a reason is then left out.",
                                                     "inputs": {
                                                         "from": "@coalesce(outputs('Parse_removal_result')?['remaining'], json('[]'))",
-                                                        "where": "@not(contains(coalesce(outputs('Parse_removal_result')?['message'], ''), item()))"
+                                                        "where": "@not(or(contains(coalesce(outputs('Parse_removal_result')?['message'], ''), item()), and(equals(item(), 'Kontoen er ikke slettet.'), contains(coalesce(outputs('Parse_removal_result')?['message'], ''), 'Kontoen er ikke slettet'))))"
                                                     }
                                                 },
                                                 "Compose_result_message": {
@@ -529,7 +530,7 @@
                                             "Status": {
                                                 "Value": "Failed"
                                             },
-                                            "ResultMessage": "@{outputs('Compose_error_message')}"
+                                            "ResultMessage": "Vi vet ikke om fjerningen ble fullført. Prøv igjen, eller kontakt administrator. @{outputs('Compose_error_message')}"
                                         }
                                     }
                                 }

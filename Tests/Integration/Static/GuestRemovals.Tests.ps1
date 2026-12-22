@@ -86,6 +86,7 @@ Describe 'Fjerning av gjester' -Tag Static {
             'SPGroupName:Text', 'Status:Choice', 'ResultMessage:Note')
         $byName = @{}
         foreach ($field in $fields) { $byName[$field.Name] = $field }
+        $byName.SiteUrl.Indexed | Should -BeExactly 'TRUE' -Because 'webdelen filtrerer på SiteUrl, og det feiler på en lang liste uten indeks'
         @($byName.RemovalScope.CHOICES.CHOICE) | Should -BeExactly @('SPGroup', 'M365Group', 'Site', 'Account')
         @($byName.Status.CHOICES.CHOICE) | Should -BeExactly @('Pending', 'Removed', 'PartiallyRemoved', 'Failed')
         $byName.Status.Default | Should -BeExactly 'Pending'
@@ -188,6 +189,10 @@ Describe 'Fjerning av gjester' -Tag Static {
         $kept.ResultMessage | Should -BeExactly "@{outputs('Compose_result_message')} Kontoen ble ikke slettet. Prøv igjen, eller kontakt administrator."
         $byName['Update_item_as_Runbook_Failed'].Path | Should -BeExactly 'Try/Check_removal_status/else/Update_item_as_Runbook_Failed'
         foreach ($name in 'Update_item_as_Runbook_Failed', 'Update_item_as_No_Result', 'Update_item_as_Failed') { $byName[$name].Action.inputs.body.Status.Value | Should -BeExactly 'Failed' }
+        $byName['Update_item_as_Failed'].Action.inputs.body.ResultMessage | Should -BeExactly "Vi vet ikke om fjerningen ble fullført. Prøv igjen, eller kontakt administrator. @{outputs('Compose_error_message')}"
+        # «Kontoen er ikke slettet.» is in remaining, and the message can go on with «, fordi …»
+        $byName['Filter_remaining_not_in_message'].Action.inputs.where | Should -BeExactly "@not(or(contains(coalesce(outputs('Parse_removal_result')?['message'], ''), item()), and(equals(item(), 'Kontoen er ikke slettet.'), contains(coalesce(outputs('Parse_removal_result')?['message'], ''), 'Kontoen er ikke slettet'))))"
+        Get-Content -LiteralPath $RunbookPath -Raw -Encoding utf8 | Should -Match "Add-Remaining 'Kontoen er ikke slettet\.'" -Because 'filteret ser etter akkurat den teksten'
         @($byName['Catch'].Action.runAfter['Try']) | Should -Be @('Failed', 'TimedOut')
     }
 
@@ -311,6 +316,18 @@ Describe 'Fjerning av gjester' -Tag Static {
         $noAdd.Status | Should -Be 'WARNING'
         $noAdd.Access['Alle ansatte'] | Should -Be @('Bidra')
         $noAdd.Access['kari@contoso.com'] | Should -Be @($only)
+        # A first run that broke the inheritance and then gave nobody the level is not an
+        # administrator's choice: the next run gives what the first should have given
+        $failedFirst = & $run -Setup { $Site.FailOn = 'add *' }
+        $failedFirst.Status | Should -Be 'WARNING'
+        @($failedFirst.Access.Values | ForEach-Object { $_ }) | Should -Not -Contain $only
+        $repaired = & $run -Setup { $Site.FailOn = 'add *' } -Between { $Site.FailOn = '' }
+        $repaired.Status | Should -Be 'OK' -Because $repaired.Detail
+        foreach ($who in $first.Access.Keys) { @($repaired.Access[$who]) | Should -Be @($first.Access[$who]) -Because $who }
+        # One who has the level is enough to leave the rest to the administrator
+        $partly = & $run -Setup { $Site.FailOn = 'add Bestillingsportalen-bestillere*' } -Between { $Site.FailOn = '' }
+        $partly.Writes | Should -BeNullOrEmpty
+        $partly.Status | Should -Be 'WARNING'
         $noBreak = & $run -Setup { $Site.FailOn = 'break*' }
         $noBreak.Status | Should -Be 'WARNING'
         $noBreak.Access | Should -BeNullOrEmpty
