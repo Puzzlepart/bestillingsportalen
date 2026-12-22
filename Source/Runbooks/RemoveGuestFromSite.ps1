@@ -596,9 +596,9 @@ function Test-TitleIsGuest($requests) {
 # Did Bestillingsportalen create the account? The redeem URL is empty when the
 # guest existed before the request. The requester can edit their own rows, so a row
 # counts only when somebody else wrote it last: on a genuine row the Logic App did.
-# That alone is not enough. The requester can write the redeem URL while the Logic
-# App works, before it writes the status. But an account that is older than the
-# request was not made for it, and the requester cannot edit those two times.
+# That alone is not enough. The Logic App now writes the redeem URL again with the
+# status, but on older rows the requester could write it in between. An account that
+# is older than the request was not made for it, and nobody can edit those two times.
 function Test-CreatedByInvitation($rows) {
     if (-not $guest.createdDateTime) { return $false }
     $accountCreated = ([datetime]$guest.createdDateTime).ToUniversalTime()

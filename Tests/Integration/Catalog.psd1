@@ -524,6 +524,15 @@
             Guards   = @('#67')
         }
         @{
+            Id       = 'STAT-GUEST-19'
+            Level    = 'Static'
+            Title    = 'ProcessGuestRequest skriver hvem gjesten er sammen med statusen Invited'
+            Changes  = 'Ingenting'
+            Expected = 'Handlingen som setter Invited, setter også GuestId og InviteRedeemUrl fra invitasjonen, så en endring gjort underveis blir skrevet over.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
             Id       = 'STAT-APPR-01'
             Level    = 'Static'
             Title    = 'ProcessProvisionRequest krever godkjenning i listen'

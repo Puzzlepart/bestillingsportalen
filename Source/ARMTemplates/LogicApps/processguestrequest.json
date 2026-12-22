@@ -405,7 +405,9 @@
                                                     "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRequestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
                                                     "body": {
                                                         "Title": "@triggerBody()?['Title']",
-                                                        "Status": { "Value": "Invited" }
+                                                        "Status": { "Value": "Invited" },
+                                                        "GuestId": "@{outputs('Set_first_guest_result')?['GuestId']}",
+                                                        "InviteRedeemUrl": "@{outputs('Set_first_guest_result')?['InviteRedeemUrl']}"
                                                     }
                                                 }
                                             },

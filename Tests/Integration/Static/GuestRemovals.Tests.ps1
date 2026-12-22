@@ -380,4 +380,20 @@ Describe 'Fjerning av gjester' -Tag Static {
             }
         }
     }
+
+    It 'STAT-GUEST-19: ProcessGuestRequest skriver hvem gjesten er på nytt sammen med statusen Invited' {
+        # The requester can edit their own row while the Logic App works. RemoveGuestFromSite trusts
+        # GuestId and InviteRedeemUrl on a row the Logic App wrote last, so that write must set them.
+        $actions = Get-BpLogicAppActions -Path (Join-Path $source 'ARMTemplates' 'LogicApps' 'processguestrequest.json')
+        $writes = @($actions | Where-Object { $_.Action.type -eq 'ApiConnection' -and $_.Action.inputs.method -eq 'PATCH' })
+        $invited = @($writes | Where-Object { "$($_.Action.inputs.body.Status.Value)" -eq 'Invited' })
+        $invited.Count | Should -Be 1
+        $body = $invited[0].Action.inputs.body
+        $body.Title | Should -BeExactly "@triggerBody()?['Title']"
+        $body.GuestId | Should -BeExactly "@{outputs('Set_first_guest_result')?['GuestId']}"
+        $body.InviteRedeemUrl | Should -BeExactly "@{outputs('Set_first_guest_result')?['InviteRedeemUrl']}"
+        # A later write that keeps Invited would vouch for whatever the row holds by then
+        @($writes | Where-Object { -not $_.Action.inputs.body.Contains('Status') } | ForEach-Object Name) |
+            Should -Be @('Store_guest_info') -Because 'ingen andre skriver på elementet uten å sette status'
+    }
 }
