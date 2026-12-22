@@ -263,6 +263,11 @@ describe('a guest on the site whose e-mail is not the invited address', () => {
     expect(row.email).toBe('per_o_berg@firma.no')
   })
 
+  it('lets the address in the UPN win over another site e-mail without an invitation here', () => {
+    const [row] = buildGuestRows([user({ email: 'kari.nilsen@firma.no' })], [], [])
+    expect(row.email).toBe('kari@firma.no')
+  })
+
   it('finds the other sites', () => {
     const [row] = buildGuestRows([noEmail], [], [])
     expect(findOtherSites(row, SITE, [elsewhere], [])).toEqual([{ title: 'Beta', url: OTHER }])

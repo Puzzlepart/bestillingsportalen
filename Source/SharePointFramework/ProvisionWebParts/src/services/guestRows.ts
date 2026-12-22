@@ -160,8 +160,10 @@ export const buildGuestRows = (
         guestUserId: upn,
         name: user.title || user.email || upn,
         // The invited address is what finds the guest in Guest Requests, also
-        // on other sites.
-        email: own[0]?.Title || user.email || addressFromUpn(upn),
+        // on other sites. Without an invitation here, the UPN holds it.
+        email:
+          own[0]?.Title ||
+          (isUpnOf(lower(upn), lower(user.email)) ? user.email : addressFromUpn(upn) || user.email),
         ...invitationFields(own),
         spGroups: sortedGroups(user.groups.filter((g) => !isSystemGroup(g))),
         inM365Group: claimsM365Group(current, ownRemovals),
