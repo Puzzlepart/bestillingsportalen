@@ -1,6 +1,6 @@
 import type { IGuestRemoval } from '../models/IGuestRemoval'
 import type { IGuestRequest } from '../models/IGuestRequest'
-import { buildGuestRows, findOtherSites } from './guestRows'
+import { buildGuestRows as buildRowsAt, findOtherSites, type IGuestRow } from './guestRows'
 import type { IGuestSiteUser } from './GuestAccessService'
 
 const SITE = 'https://contoso.sharepoint.com/sites/alfa'
@@ -15,6 +15,13 @@ const user = (over: Partial<IGuestSiteUser> = {}): IGuestSiteUser => ({
   groups: [],
   ...over
 })
+
+const NOW = Date.parse('2026-06-15T10:00:00Z')
+const buildGuestRows = (
+  users: IGuestSiteUser[],
+  requests: IGuestRequest[],
+  removals: IGuestRemoval[]
+): IGuestRow[] => buildRowsAt(users, requests, removals, NOW)
 
 let nextId = 1
 const request = (over: Partial<IGuestRequest> = {}): IGuestRequest => ({
@@ -279,6 +286,74 @@ describe('a guest on the site whose e-mail is not the invited address', () => {
     expect(
       findOtherSites(row, SITE, [request({ SiteUrl: OTHER, Title: 'i@firma.no', GuestId: '' })], [])
     ).toEqual([])
+  })
+})
+
+describe('a guest known only from a removal', () => {
+  const refused = (over: Partial<IGuestRemoval> = {}): IGuestRemoval =>
+    removal({
+      GuestName: 'Kari Nilsen',
+      RemovalScope: 'Account',
+      Status: 'PartiallyRemoved',
+      ResultMessage: 'Kontoen er ikke slettet, fordi du ikke eier alt. Kontakt administrator.',
+      Created: '2026-06-10T10:00:00Z',
+      ...over
+    })
+
+  it('keeps a row when the account was not deleted, without claiming access', () => {
+    const result = refused()
+    expect(buildGuestRows([], [], [result])).toEqual([
+      {
+        key: UPN,
+        guestUserId: UPN,
+        name: 'Kari Nilsen',
+        email: 'kari@firma.no',
+        spGroups: [],
+        inM365Group: false,
+        hasSharedContent: false,
+        noKnownAccess: true,
+        latestRemoval: result
+      }
+    ])
+  })
+
+  it('keeps a row while the removal is pending and when it failed', () => {
+    for (const Status of ['Pending', 'Failed'] as const) {
+      expect(buildGuestRows([], [], [refused({ Status })])).toHaveLength(1)
+    }
+  })
+
+  it('has one row for several removals, with the newest', () => {
+    const newest = refused({ Status: 'Failed', Created: '2026-06-12T10:00:00Z' })
+    const rows = buildGuestRows([], [], [refused(), newest])
+    expect(rows).toHaveLength(1)
+    expect(rows[0].latestRemoval).toEqual(newest)
+  })
+
+  it('has no row after 30 days', () => {
+    expect(buildGuestRows([], [], [refused({ Created: '2026-05-16T10:00:01Z' })])).toHaveLength(1)
+    expect(buildGuestRows([], [], [refused({ Created: '2026-05-16T09:59:59Z' })])).toEqual([])
+  })
+
+  it('has no row when a newer removal is done', () => {
+    const done = refused({ Status: 'Removed', Created: '2026-06-12T10:00:00Z' })
+    expect(buildGuestRows([], [], [refused(), done])).toEqual([])
+  })
+
+  it('has no row when the invitation is newer than the removal', () => {
+    const later = request({ GuestId: '', Created: '2026-06-12T10:00:00Z' })
+    expect(buildGuestRows([], [later], [refused()])).toEqual([])
+  })
+
+  it('has no extra row when the guest is on the site or invited here', () => {
+    expect(buildGuestRows([user()], [], [refused()])).toHaveLength(1)
+    expect(buildGuestRows([], [request()], [refused()])).toHaveLength(1)
+  })
+
+  it('takes the address from the UPN when the title is a name', () => {
+    const [row] = buildGuestRows([], [], [refused({ Title: 'Kari Nilsen', GuestName: undefined })])
+    expect(row.name).toBe('Kari Nilsen')
+    expect(row.email).toBe('kari@firma.no')
   })
 })
 

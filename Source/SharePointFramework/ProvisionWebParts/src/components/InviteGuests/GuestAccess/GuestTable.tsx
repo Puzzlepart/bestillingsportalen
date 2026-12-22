@@ -14,10 +14,12 @@ import styles from './GuestAccess.module.scss'
 import { RemovalResult } from './RemovalHistory'
 import { canRetry, getRemovalState } from './removeChoices'
 import { format } from '../../../utils/format'
-import type { IGuestRow } from '../../../services'
+import type { IGuestRemovalSettings, IGuestRow } from '../../../services'
 
 interface IGuestTableProps {
   rows: IGuestRow[]
+  settings: IGuestRemovalSettings
+  now: number
   isGroupConnected: boolean
   onRemove: (row: IGuestRow) => void
   onRetry: (row: IGuestRow) => void
@@ -28,6 +30,7 @@ const formatDay = (iso: string): string =>
 
 const accessLabel = (row: IGuestRow, isGroupConnected: boolean): string => {
   const s = strings.GuestAccess
+  if (row.noKnownAccess) return s.AccessNone
   const access = [...row.spGroups]
   if (row.inM365Group) access.push(s.M365Group)
   // The web part cannot read who is in the Microsoft 365 group without a new
@@ -41,6 +44,8 @@ const accessLabel = (row: IGuestRow, isGroupConnected: boolean): string => {
 
 export const GuestTable: React.FC<IGuestTableProps> = ({
   rows,
+  settings,
+  now,
   isGroupConnected,
   onRemove,
   onRetry
@@ -62,7 +67,7 @@ export const GuestTable: React.FC<IGuestTableProps> = ({
       </TableHeader>
       <TableBody>
         {rows.map((row) => {
-          const state = getRemovalState(row)
+          const state = getRemovalState(row, now)
           return (
             <TableRow key={row.key} className={styles.row}>
               <TableCell className={styles.nameCell}>
@@ -84,7 +89,7 @@ export const GuestTable: React.FC<IGuestTableProps> = ({
                 <span>{row.invitedBy || s.NoValue}</span>
               </TableCell>
               <TableCell className={styles.actionsCell}>
-                {canRetry(row) && (
+                {canRetry(row, settings, now) && (
                   <Button
                     size='small'
                     aria-haspopup='dialog'
@@ -106,7 +111,7 @@ export const GuestTable: React.FC<IGuestTableProps> = ({
               </TableCell>
               {state !== 'none' && row.latestRemoval && (
                 <TableCell className={styles.resultCell}>
-                  <RemovalResult removal={row.latestRemoval} />
+                  <RemovalResult removal={row.latestRemoval} now={now} />
                 </TableCell>
               )}
             </TableRow>

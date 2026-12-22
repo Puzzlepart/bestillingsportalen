@@ -15,6 +15,7 @@ import {
 
 import * as strings from 'ProvisionWebPartsStrings'
 import styles from './GuestAccess.module.scss'
+import { isAwaitingResult } from './removeChoices'
 import { format } from '../../../utils/format'
 import type { GuestRemovalStatus, IGuestRemoval } from '../../../models/IGuestRemoval'
 
@@ -28,7 +29,7 @@ const COLOR_BY_STATUS: Record<
   Failed: 'danger'
 }
 
-export const removalStatusLabel = (status: GuestRemovalStatus): string => {
+const statusLabel = (status: GuestRemovalStatus): string => {
   switch (status) {
     case 'Pending':
       return strings.GuestAccess.StatusPending
@@ -41,18 +42,38 @@ export const removalStatusLabel = (status: GuestRemovalStatus): string => {
   }
 }
 
+/** The status and message to show: a removal nobody answered counts as failed. */
+export const describeRemoval = (
+  removal: IGuestRemoval,
+  now: number
+): { status: GuestRemovalStatus; label: string; message?: string } => {
+  const unanswered = removal.Status === 'Pending' && !isAwaitingResult(removal, now)
+  const status = unanswered ? 'Failed' : removal.Status
+  return {
+    status,
+    label: statusLabel(status),
+    message: unanswered ? strings.GuestAccess.Unanswered : removal.ResultMessage
+  }
+}
+
 /**
  * The status in the language of the page, with the result under it. The result of
  * a failed removal can be a technical message in English, so it never stands alone.
  */
-export const RemovalResult: React.FC<{ removal: IGuestRemoval }> = ({ removal }) => (
-  <div className={styles.result}>
-    <Badge appearance='tint' color={COLOR_BY_STATUS[removal.Status]}>
-      {removalStatusLabel(removal.Status)}
-    </Badge>
-    {removal.ResultMessage && <div className={styles.resultMessage}>{removal.ResultMessage}</div>}
-  </div>
-)
+export const RemovalResult: React.FC<{ removal: IGuestRemoval; now: number }> = ({
+  removal,
+  now
+}) => {
+  const { status, label, message } = describeRemoval(removal, now)
+  return (
+    <div className={styles.result}>
+      <Badge appearance='tint' color={COLOR_BY_STATUS[status]}>
+        {label}
+      </Badge>
+      {message && <div className={styles.resultMessage}>{message}</div>}
+    </div>
+  )
+}
 
 const scopeLabel = (removal: IGuestRemoval): string => {
   switch (removal.RemovalScope) {
@@ -77,7 +98,10 @@ const formatDateTime = (iso: string): string =>
   })
 
 /** Every removal asked for on this site. The list is the log. */
-export const RemovalHistory: React.FC<{ removals: IGuestRemoval[] }> = ({ removals }) => {
+export const RemovalHistory: React.FC<{ removals: IGuestRemoval[]; now: number }> = ({
+  removals,
+  now
+}) => {
   if (removals.length === 0) return null
   const s = strings.GuestAccess
   return (
@@ -113,7 +137,7 @@ export const RemovalHistory: React.FC<{ removals: IGuestRemoval[] }> = ({ remova
                   <TableCell
                     className={`${styles.cell} ${styles.wide}`}
                     data-label={s.ColumnResult}>
-                    <RemovalResult removal={removal} />
+                    <RemovalResult removal={removal} now={now} />
                   </TableCell>
                 </TableRow>
               ))}

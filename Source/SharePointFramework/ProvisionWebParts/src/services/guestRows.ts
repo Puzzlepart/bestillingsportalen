@@ -17,6 +17,8 @@ export interface IGuestRow {
   invited?: string
   invitedBy?: string
   latestRemoval?: IGuestRemoval
+  /** The guest is only here for the result of `latestRemoval`. */
+  noKnownAccess?: boolean
 }
 
 const lower = (value: string | undefined): string => (value || '').trim().toLowerCase()
@@ -126,20 +128,70 @@ const invitationFields = (
 const removalAfter = (removals: IGuestRemoval[], since: number): IGuestRemoval | undefined =>
   removals.find((r) => time(r.Created) > since)
 
+const DAY_MS = 24 * 60 * 60 * 1000
+/** How long a result is shown for a guest the site no longer knows. */
+const RESULT_SHOWN_MS = 30 * DAY_MS
+
 /**
- * The guests with access to a site. `requests` and `removals` must be for that
+ * Rows for guests who are gone from the site, but whose newest removal is not
+ * done: the owner must see that, for example, the account was not deleted.
+ * `removals` are the ones no other row has, newest first.
+ */
+const buildRemovalRows = (
+  removals: IGuestRemoval[],
+  invitations: IGuestRequest[],
+  now: number
+): IGuestRow[] => {
+  const rows: IGuestRow[] = []
+  const seen = new Set<IGuestRemoval>()
+  for (const newest of removals) {
+    if (seen.has(newest)) continue
+    const isAddress = newest.Title.indexOf('@') !== -1
+    // Two guests can have the same name, so only an address identifies anyone.
+    const person: IPerson = {
+      email: isAddress ? lower(newest.Title) : '',
+      ids: [lower(newest.GuestUserId)]
+    }
+    removals.filter((r) => isRemovalFor(person, r)).forEach((r) => seen.add(r))
+    const at = time(newest.Created)
+    if (
+      newest.Status === 'Removed' ||
+      now - at > RESULT_SHOWN_MS ||
+      invitations.some((r) => isRequestFor(person, r) && time(r.Created) > at)
+    ) {
+      continue
+    }
+    rows.push({
+      key: lower(newest.GuestUserId),
+      guestUserId: newest.GuestUserId,
+      name: newest.GuestName || newest.Title,
+      email: isAddress ? newest.Title : addressFromUpn(newest.GuestUserId),
+      spGroups: [],
+      inM365Group: false,
+      hasSharedContent: false,
+      noKnownAccess: true,
+      latestRemoval: newest
+    })
+  }
+  return rows
+}
+
+/**
+ * The guests with access to a site, and those with a removal that is not done. `requests` and `removals` must be for that
  * site only. The user list of the site is the truth for those in it; Guest
  * Requests adds those who only have access through the Microsoft 365 group and
- * have not opened the site.
+ * have not opened the site. `now` is the current time in milliseconds.
  */
 export const buildGuestRows = (
   users: IGuestSiteUser[],
   requests: IGuestRequest[],
-  removals: IGuestRemoval[]
+  removals: IGuestRemoval[],
+  now: number
 ): IGuestRow[] => {
   const invitations = newestFirst(requests.filter((r) => r.Status === 'Invited'))
   const allRemovals = newestFirst(removals)
   const claimed = new Set<IGuestRequest>()
+  const claimedRemovals = new Set<IGuestRemoval>()
 
   const siteRows = users
     .filter((u) => isGuestLogin(u.loginName))
@@ -153,6 +205,7 @@ export const buildGuestRows = (
       const own = invitations.filter((r) => isRequestFor(person, r))
       own.forEach((r) => claimed.add(r))
       const ownRemovals = allRemovals.filter((r) => isRemovalFor(person, r))
+      ownRemovals.forEach((r) => claimedRemovals.add(r))
       const removedAt = lastSiteRemoval(ownRemovals)
       const current = own.filter((r) => time(r.Created) > removedAt)
       return {
@@ -197,6 +250,7 @@ export const buildGuestRows = (
     const removedAt = lastSiteRemoval(ownRemovals)
     const invitedAt = time(own[0].Created)
     if (!guestId || removedAt > invitedAt) continue
+    ownRemovals.forEach((r) => claimedRemovals.add(r))
     const current = own.filter((r) => time(r.Created) > removedAt)
     const fullName = [own[0].FirstName, own[0].LastName].filter(Boolean).join(' ')
     requestRows.push({
@@ -212,7 +266,13 @@ export const buildGuestRows = (
     })
   }
 
-  return [...siteRows, ...requestRows].sort((a, b) => a.name.localeCompare(b.name))
+  const removalRows = buildRemovalRows(
+    allRemovals.filter((r) => !claimedRemovals.has(r)),
+    invitations,
+    now
+  )
+
+  return [...siteRows, ...requestRows, ...removalRows].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /**

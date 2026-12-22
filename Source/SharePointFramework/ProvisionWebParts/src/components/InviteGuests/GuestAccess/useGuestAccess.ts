@@ -8,7 +8,7 @@ import {
   type IGuestSiteUser
 } from '../../../services'
 import { useInviteGuestsContext } from '../context'
-import type { IRemoveChoice } from './removeChoices'
+import { isAwaitingResult, type IRemoveChoice } from './removeChoices'
 
 const POLL_INTERVAL_MS = 30000
 
@@ -20,16 +20,22 @@ export interface IOtherSite {
 interface IGuestData {
   users: IGuestSiteUser[]
   removals: IGuestRemoval[]
+  readAt: number
 }
 
 interface IUseGuestAccessResult {
   /** Undefined until removal is known to be on and its list can be read. */
   settings: IGuestRemovalSettings | undefined
+  /** Also true when it could not be read: the texts for it claim less. */
   isGroupConnected: boolean
   /** Undefined until the guests are read. */
   rows: IGuestRow[] | undefined
   /** Newest first. */
   removals: IGuestRemoval[]
+  /** When `removals` were read, which decides if a pending one still has time. */
+  readAt: number
+  /** Guest Requests could not be read, so guests can be missing from `rows`. */
+  requestsFailed: boolean
   /** The last read failed. `rows` are then from the read before it, if any. */
   loadFailed: boolean
   /** The guest a removal was just sent for. */
@@ -40,8 +46,6 @@ interface IUseGuestAccessResult {
   getOtherSites: (row: IGuestRow) => Promise<IOtherSite[]>
 }
 
-const isPending = (removal: IGuestRemoval): boolean => removal.Status === 'Pending'
-
 export function useGuestAccess(): IUseGuestAccessResult {
   const {
     siteUrl,
@@ -51,7 +55,8 @@ export function useGuestAccess(): IUseGuestAccessResult {
     guestAccessService,
     guestRemovalService,
     requests,
-    loading: requestsLoading
+    loading: requestsLoading,
+    error: requestsError
   } = useInviteGuestsContext()
 
   const [settings, setSettings] = React.useState<IGuestRemovalSettings | undefined>(undefined)
@@ -86,9 +91,13 @@ export function useGuestAccess(): IUseGuestAccessResult {
       users = await guestAccessService.getGuestUsers()
     } while (readAgain.current && mounted.current)
     if (!mounted.current) return
-    const done = removals.filter((r) => !isPending(r) && pendingIds.current.has(r.Id))
-    pendingIds.current = new Set(removals.filter(isPending).map((r) => r.Id))
-    setData({ users, removals })
+    const readAt = Date.now()
+    const awaiting = removals.filter((r) => isAwaitingResult(r, readAt)).map((r) => r.Id)
+    const done = removals.filter(
+      (r) => pendingIds.current.has(r.Id) && awaiting.indexOf(r.Id) === -1
+    )
+    pendingIds.current = new Set(awaiting)
+    setData({ users, removals, readAt })
     setLoadFailed(false)
     if (done.length > 0) {
       setSentFor(undefined)
@@ -134,7 +143,11 @@ export function useGuestAccess(): IUseGuestAccessResult {
       const connected = await siteService
         .getSiteContext()
         .then((c) => c.isGroupConnected)
-        .catch(() => false)
+        .catch((error) => {
+          // eslint-disable-next-line no-console
+          console.warn('(useGuestAccess) Could not read if the site has a group:', error)
+          return true
+        })
       if (cancelled) return
       setIsGroupConnected(connected)
       setSettings(current)
@@ -145,7 +158,7 @@ export function useGuestAccess(): IUseGuestAccessResult {
     }
   }, [guestRemovalService, siteService, siteUrl, load])
 
-  const hasPending = !!data && data.removals.some(isPending)
+  const hasPending = !!data && data.removals.some((r) => isAwaitingResult(r, data.readAt))
   React.useEffect(() => {
     if (!hasPending) return undefined
     const timer = window.setTimeout(() => {
@@ -197,12 +210,19 @@ export function useGuestAccess(): IUseGuestAccessResult {
   // Wait for the first read of the requests only: a later refresh of the
   // invitations must not take the table away.
   const [requestsRead, setRequestsRead] = React.useState(false)
+  const [requestsFailed, setRequestsFailed] = React.useState(false)
   React.useEffect(() => {
-    if (!requestsLoading) setRequestsRead(true)
-  }, [requestsLoading])
+    // The error is cleared while the requests are read again: keep the last one.
+    if (requestsLoading) return
+    setRequestsFailed(!!requestsError)
+    setRequestsRead(true)
+  }, [requestsLoading, requestsError])
 
   const rows = React.useMemo(
-    () => (data && requestsRead ? buildGuestRows(data.users, requests, data.removals) : undefined),
+    () =>
+      data && requestsRead
+        ? buildGuestRows(data.users, requests, data.removals, data.readAt)
+        : undefined,
     [data, requests, requestsRead]
   )
 
@@ -211,6 +231,8 @@ export function useGuestAccess(): IUseGuestAccessResult {
     isGroupConnected,
     rows,
     removals: data ? data.removals : [],
+    readAt: data ? data.readAt : 0,
+    requestsFailed,
     loadFailed,
     sentFor,
     finished,

@@ -196,9 +196,9 @@ define([], function () {
       "Header": "Guests with access",
       "Description": "The guests on this site, including those who were not invited from here. You can remove them from a group or from the whole site.",
       "Loading": "Loading guests …",
-      "Empty": "No guests have access to this site.",
+      "Empty": "We found no guests on this site.",
       "LoadFailed": "The guests could not be loaded. Reload the page.",
-      "RefreshFailed": "The list could not be updated. It shows what was loaded last.",
+      "RefreshFailed": "Not everything could be loaded. The list may be missing guests or be out of date.",
       "ColumnName": "Name",
       "ColumnCompany": "Company",
       "ColumnAccess": "Access through",
@@ -249,8 +249,11 @@ define([], function () {
       "AccountOwnerText": "If you do not own all the sites, {0} is only removed from this site. Contact an administrator in that case.",
       "AccountCheckbox": "I understand that the account is deleted",
       "TakesMinutes": "This can take a few minutes.",
-      "SendFailed": "The request was not sent, and the guest is not removed. Try again. If the error comes back, contact an administrator.",
-      "HistoryLabel": "Removed guests"
+      "SendFailed": "We do not know if the request was sent. Reload the page before you try again.",
+      "HistoryLabel": "Removed guests",
+      "AccessNone": "No known access",
+      "TeamsHint": "Guests added in Teams only appear after they have opened the site.",
+      "Unanswered": "The removal has not been answered. Try again, or contact an administrator."
     },
     "Aria": {
       "MenuOverflowCount": "{0} more items",

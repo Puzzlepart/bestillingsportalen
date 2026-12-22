@@ -260,6 +260,9 @@ declare interface IProvisionWebPartsStrings {
     TakesMinutes: string
     SendFailed: string
     HistoryLabel: string
+    AccessNone: string
+    TeamsHint: string
+    Unanswered: string
   }
   Aria: {
     MenuOverflowCount: string

@@ -1,6 +1,12 @@
 import type { GuestRemovalStatus, IGuestRemoval } from '../../../models/IGuestRemoval'
 import type { IGuestRow } from '../../../services/guestRows'
-import { canRetry, getDefaultChoice, getRemovalState, getRemoveChoices } from './removeChoices'
+import {
+  canRetry,
+  getDefaultChoice,
+  getRemovalState,
+  getRemoveChoices,
+  isAwaitingResult
+} from './removeChoices'
 
 const row = (over: Partial<IGuestRow> = {}): IGuestRow => ({
   key: 'kari',
@@ -24,6 +30,8 @@ const removal = (Status: GuestRemovalStatus, ResultMessage?: string): IGuestRemo
   Created: '2026-04-01T10:00:00Z'
 })
 
+const NOW = Date.parse('2026-04-01T10:30:00Z')
+const AFTER_AN_HOUR = Date.parse('2026-04-01T11:00:01Z')
 const ON = { enabled: true, accountDeletionEnabled: true }
 const NO_DELETION = { enabled: true, accountDeletionEnabled: false }
 
@@ -70,20 +78,22 @@ describe('getDefaultChoice', () => {
 
 describe('getRemovalState', () => {
   it('follows the latest removal', () => {
-    expect(getRemovalState(row({ latestRemoval: removal('Pending') }))).toBe('pending')
-    expect(getRemovalState(row({ latestRemoval: removal('PartiallyRemoved') }))).toBe('partial')
-    expect(getRemovalState(row({ latestRemoval: removal('Failed') }))).toBe('failed')
+    expect(getRemovalState(row({ latestRemoval: removal('Pending') }), NOW)).toBe('pending')
+    expect(getRemovalState(row({ latestRemoval: removal('PartiallyRemoved') }), NOW)).toBe(
+      'partial'
+    )
+    expect(getRemovalState(row({ latestRemoval: removal('Failed') }), NOW)).toBe('failed')
   })
 
   it('is none without a removal, and after one that is done', () => {
-    expect(getRemovalState(row())).toBe('none')
-    expect(getRemovalState(row({ latestRemoval: removal('Removed') }))).toBe('none')
+    expect(getRemovalState(row(), NOW)).toBe('none')
+    expect(getRemovalState(row({ latestRemoval: removal('Removed') }), NOW)).toBe('none')
   })
 })
 
 describe('canRetry', () => {
   const retry = (status: GuestRemovalStatus, message?: string): boolean =>
-    canRetry(row({ latestRemoval: removal(status, message) }))
+    canRetry(row({ latestRemoval: removal(status, message) }), ON, NOW)
 
   it('is off when a partial result ends with the text for the administrator', () => {
     expect(retry('PartiallyRemoved', 'Ikke all tilgangen er fjernet. Kontakt administrator.')).toBe(
@@ -111,8 +121,28 @@ describe('canRetry', () => {
   })
 
   it('is off when there is nothing to retry', () => {
-    expect(canRetry(row())).toBe(false)
+    expect(canRetry(row(), ON, NOW)).toBe(false)
     expect(retry('Pending')).toBe(false)
     expect(retry('Removed')).toBe(false)
+  })
+
+  it('is on for a removal without an answer after an hour', () => {
+    const unanswered = row({ latestRemoval: removal('Pending') })
+    expect(getRemovalState(unanswered, AFTER_AN_HOUR)).toBe('failed')
+    expect(canRetry(unanswered, ON, AFTER_AN_HOUR)).toBe(true)
+  })
+
+  it('is off for an account when account deletion is turned off', () => {
+    const account = row({ latestRemoval: { ...removal('Failed'), RemovalScope: 'Account' } })
+    expect(canRetry(account, ON, NOW)).toBe(true)
+    expect(canRetry(account, NO_DELETION, NOW)).toBe(false)
+  })
+})
+
+describe('isAwaitingResult', () => {
+  it('is on for the first hour of a pending removal only', () => {
+    expect(isAwaitingResult(removal('Pending'), NOW)).toBe(true)
+    expect(isAwaitingResult(removal('Pending'), AFTER_AN_HOUR)).toBe(false)
+    expect(isAwaitingResult(removal('Failed'), NOW)).toBe(false)
   })
 })

@@ -196,9 +196,9 @@ define([], function () {
       "Header": "Gjester med tilgang",
       "Description": "Gjestene på området, også de som ikke er invitert herfra. Du kan fjerne dem fra en gruppe eller fra hele området.",
       "Loading": "Henter gjester …",
-      "Empty": "Ingen gjester har tilgang til området.",
+      "Empty": "Vi fant ingen gjester på området.",
       "LoadFailed": "Kunne ikke hente gjestene. Last inn siden på nytt.",
-      "RefreshFailed": "Kunne ikke oppdatere listen. Den viser det som ble hentet sist.",
+      "RefreshFailed": "Kunne ikke hente alt. Listen kan mangle gjester eller være utdatert.",
       "ColumnName": "Navn",
       "ColumnCompany": "Firma",
       "ColumnAccess": "Tilgang via",
@@ -249,8 +249,11 @@ define([], function () {
       "AccountOwnerText": "Eier du ikke alle områdene, blir {0} bare fjernet fra dette området. Kontakt da administrator.",
       "AccountCheckbox": "Jeg forstår at kontoen slettes",
       "TakesMinutes": "Det kan ta noen minutter.",
-      "SendFailed": "Forespørselen ble ikke sendt, og gjesten er ikke fjernet. Prøv igjen. Kommer feilen tilbake, kontakter du administrator.",
-      "HistoryLabel": "Fjernede gjester"
+      "SendFailed": "Vi vet ikke om forespørselen ble sendt. Last siden på nytt før du prøver igjen.",
+      "HistoryLabel": "Fjernede gjester",
+      "AccessNone": "Ingen kjent tilgang",
+      "TeamsHint": "Gjester som er lagt til i Teams, vises først når de har åpnet området.",
+      "Unanswered": "Fjerningen har ikke fått svar. Prøv igjen, eller kontakt administrator."
     },
     "Aria": {
       "MenuOverflowCount": "{0} flere elementer",

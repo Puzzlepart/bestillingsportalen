@@ -105,19 +105,20 @@ export const RemoveGuestDialog: React.FC<IRemoveGuestDialogProps> = ({
   }, [canDeleteAccount, getOtherSites, row])
 
   const isAccount = choice?.scope === 'Account'
-  const canSend = !!choice && !sending && (!isAccount || (understood && otherSites !== 'loading'))
+  // After an error the item may be there anyway, for example after a timeout, so
+  // the owner has to look before sending another one.
+  const canSend =
+    !!choice && !sending && !sendFailed && (!isAccount || (understood && otherSites !== 'loading'))
 
   const send = (): void => {
     if (!choice || !canSend || sent.current) return
     sent.current = true
     setSending(true)
-    setSendFailed(false)
     onRemove(row, choice)
       .then(onClose)
       .catch((error) => {
         // eslint-disable-next-line no-console
         console.error('(RemoveGuestDialog) Could not send the removal:', error)
-        sent.current = false
         setSending(false)
         setSendFailed(true)
       })

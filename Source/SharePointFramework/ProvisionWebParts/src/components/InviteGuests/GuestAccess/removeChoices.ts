@@ -1,6 +1,6 @@
 // Pure logic behind the removal dialog and the guest table. Only type imports,
 // so it can be tested under jest.
-import type { GuestRemovalScope } from '../../../models/IGuestRemoval'
+import type { GuestRemovalScope, IGuestRemoval } from '../../../models/IGuestRemoval'
 import type { IGuestRemovalSettings } from '../../../services/GuestRemovalService'
 import type { IGuestRow } from '../../../services/guestRows'
 
@@ -33,10 +33,19 @@ export function getDefaultChoice(choices: IRemoveChoice[]): IRemoveChoice | unde
     : undefined
 }
 
-export function getRemovalState(row: IGuestRow): RemovalState {
+const HOUR_MS = 60 * 60 * 1000
+
+/**
+ * Whether the result of a removal can still come. It normally takes minutes, so
+ * after an hour something is wrong, and waiting on would lock the guest for good.
+ */
+export const isAwaitingResult = (removal: IGuestRemoval, now: number): boolean =>
+  removal.Status === 'Pending' && now - Date.parse(removal.Created) <= HOUR_MS
+
+export function getRemovalState(row: IGuestRow, now: number): RemovalState {
   switch (row.latestRemoval?.Status) {
     case 'Pending':
-      return 'pending'
+      return isAwaitingResult(row.latestRemoval, now) ? 'pending' : 'failed'
     case 'PartiallyRemoved':
       return 'partial'
     case 'Failed':
@@ -51,8 +60,12 @@ export function getRemovalState(row: IGuestRow): RemovalState {
 // account deletion ends with «… eller kontakt administrator.» and can be retried.
 const ADMINISTRATOR_ONLY = 'Kontakt administrator.'
 
-export function canRetry(row: IGuestRow): boolean {
-  const state = getRemovalState(row)
+export function canRetry(row: IGuestRow, settings: IGuestRemovalSettings, now: number): boolean {
+  // The runbook refuses it, so the owner has to choose something else.
+  if (row.latestRemoval?.RemovalScope === 'Account' && !settings.accountDeletionEnabled) {
+    return false
+  }
+  const state = getRemovalState(row, now)
   if (state === 'failed') return true
   return (
     state === 'partial' &&

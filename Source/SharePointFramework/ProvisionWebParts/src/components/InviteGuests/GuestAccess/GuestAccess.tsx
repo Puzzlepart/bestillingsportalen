@@ -4,7 +4,7 @@ import { MessageBar, MessageBarBody, MessageBarTitle, Spinner } from '@fluentui/
 import * as strings from 'ProvisionWebPartsStrings'
 import styles from './GuestAccess.module.scss'
 import { GuestTable } from './GuestTable'
-import { RemovalHistory, removalStatusLabel } from './RemovalHistory'
+import { describeRemoval, RemovalHistory } from './RemovalHistory'
 import { RemoveGuestDialog } from './RemoveGuestDialog'
 import type { IRemoveChoice } from './removeChoices'
 import { useGuestAccess } from './useGuestAccess'
@@ -21,6 +21,8 @@ export const GuestAccess: React.FC = () => {
     isGroupConnected,
     rows,
     removals,
+    readAt,
+    requestsFailed,
     loadFailed,
     sentFor,
     finished,
@@ -56,6 +58,8 @@ export const GuestAccess: React.FC = () => {
   if (!settings) return null
 
   const s = strings.GuestAccess
+  const unread = loadFailed || requestsFailed
+  const warning = !rows || rows.length === 0 ? s.LoadFailed : s.RefreshFailed
   return (
     <section className={styles.container} ref={section}>
       <h3 className={styles.heading} ref={heading} tabIndex={-1}>
@@ -75,22 +79,30 @@ export const GuestAccess: React.FC = () => {
           ) : (
             // The row shows these; here they are only read out.
             <span key={removal.Id} className={styles.visuallyHidden}>
-              {`${guestName(removal)}: ${removalStatusLabel(removal.Status)}. ${removal.ResultMessage || ''}`}
+              {`${guestName(removal)}: ${describeRemoval(removal, readAt).label}. ${describeRemoval(removal, readAt).message || ''}`}
             </span>
           )
         )}
       </div>
-      {loadFailed && (
+      {unread && (
         <MessageBar intent='warning' layout='multiline'>
-          <MessageBarBody>{rows ? s.RefreshFailed : s.LoadFailed}</MessageBarBody>
+          <MessageBarBody>{warning}</MessageBarBody>
         </MessageBar>
       )}
       {rows ? (
         rows.length === 0 ? (
-          <div className={styles.message}>{s.Empty}</div>
+          // Nobody found is only true when everything could be read.
+          !unread && (
+            <div className={styles.message}>
+              {s.Empty}
+              {isGroupConnected && ` ${s.TeamsHint}`}
+            </div>
+          )
         ) : (
           <GuestTable
             rows={rows}
+            settings={settings}
+            now={readAt}
             isGroupConnected={isGroupConnected}
             onRemove={(row) => open(row)}
             onRetry={(row) =>
@@ -105,7 +117,10 @@ export const GuestAccess: React.FC = () => {
       ) : (
         !loadFailed && <Spinner size='extra-tiny' label={s.Loading} className={styles.spinner} />
       )}
-      <RemovalHistory removals={removals} />
+      {isGroupConnected && rows && rows.length > 0 && (
+        <div className={styles.description}>{s.TeamsHint}</div>
+      )}
+      <RemovalHistory removals={removals} now={readAt} />
       {dialog && (
         <RemoveGuestDialog
           row={dialog.row}
