@@ -27,11 +27,12 @@
     </View>
   </pnp:Views>
   <pnp:Fields>
-    <Field Type="Text" DisplayName="Guest User Id" MaxLength="255" ID="{078b494b-8eea-4117-a2ac-28d9ee3c0179}" StaticName="GuestUserId" Name="GuestUserId" />
+    <Field Type="Text" ID="{fa564e0f-0c70-4ab9-b863-0177e6ddd247}" StaticName="Title" Name="Title" Indexed="TRUE" />
+    <Field Type="Text" DisplayName="Guest User Id" MaxLength="255" Indexed="TRUE" ID="{078b494b-8eea-4117-a2ac-28d9ee3c0179}" StaticName="GuestUserId" Name="GuestUserId" />
     <Field Type="Text" DisplayName="Guest Name" MaxLength="255" ID="{6f9df09a-5c72-4c8b-a091-4e4c7b8ac914}" StaticName="GuestName" Name="GuestName" />
     <Field Type="Text" DisplayName="Site URL" MaxLength="255" Indexed="TRUE" ID="{65bb3555-070c-477a-a8c2-ea84dca613f1}" StaticName="SiteUrl" Name="SiteUrl" />
     <Field Type="Text" DisplayName="Site Title" MaxLength="255" ID="{a19a8566-8b48-4e36-911c-a7a083ee6300}" StaticName="SiteTitle" Name="SiteTitle" />
-    <Field Type="Choice" DisplayName="Removal Scope" Format="Dropdown" FillInChoice="FALSE" ID="{dd93c43d-b936-43f1-a4d6-128aa061fcc3}" StaticName="RemovalScope" Name="RemovalScope">
+    <Field Type="Choice" DisplayName="Removal Scope" Format="Dropdown" FillInChoice="FALSE" Indexed="TRUE" ID="{dd93c43d-b936-43f1-a4d6-128aa061fcc3}" StaticName="RemovalScope" Name="RemovalScope">
       <CHOICES>
         <CHOICE>SPGroup</CHOICE>
         <CHOICE>M365Group</CHOICE>

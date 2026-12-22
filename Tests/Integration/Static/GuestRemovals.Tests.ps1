@@ -82,11 +82,17 @@ Describe 'Fjerning av gjester' -Tag Static {
 
         $fields = @($removals.SelectNodes("//*[local-name()='Fields']/*[local-name()='Field']"))
         @($fields | ForEach-Object { "$($_.Name):$($_.Type)" }) | Should -Be @(
-            'GuestUserId:Text', 'GuestName:Text', 'SiteUrl:Text', 'SiteTitle:Text', 'RemovalScope:Choice',
+            'Title:Text', 'GuestUserId:Text', 'GuestName:Text', 'SiteUrl:Text', 'SiteTitle:Text', 'RemovalScope:Choice',
             'SPGroupName:Text', 'Status:Choice', 'ResultMessage:Note')
         $byName = @{}
         foreach ($field in $fields) { $byName[$field.Name] = $field }
-        $byName.SiteUrl.Indexed | Should -BeExactly 'TRUE' -Because 'webdelen filtrerer på SiteUrl, og det feiler på en lang liste uten indeks'
+        # The columns the web part filters on. Above 5,000 items SharePoint refuses a filter without an index.
+        $requestFields = @($requests.SelectNodes("//*[local-name()='Fields']/*[local-name()='Field']"))
+        @($fields | Where-Object Indexed -eq 'TRUE' | ForEach-Object Name) | Should -Be @('Title', 'GuestUserId', 'SiteUrl', 'RemovalScope')
+        @($requestFields | Where-Object Indexed -eq 'TRUE' | ForEach-Object Name) | Should -Be @('Title', 'SiteUrl', 'GuestId')
+        foreach ($title in @($fields + $requestFields | Where-Object Name -eq 'Title')) {
+            $title.ID | Should -BeExactly '{fa564e0f-0c70-4ab9-b863-0177e6ddd247}' -Because 'det er Title-kolonnen SharePoint lager selv'
+        }
         @($byName.RemovalScope.CHOICES.CHOICE) | Should -BeExactly @('SPGroup', 'M365Group', 'Site', 'Account')
         @($byName.Status.CHOICES.CHOICE) | Should -BeExactly @('Pending', 'Removed', 'PartiallyRemoved', 'Failed')
         $byName.Status.Default | Should -BeExactly 'Pending'
@@ -98,7 +104,7 @@ Describe 'Fjerning av gjester' -Tag Static {
         $view.Query.OrderBy.FieldRef.Name | Should -BeExactly 'Created'
         $view.Query.OrderBy.FieldRef.Ascending | Should -BeExactly 'FALSE'
 
-        $ids = @(@($removals, $requests) | ForEach-Object { $_.SelectNodes("//*[local-name()='Field']") } |
+        $ids = @(@($removals, $requests) | ForEach-Object { $_.SelectNodes("//*[local-name()='Field'][@Name!='Title']") } |
                 ForEach-Object { $_.ID.Trim('{', '}').ToLowerInvariant() })
         @($ids | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name) | Should -BeNullOrEmpty -Because 'felt-ID-ene skal være unike'
 

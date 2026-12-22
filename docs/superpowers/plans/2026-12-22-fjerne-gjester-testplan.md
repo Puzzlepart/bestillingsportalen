@@ -65,6 +65,7 @@ Ta utgangspunkt i en tenant med forrige versjon.
 | 1.3 | Kjør `Test-Installation.ps1`. | `ProcessGuestRemoval`, `RemoveGuestFromSite` og `SharePoint: Guest Removals permissions` står som `OK`. | |
 | 1.4 | Se på de to innstillingene i `Provisioning Request Settings`. | `EnableGuestRemoval` og `EnableGuestAccountDeletion` er `false`. | |
 | 1.5 | Åpne webdelen på område A som Eier 1. | Webdelen ser ut som før. «Gjester med tilgang» vises ikke. | |
+| 1.6 | Åpne **Listeinnstillinger** > **Indekserte kolonner** på begge listene. | `Guest Requests`: `Title`, `Site URL` og `Guest Id`. `Guest Removals`: `Title`, `Guest User Id`, `Site URL` og `Removal Scope`. `Title` heter det samme som før. | |
 
 ## Del 2: Vanlig invitasjon virker som før
 

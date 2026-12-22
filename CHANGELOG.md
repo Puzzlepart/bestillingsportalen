@@ -15,6 +15,7 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **Den felles gjestegruppen** (`guestEntraGroup`) beholdes så lenge gjesten har et annet kjent område eller en invitasjon under behandling, og når det er usikkert.
   - **Logg:** Den nye listen `Guest Removals` viser hvem som fjernet hvem, når og med hvilket resultat. Sluttbrukerne får det nye tillatelsesnivået **Legg til uten å endre**, så de ikke kan endre loggen.
   - **Resultatet** navngir alltid kontoen. Det sier fra når området er delt med alle, når en invitasjon kan gi tilgangen tilbake, og når kontoen ikke lenger finnes i Entra ID.
+  - **Lange lister:** Kolonnene webdelen søker i, har fått indeks i `Guest Requests` og `Guest Removals`, så søkene virker også når listene har over 5000 elementer. Lister som finnes fra før, får indeksene når malen anvendes.
   - **Webdelen:** Den nye egenskapen `showGuestAccess` («Vis gjester med tilgang») skjuler listen på ett område.
   - **Tillatelser:** Ingen nye Graph- eller SharePoint-tillatelser.
   - **`Test-Installation.ps1`** sjekker listen, runbooken, Logic Appen og tillatelsene på `Guest Removals`.

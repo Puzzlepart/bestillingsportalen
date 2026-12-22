@@ -591,7 +591,7 @@
             Level    = 'Static'
             Title    = 'Listen for fjerning av gjester og de to innstillingene er i malen'
             Changes  = 'Ingenting'
-            Expected = 'Guest Removals har feltene og valgene runbooken og webdelen bruker, versjonering, indeks på SiteUrl, plass i venstremenyen og felt-ID-er som ikke finnes i Guest Requests. EnableGuestRemoval og EnableGuestAccountDeletion er false, og en oppgradering endrer dem ikke.'
+            Expected = 'Guest Removals har feltene og valgene runbooken og webdelen bruker, versjonering, plass i venstremenyen og felt-ID-er som ikke finnes i Guest Requests. Kolonnene webdelen søker i, har indeks på begge listene. EnableGuestRemoval og EnableGuestAccountDeletion er false, og en oppgradering endrer dem ikke.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
