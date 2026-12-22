@@ -3411,6 +3411,13 @@ function ConnectPnP {
 # Publishing requires the delegated Graph permission AppCatalog.ReadWrite.All on the PnP
 # app (see Deployment-guide.md) - without it the zip is still produced and the manual
 # upload path via the Teams admin center is printed.
+#
+# validDomains: the Teams admin center refuses a wildcard host (*.sharepoint.com) and
+# domains the organisation does not control - both of which the SPFx default list has.
+# The Graph publish sends the same zip, and most likely runs the same check. The template
+# holds the placeholder {sharePointHost} instead, and the package gets the tenant's own
+# SharePoint host, from $global:tenantUrl. The zip therefore belongs to one tenant: it is
+# built here, not shipped in the release package.
 function PublishTeamsApp {
     param([Parameter(Mandatory = $true)][System.IO.DirectoryInfo]$Solution)
 
@@ -3438,6 +3445,8 @@ function PublishTeamsApp {
         try {
             Get-ChildItem $teamsFolder -File | Where-Object Name -ne "manifest.json" | Copy-Item -Destination $staging
             $manifest.version = $appVersion
+            $sharePointHost = ([uri]$global:tenantUrl).Host
+            $manifest.validDomains = @($manifest.validDomains | ForEach-Object { "$_".Replace('{sharePointHost}', $sharePointHost) })
             $manifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $staging "manifest.json") -Encoding utf8
             Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zipPath -Force
         }

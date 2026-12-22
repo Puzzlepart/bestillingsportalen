@@ -775,6 +775,15 @@
             Cleanup  = 'Ingen'
             Guards   = @('#125')
         }
+        @{
+            Id       = 'STAT-TEAMS-01'
+            Level    = 'Static'
+            Title    = 'Teams-pakken har ingen jokertegn i validDomains'
+            Changes  = 'Ingenting (pakken bygges i en midlertidig mappe)'
+            Expected = 'PublishTeamsApp bygger bestillingsportalen-teams-app.zip med nøyaktig to domener i validDomains: tenantens egen SharePoint-vert og login.microsoftonline.com. Ingen jokertegn og ingen plassholder. Versjonen er de tre første delene av solution-versjonen, og ikonene ligger i zip-en.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#128')
+        }
 
         # ------------------------------------------------------------------
         # Install: leser bare.

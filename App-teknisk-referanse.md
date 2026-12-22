@@ -773,7 +773,7 @@ Viktige forhold:
 
 - Node.js kreves dersom `-SkipSPFxDeploy` ikke brukes.
 - Byggfeil registreres, men øvrig Azure-deploy kan fortsette. Kontroller derfor deploy-oppsummeringen.
-- Teams-pakken bygges som `bestillingsportalen-teams-app.zip`.
+- Teams-pakken bygges som `bestillingsportalen-teams-app.zip`. `deploy.ps1` bygger den for hver tenant: plassholderen `{sharePointHost}` i `validDomains` i `teams/manifest.json` byttes ut med tenantens SharePoint-vert. Teams admin center godtar ikke jokertegn der. Pakken er ikke med i installasjonspakken.
 - Automatisk publisering til Teams krever `AppCatalog.ReadWrite.All`; ellers lastes zip-filen opp manuelt.
 - Teams-manifestet inneholder `ProjectProvision`, ikke en egen `InviteGuests`-app.
 - SPFx-pakkens, Teams-manifestets og repoets versjonsverdier har ulike kilder. Deploy-skriptet setter Teams-versjonen fra solution-versjonen ved pakking.
