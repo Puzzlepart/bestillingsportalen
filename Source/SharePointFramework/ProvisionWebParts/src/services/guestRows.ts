@@ -30,14 +30,35 @@ interface IPerson {
   ids: string[]
 }
 
+// The UPN of a B2B guest is the invited address with '@' replaced by '_', then
+// '#ext#'. It links a site user to an invitation when the site has no e-mail
+// address for them, or another one, since the invitation only has the object id.
+const isUpnOf = (upn: string, address: string): boolean =>
+  address.indexOf('@') !== -1 && upn.indexOf(`${address.replace('@', '_')}#ext#`) === 0
+
+/** The invited address, read back from the UPN. A domain cannot contain '_'. */
+const addressFromUpn = (upn: string): string => {
+  const name = upn.slice(0, upn.toLowerCase().indexOf('#ext#'))
+  const at = name.lastIndexOf('_')
+  return at === -1 ? '' : `${name.slice(0, at)}@${name.slice(at + 1)}`
+}
+
+const hasUpnOf = (person: IPerson, address: string): boolean =>
+  person.ids.some((id) => isUpnOf(id, address))
+
 const isRequestFor = (person: IPerson, request: IGuestRequest): boolean =>
   (!!person.email && lower(request.Title) === person.email) ||
-  (!!request.GuestId && person.ids.indexOf(lower(request.GuestId)) !== -1)
+  (!!request.GuestId && person.ids.indexOf(lower(request.GuestId)) !== -1) ||
+  hasUpnOf(person, lower(request.Title))
 
 // The title of a removal is the e-mail address, or the name when there is none.
+// A removal saved from the user list has the UPN as GuestUserId, which also has
+// to match a person only known from Guest Requests.
 const isRemovalFor = (person: IPerson, removal: IGuestRemoval): boolean =>
   person.ids.indexOf(lower(removal.GuestUserId)) !== -1 ||
-  (!!person.email && lower(removal.Title) === person.email)
+  (!!person.email && lower(removal.Title) === person.email) ||
+  hasUpnOf(person, lower(removal.Title)) ||
+  isUpnOf(lower(removal.GuestUserId), person.email)
 
 const isRemovedFromSite = (removal: IGuestRemoval): boolean =>
   removal.Status === 'Removed' &&
@@ -138,7 +159,9 @@ export const buildGuestRows = (
         key: lower(upn),
         guestUserId: upn,
         name: user.title || user.email || upn,
-        email: user.email,
+        // The invited address is what finds the guest in Guest Requests, also
+        // on other sites.
+        email: own[0]?.Title || user.email || addressFromUpn(upn),
         ...invitationFields(own),
         spGroups: sortedGroups(user.groups.filter((g) => !isSystemGroup(g))),
         inM365Group: claimsM365Group(current, ownRemovals),

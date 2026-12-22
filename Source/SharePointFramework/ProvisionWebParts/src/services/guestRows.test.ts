@@ -228,6 +228,55 @@ describe('buildGuestRows', () => {
   })
 })
 
+describe('a guest on the site whose e-mail is not the invited address', () => {
+  const noEmail = user({ email: '' })
+  // The site row is saved with the UPN, the invitation has the object id.
+  const invitation = request()
+  const elsewhere = request({ SiteUrl: OTHER, SiteTitle: 'Beta' })
+
+  it.each(['', 'kari.nilsen@firma.no'])("makes one row when the site e-mail is '%s'", (email) => {
+    const rows = buildGuestRows([user({ email })], [invitation], [])
+    expect(rows).toHaveLength(1)
+    expect(rows[0].guestUserId).toBe(UPN)
+    expect(rows[0].email).toBe('kari@firma.no')
+    expect(rows[0].invited).toBe(invitation.Created)
+  })
+
+  it.each(['Kari Nilsen', 'kari.nilsen@firma.no'])(
+    "shows no row after a Removed Site removal saved as '%s'",
+    (Title) => {
+      expect(buildGuestRows([], [invitation], [removal({ Title })])).toEqual([])
+    }
+  )
+
+  it('matches a removal saved with the invited address and another id', () => {
+    const failed = removal({ Status: 'Failed', GuestUserId: 'other' })
+    expect(buildGuestRows([noEmail], [], [failed])[0].latestRemoval).toEqual(failed)
+  })
+
+  it('gets the invited address from the UPN without an invitation to this site', () => {
+    const [row] = buildGuestRows(
+      [user({ email: '', loginName: 'i:0#.f|membership|per_o_berg_firma.no#ext#@contoso.com' })],
+      [],
+      []
+    )
+    expect(row.email).toBe('per_o_berg@firma.no')
+  })
+
+  it('finds the other sites', () => {
+    const [row] = buildGuestRows([noEmail], [], [])
+    expect(findOtherSites(row, SITE, [elsewhere], [])).toEqual([{ title: 'Beta', url: OTHER }])
+    expect(findOtherSites({ ...row, email: '' }, SITE, [elsewhere], [])).toHaveLength(1)
+  })
+
+  it('does not match an address that only ends like the UPN', () => {
+    const [row] = buildGuestRows([noEmail], [], [])
+    expect(
+      findOtherSites(row, SITE, [request({ SiteUrl: OTHER, Title: 'i@firma.no', GuestId: '' })], [])
+    ).toEqual([])
+  })
+})
+
 describe('findOtherSites', () => {
   const [row] = buildGuestRows([user()], [], [])
 

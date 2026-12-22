@@ -56,25 +56,24 @@ export class GuestRequestService {
     private readonly listTitle: string
   ) {}
 
-  public async getForSite(siteUrl: string): Promise<IGuestRequest[]> {
-    return (await this.sp.web.lists
-      .getByTitle(this.listTitle)
-      .items.select(...SELECT)
-      .expand(...EXPAND)
-      .filter(`SiteUrl eq '${siteUrl.replace(/'/g, "''")}'`)
-      .orderBy('Created', false)
-      .top(500)()) as IGuestRequest[]
+  public getForSite(siteUrl: string): Promise<IGuestRequest[]> {
+    return this.getItems(`SiteUrl eq '${siteUrl.replace(/'/g, "''")}'`)
   }
 
   /** Requests for one guest on every site. */
-  public async getForGuest(email: string): Promise<IGuestRequest[]> {
+  public getForGuest(email: string): Promise<IGuestRequest[]> {
     // Without an e-mail address there is nothing to search for.
-    if (!email) return []
+    if (!email) return Promise.resolve([])
+    return this.getItems(`Title eq '${email.replace(/'/g, "''")}'`)
+  }
+
+  // Every page: a guest known only from an old invitation must not be missing.
+  private async getItems(filter: string): Promise<IGuestRequest[]> {
     const pages = this.sp.web.lists
       .getByTitle(this.listTitle)
       .items.select(...SELECT)
       .expand(...EXPAND)
-      .filter(`Title eq '${email.replace(/'/g, "''")}'`)
+      .filter(filter)
       .orderBy('Created', false)
       .top(2000)
     const requests: IGuestRequest[] = []
