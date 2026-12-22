@@ -1,6 +1,6 @@
 # Design: fjerne gjester fra et område
 
-Status: **utkast, ikke godkjent**. Gjelder [#67](https://github.com/Puzzlepart/bestillingsportalen/issues/67).
+Status: **godkjent 22.12.2026. Alle tre valgene er med i samme leveranse.** Gjelder [#67](https://github.com/Puzzlepart/bestillingsportalen/issues/67).
 
 ## Hensikt
 
@@ -12,11 +12,6 @@ Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samle
 - Eieren velger hvor mye som skal fjernes: én gruppe, hele området, eller hele virksomheten med kontoen.
 - Det er sporbart hvem som fjernet hvem, når, og om det lyktes.
 - Virksomheten kan slå funksjonen av og på.
-
-**Leveranser**
-
-- **Trinn 1:** valg 1 og 2.
-- **Trinn 2:** valg 3. Se [Trinn 2](#trinn-2-fjerne-fra-virksomheten-og-slette-kontoen).
 
 **Ikke med**
 
@@ -38,7 +33,7 @@ Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samle
 | 2. Fjern fra området | Alle grupper, direkte tillatelser og delinger til personen på området. | Finnes, men personlige delingslenker må prøves i en tenant. |
 | 3. Fjern fra virksomheten | Som valg 2 på alle kjente områder, og kontoen slettes. | Finnes. Oversikten over områder blir ikke komplett. |
 
-## Trinn 1: fjerne fra gruppe eller område
+## Fjerne fra gruppe eller område (valg 1 og 2)
 
 ### Det eieren ser
 
@@ -54,7 +49,7 @@ Webdelen får visningen «Gjester med tilgang». Bare eiere ser den.
 - **Fjern** åpner en dialog med valgene:
   - **Fra gruppen …** Eieren velger gruppen når gjesten er i flere. Dialogen viser hvilke andre grupper gjesten fortsatt er i. Er det bare én, anbefaler dialogen å fjerne fra området.
   - **Fra hele området** «Kari fjernes fra alle grupper på området og mister tilgang til filer og mapper som er delt direkte. Kontoen slettes ikke.»
-  - Valg 3 vises først når trinn 2 er levert og slått på.
+  - **Fra hele virksomheten** vises bare når `EnableGuestAccountDeletion` er på.
 - Raden viser deretter «Fjernes …», og så resultatet. Behandlingen skjer i bakgrunnen og kan ta noen minutter. Dialogen sier det.
 - Ved delvis resultat vises hva som gjenstår, og knappen **Prøv igjen**.
 - «Fjernede gjester» viser tidligere fjerninger på området. Dette er loggen i prosjektet.
@@ -94,7 +89,7 @@ Har gjestegruppen selv tilgang til området, har gjesten fortsatt den tilgangen 
 | Del | Endring |
 |---|---|
 | Webdel `InviteGuests` | Ny visning, dialog og historikk. Ny egenskap for å skjule funksjonen. |
-| Liste `Guest Removals` | Ny liste på bestillingsområdet: gjest, område, omfang (`Group`, `Site`, senere `Account`), gruppe, status, resultat og feil. Samme tillatelser som `Guest Requests` (`WriteSecurity` = 2) og versjonering. |
+| Liste `Guest Removals` | Ny liste på bestillingsområdet: gjest, område, omfang (`SPGroup`, `M365Group`, `Site`, `Account`), gruppe, status, resultat og feil. De som har Bidra på `Guest Requests`, kan legge til og lese elementer, men ikke endre eller slette dem. Versjonering er på. |
 | Logic App `ProcessGuestRemoval` | Ny. Leser nye elementer, starter runbooken og oppdaterer status. |
 | Runbook `RemoveGuestFromSite` | Ny. Kontrollerer forespørselen, fjerner tilgangen og leser den tilbake. |
 | `deploy.ps1`, `Test-Installation.ps1` | Oppretter og kontrollerer det nye, også med `-Upgrade`. |
@@ -111,7 +106,7 @@ Runbooken stoler ikke på elementet. Den gjentar kontrollene fra `AddGuestToSite
 - Personen er gjest i Entra ID (`userType` = `Guest`). Interne brukere kan aldri fjernes.
 - Funksjonen er slått på for virksomheten.
 
-Eierkontrollen skal ikke kopieres og så utvikle seg ulikt i to runbooker. Hvordan den deles, avgjør utvikleren; testene skal kjøre de samme scenariene mot begge.
+En runbook må være én selvstendig fil. Eierkontrollen ligger derfor i begge, og en test stopper bygget når funksjonene ikke er like.
 
 ### Av og på
 
@@ -124,9 +119,9 @@ Innstillingen for virksomheten bestemmer, og runbooken håndhever den. Egenskape
 
 ### Logg
 
-`Guest Removals` er loggen. Den er synlig for interne som kan lese listen i dag, og for eieren i webdelen. Runbooken låser elementet når behandlingen starter, så den som sendte det, ikke kan endre eller slette det etterpå. Ingen automatisk sletting i første versjon. Den skjulte aktivitetsloggen i Samarbeidsparter brukes ikke, fordi feil der ignoreres.
+`Guest Removals` er loggen. Den er synlig for interne som kan lese listen i dag, og for eieren i webdelen. Brukerne kan legge til elementer, men ikke endre eller slette dem, så den som fjerner en gjest, kan ikke endre loggen. Medlemmer og eiere av bestillingsområdet kan fortsatt endre listen. Ingen automatisk sletting i første versjon. Den skjulte aktivitetsloggen i Samarbeidsparter brukes ikke, fordi feil der ignoreres.
 
-## Trinn 2: fjerne fra virksomheten og slette kontoen
+## Fjerne fra virksomheten og slette kontoen (valg 3)
 
 Egen innstilling: `EnableGuestAccountDeletion`, standard `false`.
 
@@ -143,7 +138,7 @@ Egen innstilling: `EnableGuestAccountDeletion`, standard `false`.
 3. Er kontrollen ren, fjernes gjesten fra alle kjente områder. Deretter sletter Logic Appen kontoen. Den identiteten har alt `User.ReadWrite.All`; runbooken trenger ikke ny tillatelse for å slette.
 4. Er kontrollen ikke ren, fjernes gjesten bare fra området eieren står på. Resultatet sier hvorfor kontoen ikke ble slettet, og henviser til administrator.
 
-Gjesten fjernes fra områdene før kontoen slettes. Ellers kan en ny konto med samme navn få feil ID på områder som husker den gamle.
+Gjesten fjernes fra områdene i `Guest Requests` og fra Microsoft 365-gruppene før kontoen slettes. Ellers kan en ny konto med samme navn få feil ID på områder som husker den gamle.
 
 **Begrensning:** SharePoint-områder uten Microsoft 365-gruppe, der gjesten er lagt til utenom Bestillingsportalen, blir ikke oppdaget. Heller ikke apper der kontoen er i bruk uten gruppemedlemskap. Kravet om at Bestillingsportalen opprettet kontoen, gjør risikoen mindre, men fjerner den ikke.
 
@@ -156,8 +151,9 @@ Gjesten fjernes fra områdene før kontoen slettes. Ellers kan en ny konto med s
 ## Må prøves i en tenant før bygging
 
 1. Stopper fjerning av brukeren fra området også personlige delingslenker til filer og mapper? Prøv både en lenke gjesten har åpnet, og en som er sendt, men ikke åpnet. Hvis ikke, må runbooken fjerne dem hver for seg.
-2. Kan webdelen lese hvem som er medlem av Microsoft 365-gruppen uten ny Graph-tillatelse? Hvis ikke, trengs delegert `GroupMember.Read.All`, eller at listen hentes av bakgrunnsprosessen.
-3. Kan identiteten til Azure Automation lese hvilke grupper en gjest er medlem av? Dokumentasjonen oppgir `Directory.Read.All`, som bare Logic Apps har i dag. Hvis ikke, gjør Logic Appen oppslaget og sender resultatet til runbooken.
+2. Hvilke gjester i Microsoft 365-gruppen står i brukerlisten på området? Webdelen bruker den listen og `Guest Requests`, og ber ikke om ny Graph-tillatelse. En gjest som er lagt til i Teams og aldri har åpnet området, kan derfor mangle til de åpner det.
+
+Logic Appen leser hvilke grupper gjesten er medlem av, og sender dem til runbooken. Den har alt `Directory.Read.All`.
 
 ## Tester som må bestå i tenant
 
@@ -165,7 +161,7 @@ Gjesten fjernes fra områdene før kontoen slettes. Ellers kan en ny konto med s
 - Gjest i to områder: fjernes fra det ene, beholder det andre og den felles gjestegruppen.
 - Gjest i ett område: mister også den felles gjestegruppen.
 - Gjest med direkte delt fil: får ikke åpnet filen etterpå.
-- Gjest lagt til i Teams, ikke via webdelen: vises og kan fjernes.
+- Gjest lagt til i Teams, ikke via webdelen, som har åpnet området: vises og kan fjernes.
 - Ikke-eier som legger et element rett i listen: avvises.
 - Forespørsel om en intern bruker: avvises.
 - Gjest som fjernes og inviteres på nytt: får tilgang igjen.
@@ -178,6 +174,6 @@ Gjesten fjernes fra områdene før kontoen slettes. Ellers kan en ny konto med s
 3. Liste, Logic App, innstilling og installasjon.
 4. Visningen i webdelen.
 5. Dokumentasjon og test i tenant.
-6. Trinn 2 som egen leveranse.
+6. Valg 3 leveres sammen med resten, avslått som standard.
 
 Blir tiden knapp, utsettes dette først: visningen «Fjernede gjester» (loggen finnes i listen), deretter egenskapen per område. Eierkontrollen, vernet av den felles gjestegruppen og kontrollen etter fjerning utsettes ikke.
