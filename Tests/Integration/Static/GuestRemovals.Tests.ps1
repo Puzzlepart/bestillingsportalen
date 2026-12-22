@@ -44,6 +44,14 @@ Describe 'Fjerning av gjester' -Tag Static {
         Assert-Scenarios 'STAT-GUEST-09'
     }
 
+    It 'STAT-GUEST-11: gjesten mister den felles gjestegruppen bare når ingen annen tilgang kan finnes' {
+        Assert-Scenarios 'STAT-GUEST-11'
+    }
+
+    It 'STAT-GUEST-12: kontoen kan slettes bare når alle kontrollene er bestått og alt er fjernet' {
+        Assert-Scenarios 'STAT-GUEST-12'
+    }
+
     It 'STAT-GUEST-10: eierkontrollen er lik i AddGuestToSite og RemoveGuestFromSite' {
         $add = Get-FunctionText 'AddGuestToSite.ps1'
         $remove = Get-FunctionText 'RemoveGuestFromSite.ps1'

@@ -8,7 +8,8 @@
     anyone who can add items to Guest Removals controls what an item says. So the
     runbook never takes an item at its word. Before anything is removed it checks
     that
-      - EnableGuestRemoval is 'true' in Provisioning Request Settings,
+      - EnableGuestRemoval is 'true' in Provisioning Request Settings, and for
+        Account also EnableGuestAccountDeletion,
       - the item still says what the Logic App read (site, guest, scope, group),
       - the target is an ordinary site: not a OneDrive, the SharePoint admin
         center, an app catalog, the Bestillingsportalen site itself or a subsite,
@@ -20,14 +21,24 @@
     Scopes:
       SPGroup    out of one SharePoint group
       M365Group  out of the site's Microsoft 365 group, as member and as owner
-      Site       out of the Microsoft 365 group, the sharing links and the site
+      Site       out of the Microsoft 365 group, the sharing links and the site,
+                 and out of the shared guest group (guestEntraGroup) when the guest
+                 has no other known access
+      Account    as Site, on every known site and in every group, and then the
+                 account can be deleted. Every check is done before the first
+                 removal. If one does not pass, this is the same as Site.
+    The runbook never deletes the account. It answers deleteAccount, and the Logic
+    App deletes. Every doubt keeps the shared guest group and the account.
+
     Removing something the guest does not have is a success, so a removal can run
     twice.
 
     Output: the last output line is '##RESULT##' followed by JSON:
       status         Removed when the access was read back and is gone,
                      otherwise PartiallyRemoved
-      message        what happened, in Norwegian, for the site owner
+      message        what happened, in Norwegian, for the site owner. It ends with
+                     'Kontakt administrator.' when only an administrator can do
+                     the rest. The web part looks for that text
       remaining      what is left or could not be checked, in Norwegian
       guestId        the guest's object id in Entra ID
       deleteAccount  true when the Logic App may delete the account
@@ -44,13 +55,14 @@ Param
     # parameters and the trigger, never by the requester.
     [Parameter(Mandatory = $true)][string] $requestsSiteUrl,
     [Parameter(Mandatory = $true)][string] $guestRemovalsListId,
-    # Not used yet: the guest's other sites.
+    # Guest Requests shows the guest's other sites, and who made the account.
     [Parameter(Mandatory = $false)][string] $guestRequestsListId = '',
     [Parameter(Mandatory = $true)][string] $requestItemId,
-    # Not used yet: the Entra ID group all invited guests are in.
+    # The Entra ID group all invited guests are in: object id or display name.
     [Parameter(Mandatory = $false)][string] $guestEntraGroup = '',
     # The Entra ID groups the guest is in, as base64 of
-    # { complete: bool, groups: [{ id, displayName, groupTypes }] }. Base64 because
+    # { complete: bool, groups: [{ id, displayName, groupTypes }] }, with groups the
+    # guest is in through another group (transitiveMemberOf). Base64 because
     # Azure Automation turns JSON text into an object. Empty means unknown.
     [Parameter(Mandatory = $false)][string] $guestGroupsBase64 = ''
 )
@@ -70,7 +82,7 @@ if (-not [Guid]::TryParse($guestRemovalsListId, [ref]$parsedListId)) {
 if ($requestItemId -notmatch '^\d+$') {
     throw "requestItemId '$requestItemId' is not a list item id"
 }
-if (@('SPGroup', 'M365Group', 'Site') -notcontains $scope) {
+if (@('SPGroup', 'M365Group', 'Site', 'Account') -notcontains $scope) {
     throw "Unknown scope '$scope'"
 }
 
@@ -89,6 +101,12 @@ function ConvertTo-Text($value) {
     return [string]$value
 }
 
+# For names, logins and addresses. '-eq' follows the rules of a language and
+# ignores invisible characters, so two different names can be equal.
+function Test-SameText([string] $a, [string] $b) {
+    return [string]::Equals($a, $b, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 # =====================================================================
 # AUTHORIZATION
 # =====================================================================
@@ -96,11 +114,12 @@ function ConvertTo-Text($value) {
 # --- The target must be an https SharePoint URL outside OneDrive and the
 #     admin center. Checked on the URL before connecting; the web template is
 #     checked again after connecting.
+$blockedHostPattern = '-(my|admin)\.sharepoint\.'
 $targetUri = $null
 if (-not [System.Uri]::TryCreate($siteUrl, [System.UriKind]::Absolute, [ref]$targetUri) -or $targetUri.Scheme -ne 'https') {
     throw "siteUrl '$siteUrl' is not an https URL"
 }
-if ($targetUri.Host -match '-(my|admin)\.sharepoint\.') {
+if ($targetUri.Host -match $blockedHostPattern) {
     throw "Guests cannot be removed from '$siteUrl': OneDrive and the SharePoint admin center are not allowed."
 }
 
@@ -115,6 +134,9 @@ function Test-SettingEnabled([string] $name) {
 }
 if (-not (Test-SettingEnabled 'EnableGuestRemoval')) {
     throw "Guest removal is not turned on. Set EnableGuestRemoval to 'true' in Provisioning Request Settings."
+}
+if ($scope -eq 'Account' -and -not (Test-SettingEnabled 'EnableGuestAccountDeletion')) {
+    throw "Guest account deletion is not turned on. Set EnableGuestAccountDeletion to 'true' in Provisioning Request Settings."
 }
 
 # --- Read the item itself. A value the Logic App passed is only used when the
@@ -142,7 +164,8 @@ if ([string]::IsNullOrWhiteSpace($authorLogin)) {
 }
 Write-Output "[AUTH] Request created by '$authorLogin'"
 
-$requestsSiteId = (Get-PnPSite -Includes Id -Connection $requestsConnection).Id
+$requestsSite = Get-PnPSite -Includes Id, GroupId -Connection $requestsConnection
+$requestsSiteId = $requestsSite.Id
 
 # --- Connect to the target site.
 Connect-PnPOnline -Url $siteUrl -ManagedIdentity
@@ -158,13 +181,14 @@ if ($site.Id -eq $requestsSiteId) {
 }
 # SPSPERS = OneDrive, TENANTADMIN = the SharePoint admin center,
 # APPCATALOG = the tenant app catalog or a site collection app catalog.
-if (@('SPSPERS', 'TENANTADMIN', 'APPCATALOG') -contains "$($web.WebTemplate)") {
+$blockedTemplates = @('SPSPERS', 'TENANTADMIN', 'APPCATALOG')
+if ($blockedTemplates -contains "$($web.WebTemplate)") {
     throw "Guests cannot be removed from '$siteUrl': OneDrive, the SharePoint admin center and app catalogs are not allowed."
 }
 # A subsite can have its own owners group, but users and groups belong to the
 # whole site collection. The owner of a subsite must not remove guests from all
 # of it.
-if (-not [string]::Equals($targetUri.AbsoluteUri.TrimEnd('/'), ([System.Uri]"$($site.Url)").AbsoluteUri.TrimEnd('/'), [System.StringComparison]::OrdinalIgnoreCase)) {
+if (-not (Test-SameText $targetUri.AbsoluteUri.TrimEnd('/') ([System.Uri]"$($site.Url)").AbsoluteUri.TrimEnd('/'))) {
     throw "'$siteUrl' is not the address of a site collection. Remove the guest from '$($site.Url)' instead."
 }
 
@@ -261,7 +285,7 @@ Write-Output "[AUTH] The creator owns the site: $ownerReason"
 # --- Only guests are ever removed. A user that is gone from Entra ID cannot be
 #     checked, so that is an error too.
 try {
-    $guest = Invoke-PnPGraphMethod -Url "v1.0/users/$([System.Uri]::EscapeDataString($guestUserId))?`$select=id,userType,mail,userPrincipalName"
+    $guest = Invoke-PnPGraphMethod -Url "v1.0/users/$([System.Uri]::EscapeDataString($guestUserId))?`$select=id,userType,mail,userPrincipalName,createdDateTime"
 }
 catch {
     throw "The user '$guestUserId' was not found in Entra ID, so the runbook cannot check that it is a guest: $($_.Exception.Message)"
@@ -284,33 +308,35 @@ if ($scope -eq 'M365Group' -and -not $isGroupConnected) {
 # =====================================================================
 
 # All rows of a SharePoint collection. A guest on a page nobody read would look
-# like a guest without access.
-function Get-AllRows([string] $url) {
+# like a guest without access. Without $connection it reads the active site.
+function Get-AllRows([string] $url, $connection) {
+    $on = if ($connection) { @{ Connection = $connection } } else { @{} }
     while ($url) {
-        $page = Invoke-PnPSPRestMethod -Url $url
+        $page = Invoke-PnPSPRestMethod -Url $url @on
         $page.value
         $url = $page.'odata.nextLink'
     }
 }
 
 function Get-SiteUsers {
-    return @(Get-AllRows '/_api/web/siteusers?$select=Id,LoginName,Email&$top=5000')
+    return @(Get-AllRows '/_api/web/siteusers?$select=Id,LoginName,Email,IsSiteAdmin&$top=5000')
 }
 
-# The guest's row among the site's users, or $null. A claims login name ends
-# with the UPN ('i:0#.f|membership|upn').
-function Find-GuestSiteUser($siteUsers) {
-    return ($siteUsers | Where-Object { "$($_.LoginName)".Split('|')[-1] -eq $guestUpn } | Select-Object -First 1)
+# A claims login name ends with the UPN ('i:0#.f|membership|upn').
+function Test-GuestLogin($siteUser) {
+    return (Test-SameText "$($siteUser.LoginName)".Split('|')[-1] $guestUpn)
 }
 
-# Is there another guest user on the site with the guest's e-mail address? It can be
-# the same person under an older login name. An e-mail address is no proof of
-# identity, so such a user is reported and never removed.
-function Test-SameEmailGuestUser($siteUsers) {
+# Other guest users with the guest's e-mail address. It can be the same person
+# under an older login name. An e-mail address is no proof of identity, so such a
+# user is reported and never removed.
+function Find-SameEmailGuestUsers($siteUsers) {
     $mail = "$($guest.mail)"
-    if ([string]::IsNullOrWhiteSpace($mail)) { return $false }
+    if ([string]::IsNullOrWhiteSpace($mail)) { return }
     # '#ext#' is a guest in Entra ID, 'urn:spo:guest' one who signs in with a code.
-    return (@($siteUsers | Where-Object { "$($_.Email)" -eq $mail -and "$($_.LoginName)" -match '#ext#|urn(:|%3a)spo(:|%3a)guest' }).Count -gt 0)
+    $siteUsers | Where-Object {
+        (Test-SameText "$($_.Email)" $mail) -and "$($_.LoginName)" -match '#ext#|urn(:|%3a)spo(:|%3a)guest' -and -not (Test-GuestLogin $_)
+    }
 }
 
 function Get-GuestSpGroups($guestSiteUser) {
@@ -318,9 +344,30 @@ function Get-GuestSpGroups($guestSiteUser) {
     Get-AllRows "/_api/web/getuserbyid($([int]$guestSiteUser.Id))/groups?`$select=Id,Title"
 }
 
-# $role is 'members' or 'owners'.
-function Test-GuestInM365Group([string] $role) {
-    $groupId = "$($site.GroupId)"
+# What the guest has on the active site, Entra ID groups not included.
+function Get-GuestSiteAccess {
+    $siteUsers = Get-SiteUsers
+    $user = $siteUsers | Where-Object { Test-GuestLogin $_ } | Select-Object -First 1
+    $roleKinds = @()
+    if ($user) {
+        $assignments = Get-AllRows '/_api/web/roleassignments?$select=PrincipalId,RoleDefinitionBindings/RoleTypeKind&$expand=RoleDefinitionBindings&$top=5000'
+        $roleKinds = @($assignments | Where-Object { [int]$_.PrincipalId -eq [int]$user.Id } | ForEach-Object { $_.RoleDefinitionBindings } | ForEach-Object { [int]$_.RoleTypeKind })
+    }
+    # Guest (1) and RestrictedGuest (9) are limited access: SharePoint gives them on
+    # the site when a file or folder below it is shared directly.
+    return @{
+        SiteUsers     = $siteUsers
+        User          = $user
+        SpGroups      = @(Get-GuestSpGroups $user)
+        DirectAccess  = [bool]$user.IsSiteAdmin -or @($roleKinds | Where-Object { $_ -notin 1, 9 }).Count -gt 0
+        LimitedAccess = @($roleKinds | Where-Object { $_ -in 1, 9 }).Count -gt 0
+        SameEmail     = @(Find-SameEmailGuestUsers $siteUsers)
+    }
+}
+
+# $role is 'members' or 'owners' of a Microsoft 365 group or, for 'members', of any
+# Entra ID group.
+function Test-GuestInEntraGroup([string] $groupId, [string] $role) {
     if ($role -eq 'owners') {
         # A group has at most 100 owners, so one page is enough.
         $owners = Invoke-PnPGraphMethod -Url "v1.0/groups/$groupId/owners?`$select=id&`$top=999"
@@ -330,10 +377,9 @@ function Test-GuestInM365Group([string] $role) {
     return (@($result.value) -contains $groupId)
 }
 
-# The groups from the Logic App, without the site's own Microsoft 365 group.
-# Complete is false when the list is missing, unreadable or cut off. Then other
-# access cannot be ruled out.
-function Get-OtherEntraGroups {
+# The groups from the Logic App. Complete is false when the list is missing,
+# unreadable or cut off. Then other access cannot be ruled out.
+function Get-GuestEntraGroups {
     $result = @{ Complete = $false; Groups = @() }
     if ([string]::IsNullOrWhiteSpace($guestGroupsBase64)) { return $result }
     try {
@@ -347,8 +393,199 @@ function Get-OtherEntraGroups {
     # the wrong group.
     $valid = @($groups | Where-Object { "$($_.id)" -match $guidPattern })
     $result.Complete = $list.complete -is [bool] -and $list.complete -and $null -ne $list.groups -and $valid.Count -eq $groups.Count
-    $result.Groups = @($valid | Where-Object { "$($_.id)" -ne "$($site.GroupId)" })
+    $result.Groups = $valid
     return $result
+}
+
+# The guest's groups except the site's own Microsoft 365 group and the shared
+# guest group.
+function Get-OtherGuestGroups {
+    return @($entraGroups.Groups | Where-Object { "$($_.id)" -ne "$($site.GroupId)" -and "$($_.id)" -ne $sharedGroup.Id })
+}
+
+function Test-M365Group($group) {
+    return (@($group.groupTypes) -contains 'Unified')
+}
+
+# Those of $groups that are among the users of a site, and so may have access.
+function Select-GroupsOnSite($groups, $siteUsers) {
+    # An empty list arrives here as $null, and an empty id is in every login name.
+    $groups | Where-Object { $_ } | Where-Object {
+        $id = "$($_.id)"
+        @($siteUsers | Where-Object { "$($_.LoginName)".IndexOf($id, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
+    }
+}
+
+function Get-GroupName($group) {
+    if ($group.displayName) { return "$($group.displayName)" }
+    return "$($group.id)"
+}
+
+# =====================================================================
+# THE GUEST'S OTHER ACCESS
+# Nothing is removed here. These functions write no log lines: they would become
+# part of the return value.
+# =====================================================================
+
+# The shared guest group, looked up as in AddGuestToSite.ps1. An error does not stop
+# the removal from the site, so it is returned.
+function Get-SharedGuestGroup {
+    $result = @{ Configured = -not [string]::IsNullOrWhiteSpace($guestEntraGroup); Id = ''; Error = ''; Text = 'den felles gjestegruppen' }
+    if (-not $result.Configured) { return $result }
+    if ($guestEntraGroup -match $guidPattern) {
+        $result.Id = $guestEntraGroup
+        $name = $entraGroups.Groups | Where-Object { "$($_.id)" -eq $guestEntraGroup } | ForEach-Object { $_.displayName } | Select-Object -First 1
+        if ($name) { $result.Text = "gruppen «$name»" }
+        return $result
+    }
+    $result.Text = "gruppen «$guestEntraGroup»"
+    try {
+        $encodedFilter = [System.Uri]::EscapeDataString("displayName eq '$($guestEntraGroup.Replace("'", "''"))'")
+        $candidates = @((Invoke-PnPGraphMethod -Url "v1.0/groups?`$filter=$encodedFilter&`$select=id,displayName").value)
+        # Display names are not unique in Entra ID.
+        if ($candidates.Count -ne 1) { throw "$($candidates.Count) Entra ID groups have the name in guestEntraGroup. Exactly one must have it." }
+        $result.Id = "$($candidates[0].id)"
+    }
+    catch {
+        $result.Error = $_.Exception.Message
+    }
+    return $result
+}
+
+# The guest's rows with status Invited in Guest Requests. Everything is read and
+# sorted out here: a filter on a column without an index fails on a large list.
+function Get-GuestRequestRows {
+    $result = @{ Complete = $false; Rows = @(); Error = '' }
+    try {
+        $listId = [Guid]::Empty
+        if (-not [Guid]::TryParse($guestRequestsListId, [ref]$listId)) { throw "guestRequestsListId '$guestRequestsListId' is not a list id (GUID)" }
+        $invited = @(Get-AllRows "/_api/web/lists(guid'$listId')/items?`$select=Id,Title,Status,SiteUrl,GuestId,InviteRedeemUrl,AuthorId,EditorId,Created&`$top=5000" $requestsConnection |
+                Where-Object { "$($_.Status)" -eq 'Invited' })
+        $mail = "$($guest.mail)".Trim()
+        # Old rows have no GuestId. Without an e-mail address nobody can tell whose
+        # they are.
+        $withoutId = @($invited | Where-Object { "$($_.GuestId)".Trim() -notmatch $guidPattern })
+        if ($withoutId.Count -gt 0 -and -not $mail) { throw 'Some rows have no GuestId, and the guest has no e-mail address to compare with' }
+        $result.Rows = @($invited | Where-Object { "$($_.GuestId)".Trim() -eq $guestId }) + @($withoutId | Where-Object { Test-SameText "$($_.Title)".Trim() $mail })
+        $result.Complete = $true
+    }
+    catch {
+        $result.Error = $_.Exception.Message
+    }
+    return $result
+}
+
+# Did Bestillingsportalen create the account? The redeem URL is empty when the
+# guest existed before the request. The requester can edit their own rows, so a row
+# counts only when somebody else wrote it last: on a genuine row the Logic App did.
+# That alone is not enough. The requester can write the redeem URL while the Logic
+# App works, before it writes the status. But an account that is older than the
+# request was not made for it, and the requester cannot edit those two times.
+function Test-CreatedByInvitation($rows) {
+    if (-not $guest.createdDateTime) { return $false }
+    $accountCreated = ([datetime]$guest.createdDateTime).ToUniversalTime()
+    foreach ($row in $rows) {
+        if ("$($row.GuestId)".Trim() -ne $guestId -or [string]::IsNullOrWhiteSpace("$($row.InviteRedeemUrl)")) { continue }
+        if (-not $row.AuthorId -or -not $row.EditorId -or [int]$row.EditorId -eq [int]$row.AuthorId) { continue }
+        if ($row.Created -and ([datetime]$row.Created).ToUniversalTime() -le $accountCreated) { return $true }
+    }
+    return $false
+}
+
+# Makes a site the active connection. The id must be the one that was checked, so
+# nothing is ever removed from another site.
+function Connect-CheckedSite([string] $url, $siteId) {
+    Connect-PnPOnline -Url $url -ManagedIdentity
+    if ((Get-PnPSite -Includes Id).Id -ne $siteId) { throw "Connected to another site than '$url'" }
+}
+
+$protectedReason = 'gjesten er registrert på et område som ikke kan behandles her'
+$sameEmailReason = 'en annen gjestebruker med samme e-postadresse må kontrolleres'
+
+# The guest's other sites. Complete is false when one of them is unknown, cannot be
+# read or is a site the runbook never touches. HasAccess is what the guest has now,
+# not what the row says. Owned is only looked up for scope Account. Reasons are
+# Norwegian and name no site: the owner may not know about it.
+function Get-OtherGuestSites($requests) {
+    $result = @{ Complete = $requests.Complete; Sites = @(); Reasons = [System.Collections.Generic.List[string]]::new(); Errors = [System.Collections.Generic.List[string]]::new() }
+    $unreadableReason = 'ikke alle andre områder kunne kontrolleres'
+    if (-not $requests.Complete) {
+        $result.Reasons.Add($unreadableReason)
+        $result.Errors.Add("Guest Requests: $($requests.Error)")
+        return $result
+    }
+    $otherGroups = Get-OtherGuestGroups
+    $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $siteIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    [void]$siteIds.Add("$($site.Id)")
+    foreach ($row in $requests.Rows) { [void]$urls.Add("$($row.SiteUrl)".Trim().TrimEnd('/')) }
+    foreach ($url in $urls) {
+        if (Test-SameText $url $siteUrl.Trim().TrimEnd('/')) { continue }
+        $reason = $unreadableReason
+        try {
+            $uri = $null
+            if (-not [System.Uri]::TryCreate($url, [System.UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https') { throw 'not an https URL' }
+            if ($uri.Host -match $blockedHostPattern) { $reason = $protectedReason; throw 'OneDrive or the SharePoint admin center' }
+            # The address was written by a requester. Do not connect to other hosts.
+            if (-not (Test-SameText $uri.Host $targetUri.Host)) { throw 'another host' }
+
+            Connect-PnPOnline -Url $uri.AbsoluteUri -ManagedIdentity
+            $other = Get-PnPSite -Includes Id, GroupId, Url
+            if ($other.Id -eq $requestsSiteId) { $reason = $protectedReason; throw 'the Bestillingsportalen site' }
+            if (-not $siteIds.Add("$($other.Id)")) { continue }
+            if ($blockedTemplates -contains "$((Get-PnPWeb -Includes WebTemplate).WebTemplate)") { $reason = $protectedReason; throw 'OneDrive, the SharePoint admin center or an app catalog' }
+            if (-not (Test-SameText $uri.AbsoluteUri.TrimEnd('/') ([System.Uri]"$($other.Url)").AbsoluteUri.TrimEnd('/'))) { throw 'not the address of a site collection' }
+
+            $access = Get-GuestSiteAccess
+            if ($access.SameEmail.Count -gt 0) { $reason = $sameEmailReason; throw 'another guest user has the same e-mail address' }
+            $groupId = "$($other.GroupId)"
+            $hasGroup = $other.GroupId -ne [Guid]::Empty
+            # Access through the shared guest group is not access of its own.
+            $hasAccess = $access.SpGroups.Count -gt 0 -or $access.DirectAccess -or $access.LimitedAccess -or
+            @(Select-GroupsOnSite $otherGroups $access.SiteUsers).Count -gt 0 -or
+            ($hasGroup -and (Test-GuestInEntraGroup $groupId 'owners')) -or
+            ($hasGroup -and $groupId -ne $sharedGroup.Id -and (Test-GuestInEntraGroup $groupId 'members'))
+            $result.Sites += @{
+                Url       = "$($other.Url)"
+                Id        = $other.Id
+                GroupId   = $other.GroupId
+                Owned     = $scope -eq 'Account' -and [bool](Get-SiteOwnerReason $other.GroupId)
+                HasAccess = $hasAccess
+                OnSite    = [bool]$access.User
+            }
+        }
+        catch {
+            $result.Complete = $false
+            if (-not $result.Reasons.Contains($reason)) { $result.Reasons.Add($reason) }
+            $result.Errors.Add("'$url': $($_.Exception.Message)")
+        }
+    }
+    return $result
+}
+
+# Why the account cannot be deleted, in Norwegian, to follow 'fordi'. Nothing means
+# that every check passed. No names: the owner may not know about the sites and
+# groups that stop it.
+function Get-AccountBlockers {
+    if (-not $entraGroups.Complete) { 'gruppene til gjesten ikke kunne kontrolleres' }
+    if ($sharedGroup.Error) { 'den felles gjestegruppen ikke kunne kontrolleres' }
+    if ($before.SameEmail.Count -gt 0 -and -not $otherSites.Reasons.Contains($sameEmailReason)) { $sameEmailReason }
+    $otherSites.Reasons
+    if (@($otherSites.Sites | Where-Object { $_.HasAccess -and -not $_.Owned }).Count -gt 0) { 'gjesten har tilgang til et annet område som du ikke eier' }
+
+    $ownedSiteGroups = @($otherSites.Sites | Where-Object { $_.Owned } | ForEach-Object { "$($_.GroupId)" })
+    $groups = @(Get-OtherGuestGroups)
+    if (@($groups | Where-Object { -not (Test-M365Group $_) }).Count -gt 0) { 'gjesten er med i en annen sikkerhetsgruppe' }
+    foreach ($group in @($groups | Where-Object { Test-M365Group $_ })) {
+        if ("$($group.id)" -eq "$($requestsSite.GroupId)") { $protectedReason; continue }
+        if ($ownedSiteGroups -contains "$($group.id)") { continue }
+        try { $owned = Test-AuthorInEntraGroup "$($group.id)" $true } catch { $owned = $false }
+        if (-not $owned) { 'gjesten er med i en Microsoft 365-gruppe som du ikke eier' }
+    }
+    if ($requests.Complete) {
+        try { $created = Test-CreatedByInvitation $requests.Rows } catch { $created = $false }
+        if (-not $created) { 'det ikke er bekreftet at Bestillingsportalen opprettet kontoen' }
+    }
 }
 
 # =====================================================================
@@ -356,8 +593,20 @@ function Get-OtherEntraGroups {
 # =====================================================================
 
 # What is left or could not be checked. Anything here makes the result
-# PartiallyRemoved.
+# PartiallyRemoved. When only an administrator can do something about all of it,
+# the message says so.
 $remaining = [System.Collections.Generic.List[string]]::new()
+$script:retryCanHelp = $false
+function Add-Remaining([string] $text, [bool] $administratorOnly = $false) {
+    $remaining.Add($text)
+    if (-not $administratorOnly) { $script:retryCanHelp = $true }
+}
+
+# Errors that come back every time: the managed identity has no access, the group is
+# synced from on-premises, or guestEntraGroup is wrong.
+function Test-PermanentError([string] $text) {
+    return ($text -match 'Authorization_RequestDenied|Insufficient privileges|\b403\b|on-premises|have the name in guestEntraGroup')
+}
 
 # One step of the removal. The other steps go on when it fails.
 function Invoke-RemovalStep([string] $failureText, [scriptblock] $step) {
@@ -366,37 +615,108 @@ function Invoke-RemovalStep([string] $failureText, [scriptblock] $step) {
     }
     catch {
         Write-Output "[REMOVE] Failed: $($_.Exception.Message)"
-        $remaining.Add("${failureText}: $($_.Exception.Message)")
+        Add-Remaining "${failureText}: $($_.Exception.Message)" (Test-PermanentError $_.Exception.Message)
     }
 }
 
-function Remove-GuestFromM365Group([string] $role) {
+function Remove-GuestFromEntraGroup([string] $groupId, [string] $role) {
     # Try without asking first: Graph can leave out a new membership, or one in a
     # group with hidden members. Only Graph's "the reference does not exist" means
     # the guest is not there. After any other error the membership can still be
     # there, whatever a lookup says.
     try {
         # Keep /$ref: without it Graph deletes the user account, not the membership.
-        Invoke-PnPGraphMethod -Url "v1.0/groups/$($site.GroupId)/$role/$guestId/`$ref" -Method Delete | Out-Null
+        Invoke-PnPGraphMethod -Url "v1.0/groups/$groupId/$role/$guestId/`$ref" -Method Delete | Out-Null
     }
     catch {
         if ("$_" -notmatch 'Request_ResourceNotFound|does not exist or one of its queried reference-property objects|\b404\b') { throw }
-        Write-Output "[REMOVE] The guest is not among the $role of Microsoft 365 group $($site.GroupId): $($_.Exception.Message)"
+        Write-Output "[REMOVE] The guest is not among the $role of group ${groupId}: $($_.Exception.Message)"
         return
     }
-    Write-Output "[REMOVE] Removed the guest from the $role of Microsoft 365 group $($site.GroupId)"
+    Write-Output "[REMOVE] Removed the guest from the $role of group $groupId"
 }
 
-$guestUser = Find-GuestSiteUser (Get-SiteUsers)
-Write-Output "[REMOVE] Guest '$guestId', on the site: $([bool]$guestUser)"
+# $of says whose group it is in the Norwegian texts.
+function Remove-GuestFromM365Group([string] $groupId, [string] $of = 'Microsoft 365-gruppen') {
+    Invoke-RemovalStep "Gjesten kunne ikke fjernes som medlem av $of" { Remove-GuestFromEntraGroup $groupId 'members' }
+    Invoke-RemovalStep "Gjesten kunne ikke fjernes som eier av $of" { Remove-GuestFromEntraGroup $groupId 'owners' }
+}
+
+# Takes the guest off the active site: sharing links, SharePoint groups and direct
+# permissions.
+function Remove-GuestFromActiveSite($guestSiteUser) {
+    if (-not $guestSiteUser) { return }
+    # The sharing-link groups first: they are found through the site user.
+    $linkGroups = @()
+    try {
+        $linkGroups = @(Get-GuestSpGroups $guestSiteUser | Where-Object { $_.Title -like 'SharingLinks.*' })
+    }
+    catch {
+        Write-Output "[REMOVE] Failed: $($_.Exception.Message)"
+        Add-Remaining "Delingslenkene til gjesten kunne ikke leses: $($_.Exception.Message)" (Test-PermanentError $_.Exception.Message)
+    }
+    foreach ($linkGroup in $linkGroups) {
+        Invoke-RemovalStep 'Gjesten kunne ikke fjernes fra en delingslenke' {
+            Remove-PnPGroupMember -LoginName $guestSiteUser.LoginName -Group ([int]$linkGroup.Id)
+            Write-Output "[REMOVE] Removed the guest from '$($linkGroup.Title)'"
+        }
+    }
+    # Takes the guest out of every SharePoint group and removes direct permissions.
+    Invoke-RemovalStep 'Gjesten kunne ikke fjernes fra brukerlisten på området' {
+        Remove-PnPUser -Identity $guestSiteUser.LoginName -Force
+        Write-Output '[REMOVE] Removed the guest from the site'
+    }
+}
+
+# Entra ID can show a removed membership for a short while, so ask a few times
+# before calling it a remaining access.
+function Test-GuestStillInEntraGroup([string] $groupId, [string] $role) {
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        if (-not (Test-GuestInEntraGroup $groupId $role)) { return $false }
+        if ($attempt -lt 4) { Start-Sleep -Seconds 5 }
+    }
+    return $true
+}
+
+function Confirm-GuestOutOfM365Group([string] $groupId, [string] $of) {
+    if (Test-GuestStillInEntraGroup $groupId 'members') { Add-Remaining "Gjesten er fortsatt medlem av $of." }
+    if (Test-GuestStillInEntraGroup $groupId 'owners') { Add-Remaining "Gjesten er fortsatt eier av $of." }
+}
+
+$entraGroups = Get-GuestEntraGroups
+$sharedGroup = Get-SharedGuestGroup
+$wholeSite = @('Site', 'Account') -contains $scope
+$before = Get-GuestSiteAccess
+$guestUser = $before.User
+Write-Output "[CHECK] Guest '$guestId', on the site: $([bool]$guestUser)"
+
+# --- Everything that decides about the shared guest group and the account is read
+#     before the first removal.
+$otherSites = $null
+$accountApproved = $false
+$accountBlockers = @()
+if ($scope -eq 'Account' -or ($scope -eq 'Site' -and $sharedGroup.Configured)) {
+    $requests = Get-GuestRequestRows
+    $otherSites = Get-OtherGuestSites $requests
+    # Outside any try: without the right site the job must stop here.
+    Connect-CheckedSite $siteUrl $site.Id
+    foreach ($other in $otherSites.Sites) { Write-Output "[CHECK] Other site '$($other.Url)': hasAccess=$($other.HasAccess), owned=$($other.Owned)" }
+    foreach ($text in $otherSites.Errors) { Write-Output "[CHECK] Not checked: $text" }
+    if ($scope -eq 'Account') {
+        $accountBlockers = @(Get-AccountBlockers | Select-Object -Unique)
+        $accountApproved = $accountBlockers.Count -eq 0
+        Write-Output "[CHECK] The account can be deleted after the removal: $accountApproved"
+    }
+}
 
 if ($scope -eq 'SPGroup') {
     # A wrong name must not be logged as a removal.
-    $targetGroup = Get-AllRows '/_api/web/sitegroups?$select=Id,Title&$top=5000' | Where-Object { $_.Title -eq $spGroupName } | Select-Object -First 1
+    $targetGroup = Get-AllRows '/_api/web/sitegroups?$select=Id,Title&$top=5000' | Where-Object { Test-SameText $_.Title $spGroupName } | Select-Object -First 1
     if (-not $targetGroup) {
         throw "The site has no SharePoint group with the name in spGroupName: '$spGroupName'."
     }
-    if (@(Get-GuestSpGroups $guestUser | ForEach-Object { [int]$_.Id }) -contains [int]$targetGroup.Id) {
+    if (Test-SystemGroup $targetGroup.Title) { throw "spGroupName '$($targetGroup.Title)' is a group SharePoint manages itself. Remove the guest from the whole site instead." }
+    if (@($before.SpGroups | ForEach-Object { [int]$_.Id }) -contains [int]$targetGroup.Id) {
         Remove-PnPGroupMember -LoginName $guestUser.LoginName -Group ([int]$targetGroup.Id)
         Write-Output "[REMOVE] Removed the guest from '$($targetGroup.Title)'"
         $message = "Gjesten er fjernet fra gruppen «$($targetGroup.Title)»."
@@ -407,103 +727,148 @@ if ($scope -eq 'SPGroup') {
     }
 }
 
-if ($isGroupConnected -and @('M365Group', 'Site') -contains $scope) {
+if ($isGroupConnected -and ($wholeSite -or $scope -eq 'M365Group')) {
     $message = 'Gjesten er ikke lenger i områdets Microsoft 365-gruppe.'
-    Invoke-RemovalStep 'Gjesten kunne ikke fjernes som medlem av Microsoft 365-gruppen' { Remove-GuestFromM365Group 'members' }
-    Invoke-RemovalStep 'Gjesten kunne ikke fjernes som eier av Microsoft 365-gruppen' { Remove-GuestFromM365Group 'owners' }
+    Remove-GuestFromM365Group "$($site.GroupId)"
 }
 
-if ($scope -eq 'Site') {
-    $message = 'Gjesten er fjernet fra området.'
-    if ($guestUser) {
-        # The sharing-link groups first: they are found through the site user.
-        $linkGroups = @()
-        try {
-            $linkGroups = @(Get-GuestSpGroups $guestUser | Where-Object { $_.Title -like 'SharingLinks.*' })
-        }
-        catch {
-            Write-Output "[REMOVE] Failed: $($_.Exception.Message)"
-            $remaining.Add("Delingslenkene til gjesten kunne ikke leses: $($_.Exception.Message)")
-        }
-        foreach ($linkGroup in $linkGroups) {
-            Invoke-RemovalStep 'Gjesten kunne ikke fjernes fra en delingslenke' {
-                Remove-PnPGroupMember -LoginName $guestUser.LoginName -Group ([int]$linkGroup.Id)
-                Write-Output "[REMOVE] Removed the guest from '$($linkGroup.Title)'"
-            }
-        }
-        # Takes the guest out of every SharePoint group and removes direct permissions.
-        Invoke-RemovalStep 'Gjesten kunne ikke fjernes fra brukerlisten på området' {
-            Remove-PnPUser -Identity $guestUser.LoginName -Force
-            Write-Output '[REMOVE] Removed the guest from the site'
-        }
-    }
+if ($wholeSite) {
+    $message = if ($accountApproved) { 'Gjesten er fjernet fra alle kjente områder.' } else { 'Gjesten er fjernet fra området.' }
+    Remove-GuestFromActiveSite $guestUser
 }
 
 # =====================================================================
 # READ BACK
 # =====================================================================
 
-# Entra ID can show a removed membership for a short while, so ask a few times
-# before calling it a remaining access.
-function Test-GuestStillInM365Group([string] $role) {
-    for ($attempt = 1; $attempt -le 4; $attempt++) {
-        if (-not (Test-GuestInM365Group $role)) { return $false }
-        if ($attempt -lt 4) { Start-Sleep -Seconds 5 }
-    }
-    return $true
-}
-
 Write-Output '[CHECK] Reading the access back...'
 $notes = [System.Collections.Generic.List[string]]::new()
 try {
-    $siteUsers = Get-SiteUsers
-    $guestUser = Find-GuestSiteUser $siteUsers
-    $spGroups = @(Get-GuestSpGroups $guestUser)
-    $entraGroups = Get-OtherEntraGroups
-    $entraGroupNames = @($entraGroups.Groups | Where-Object {
-            $id = "$($_.id)"
-            @($siteUsers | Where-Object { "$($_.LoginName)".IndexOf($id, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
-        } | ForEach-Object { if ($_.displayName) { "$($_.displayName)" } else { "$($_.id)" } })
+    $after = Get-GuestSiteAccess
+    $groupsOnSite = @(Select-GroupsOnSite @($entraGroups.Groups | Where-Object { "$($_.id)" -ne "$($site.GroupId)" }) $after.SiteUsers)
 
-    if ($isGroupConnected -and @('M365Group', 'Site') -contains $scope) {
-        if (Test-GuestStillInM365Group 'members') { $remaining.Add('Gjesten er fortsatt medlem av områdets Microsoft 365-gruppe.') }
-        if (Test-GuestStillInM365Group 'owners') { $remaining.Add('Gjesten er fortsatt eier av områdets Microsoft 365-gruppe.') }
+    if ($isGroupConnected -and ($wholeSite -or $scope -eq 'M365Group')) {
+        Confirm-GuestOutOfM365Group "$($site.GroupId)" 'områdets Microsoft 365-gruppe'
     }
 
-    if ($scope -ne 'M365Group' -and -not $guestUser -and (Test-SameEmailGuestUser $siteUsers)) {
-        $remaining.Add('En gjestebruker på området har samme e-postadresse, men et annet brukernavn. Den er ikke fjernet. En administrator må kontrollere den.')
+    # For one group an older login matters when it is in that group, or when the
+    # guest was not found on the site at all.
+    $sameEmailLeft = $wholeSite -and $after.SameEmail.Count -gt 0
+    if ($scope -eq 'SPGroup' -and $after.SameEmail.Count -gt 0) {
+        $sameEmailLeft = -not $after.User -or @(Find-SameEmailGuestUsers @(Get-AllRows "/_api/web/sitegroups/getbyid($([int]$targetGroup.Id))/users?`$select=Id,LoginName,Email&`$top=5000")).Count -gt 0
+    }
+    if ($sameEmailLeft) {
+        Add-Remaining 'En gjestebruker på området har samme e-postadresse, men et annet brukernavn. Den er ikke fjernet. En administrator må kontrollere den.' $true
     }
 
-    if ($scope -eq 'Site') {
-        if ($guestUser) { $remaining.Add('Gjesten står fortsatt i brukerlisten på området.') }
-        foreach ($name in $entraGroupNames) {
-            $remaining.Add("Gjesten har fortsatt tilgang via gruppen «$name». En administrator må rydde i den gruppen.")
+    if ($wholeSite) {
+        if ($after.User) { Add-Remaining 'Gjesten står fortsatt i brukerlisten på området.' }
+        # The shared guest group is decided at the end. With an approved account the
+        # guest is taken out of all the other groups below.
+        if (-not $accountApproved) {
+            foreach ($group in @($groupsOnSite | Where-Object { "$($_.id)" -ne $sharedGroup.Id })) {
+                try { $canManage = Test-AuthorInEntraGroup "$($group.id)" $true } catch { $canManage = $false }
+                $who = if ($canManage) { 'Du eier gruppen og kan fjerne gjesten der.' } else { 'En administrator må rydde i den gruppen.' }
+                Add-Remaining "Gjesten har fortsatt tilgang via gruppen «$(Get-GroupName $group)». $who" (-not $canManage)
+            }
         }
     }
     else {
-        if ($scope -eq 'SPGroup' -and @($spGroups | ForEach-Object { [int]$_.Id }) -contains [int]$targetGroup.Id) {
-            $remaining.Add("Gjesten er fortsatt i gruppen «$($targetGroup.Title)».")
+        if ($scope -eq 'SPGroup' -and @($after.SpGroups | ForEach-Object { [int]$_.Id }) -contains [int]$targetGroup.Id) {
+            Add-Remaining "Gjesten er fortsatt i gruppen «$($targetGroup.Title)»."
         }
         # The guest keeps other access with these scopes. Say what it is.
-        $stillIn = @($spGroups | Where-Object { -not (Test-SystemGroup $_.Title) -and -not ($scope -eq 'SPGroup' -and [int]$_.Id -eq [int]$targetGroup.Id) } | ForEach-Object { "«$($_.Title)»" })
-        if ($scope -eq 'SPGroup' -and $isGroupConnected -and ((Test-GuestInM365Group 'members') -or (Test-GuestInM365Group 'owners'))) {
+        $stillIn = @($after.SpGroups | Where-Object { -not (Test-SystemGroup $_.Title) -and -not ($scope -eq 'SPGroup' -and [int]$_.Id -eq [int]$targetGroup.Id) } | ForEach-Object { "«$($_.Title)»" })
+        if ($scope -eq 'SPGroup' -and $isGroupConnected -and ((Test-GuestInEntraGroup "$($site.GroupId)" 'members') -or (Test-GuestInEntraGroup "$($site.GroupId)" 'owners'))) {
             $stillIn += 'områdets Microsoft 365-gruppe'
         }
-        $stillIn += @($entraGroupNames | ForEach-Object { "«$_»" })
+        $stillIn += @($groupsOnSite | ForEach-Object { "«$(Get-GroupName $_)»" })
         if ($stillIn.Count -gt 0) { $notes.Add("Gjesten har fortsatt tilgang via: $($stillIn -join ', ').") }
-        if (@($spGroups | Where-Object { $_.Title -like 'SharingLinks.*' }).Count -gt 0) { $notes.Add('Gjesten har fortsatt tilgang til filer eller mapper via delingslenker.') }
+        if (@($after.SpGroups | Where-Object { $_.Title -like 'SharingLinks.*' }).Count -gt 0) { $notes.Add('Gjesten har fortsatt tilgang til filer eller mapper via delingslenker.') }
+        if ($after.DirectAccess) { $notes.Add('Gjesten har fortsatt direkte tillatelser på området.') }
+        elseif ($after.LimitedAccess) { $notes.Add('Gjesten kan fortsatt ha tilgang til filer eller mapper som er delt direkte.') }
     }
     if (-not $entraGroups.Complete) { $notes.Add('Tilgang via andre grupper kunne ikke kontrolleres.') }
 }
 catch {
     Write-Output "[CHECK] Failed: $($_.Exception.Message)"
-    $remaining.Add("Tilgangen kunne ikke leses tilbake etter fjerningen: $($_.Exception.Message)")
+    Add-Remaining "Tilgangen kunne ikke leses tilbake etter fjerningen: $($_.Exception.Message)" (Test-PermanentError $_.Exception.Message)
 }
 
+# =====================================================================
+# OTHER SITES AND GROUPS, only when every check for the account has passed
+# =====================================================================
+
+if ($accountApproved) {
+    # A site the guest has no access to is left alone when the creator does not own it.
+    foreach ($other in @($otherSites.Sites | Where-Object { $_.Owned -and ($_.HasAccess -or $_.OnSite) })) {
+        Write-Output "[REMOVE] Other site '$($other.Url)'"
+        Invoke-RemovalStep "Fjerningen fra $($other.Url) ble ikke fullført" {
+            Connect-CheckedSite $other.Url $other.Id
+            $groupId = "$($other.GroupId)"
+            # Membership in the shared guest group is kept until everything else is gone.
+            $removeGroup = $other.GroupId -ne [Guid]::Empty -and $groupId -ne $sharedGroup.Id
+            if ($removeGroup) { Remove-GuestFromM365Group $groupId "Microsoft 365-gruppen til $($other.Url)" }
+            Remove-GuestFromActiveSite (Get-GuestSiteAccess).User
+            if ($removeGroup) { Confirm-GuestOutOfM365Group $groupId "Microsoft 365-gruppen til $($other.Url)" }
+            if ((Get-GuestSiteAccess).User) { Add-Remaining "Gjesten står fortsatt i brukerlisten på $($other.Url)." }
+        }
+    }
+    $siteGroupIds = @($otherSites.Sites | Where-Object { $_.Owned -and ($_.HasAccess -or $_.OnSite) } | ForEach-Object { "$($_.GroupId)" })
+    foreach ($group in @(Get-OtherGuestGroups | Where-Object { $siteGroupIds -notcontains "$($_.id)" })) {
+        $name = "gruppen «$(Get-GroupName $group)»"
+        Remove-GuestFromM365Group "$($group.id)" $name
+        Invoke-RemovalStep "Medlemskapet i $name kunne ikke leses tilbake" { Confirm-GuestOutOfM365Group "$($group.id)" $name }
+    }
+}
+
+# =====================================================================
+# THE SHARED GUEST GROUP, last: it is kept as long as the guest may have access
+# to something else
+# =====================================================================
+
+$accessLeft = $remaining.Count -gt 0
+if ($wholeSite -and $sharedGroup.Configured -and $sharedGroup.Id -ne "$($site.GroupId)") {
+    $keepReason = ''
+    if ($accessLeft) { $keepReason = 'ikke all annen tilgang er fjernet' }
+    elseif (-not $accountApproved) {
+        if (@($otherSites.Sites | Where-Object { $_.HasAccess }).Count -gt 0 -or @(Get-OtherGuestGroups | Where-Object { Test-M365Group $_ }).Count -gt 0) {
+            $keepReason = 'gjesten har tilgang til andre områder'
+        }
+        elseif (-not $otherSites.Complete -or -not $entraGroups.Complete) { $keepReason = 'annen tilgang ikke kunne kontrolleres' }
+    }
+    if ($keepReason) {
+        Write-Output "[REMOVE] Keeping the guest in the shared guest group '$guestEntraGroup'"
+        $isMember = @($entraGroups.Groups | ForEach-Object { "$($_.id)" }) -contains $sharedGroup.Id
+        if ($isMember) { $notes.Add("Gjesten har fortsatt fellestilgang via $($sharedGroup.Text), fordi $keepReason.") }
+        elseif (-not $entraGroups.Complete -or $sharedGroup.Error) { $notes.Add("Gjesten kan fortsatt ha fellestilgang via $($sharedGroup.Text), fordi $keepReason.") }
+    }
+    else {
+        Invoke-RemovalStep "Gjesten kunne ikke fjernes fra $($sharedGroup.Text)" {
+            if ($sharedGroup.Error) { throw $sharedGroup.Error }
+            Remove-GuestFromEntraGroup $sharedGroup.Id 'members'
+            if (Test-GuestStillInEntraGroup $sharedGroup.Id 'members') { Add-Remaining "Gjesten er fortsatt i $($sharedGroup.Text)." }
+        }
+    }
+}
+
+# =====================================================================
+# RESULT
+# =====================================================================
+
+$deleteAccount = $accountApproved -and $remaining.Count -eq 0
+if ($remaining.Count -gt 0) { $message = 'Ikke all tilgangen er fjernet.' }
+if ($scope -eq 'Account' -and -not $deleteAccount) {
+    # After a refused check only an administrator can delete the account. After a
+    # failed removal, what failed decides whether a retry can help.
+    Add-Remaining 'Kontoen er ikke slettet.' $true
+    if ($accountBlockers.Count -gt 0) { $notes.Add("Kontoen er ikke slettet, fordi $($accountBlockers -join ', og fordi ').") }
+}
 $status = 'Removed'
 if ($remaining.Count -gt 0) {
     $status = 'PartiallyRemoved'
-    $message = 'Ikke all tilgangen er fjernet.'
+    # The web part looks for this text at the end, and then offers no retry.
+    if (-not $script:retryCanHelp) { $notes.Add('Kontakt administrator.') }
 }
 Write-Output "[DONE] RemoveGuestFromSite completed: $status"
 
@@ -516,6 +881,6 @@ $result = [ordered]@{
     message       = (@($message) + $notes) -join ' '
     remaining     = @($remaining)
     guestId       = $guestId
-    deleteAccount = $false
+    deleteAccount = $deleteAccount
 }
 Write-Output ('##RESULT##' + ($result | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii).Replace('#', '\u0023'))

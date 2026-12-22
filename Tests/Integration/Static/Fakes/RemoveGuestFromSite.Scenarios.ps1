@@ -9,6 +9,8 @@ $M365GroupId = '11111111-1111-1111-1111-111111111111'
 $SecGroupId = '22222222-2222-2222-2222-222222222222'
 $GuestId = '33333333-3333-3333-3333-333333333333'
 $MemberId = '44444444-4444-4444-4444-444444444444'
+$OtherM365Id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+$SharedGroupId = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
 $RemovalsListId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 $RequestsListId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 $TargetUrl = 'https://contoso.sharepoint.com/sites/B'
@@ -34,6 +36,9 @@ function New-FakeSite([string] $Url, [string] $Id) {
         HasOwnerGroup   = $true
         Users           = [ordered]@{ 10 = $OwnerLogin; 30 = $GuestLogin }
         Emails          = @{ 10 = 'owner@contoso.com'; 30 = 'Guest@fabrikam.com' }
+        DirectRoles     = @{}      # user id -> RoleTypeKind of the direct permissions on the site
+        AdminIds        = @()      # site users that are site collection admins
+        Unreadable      = $false   # every call to the site fails, also after connecting
         Groups          = [ordered]@{
             'B Members'                    = @{ Id = 5; Members = @() }
             'Readers X'                    = @{ Id = 20; Members = @() }
@@ -51,6 +56,10 @@ function New-State {
             AuthorId = 10; Author = [pscustomobject]@{ Name = $OwnerLogin }
         }
         Settings      = @{ EnableGuestRemoval = 'true' }
+        FailRequests  = $false   # Guest Requests cannot be read
+        SharedGroup   = ''       # the runbook parameter guestEntraGroup
+        EntraGroups   = @()      # what a lookup of a group by name finds
+        GuestCreated  = '2026-05-01T10:01:00Z'
         GuestRequests = @()
         Sites         = @{
             $RequestsUrl = (New-FakeSite $RequestsUrl '99999999-9999-9999-9999-999999999999')
@@ -77,6 +86,7 @@ function New-State {
         HideMembers   = $false   # Graph does not show the members of the groups
         FailReadBack  = $false
         Removed       = [System.Collections.Generic.List[string]]::new()
+        Connected     = [System.Collections.Generic.List[string]]::new()
     }
     $global:S.Site = $global:S.Sites[$TargetUrl]
 }
@@ -99,11 +109,13 @@ function global:Start-Sleep { }
 
 function global:Connect-PnPOnline { param($Url, [switch]$ManagedIdentity, [switch]$ReturnConnection)
     $site = $global:S.Sites[$Url.TrimEnd('/')]
+    $global:S.Connected.Add($Url)
     if (-not $site) { throw "Cannot connect to $Url" }
     if ($ReturnConnection) { return [pscustomobject]@{ Site = $site } }
     $global:S.Current = $site }
 function global:Get-PnPSite { param($Includes, $Connection)
     $site = if ($Connection) { $Connection.Site } else { $global:S.Current }
+    if ($site.Unreadable) { throw '404 FILE NOT FOUND' }
     return [pscustomobject]@{ Id = $site.SiteId; GroupId = $site.GroupId; Url = $site.Url } }
 function global:Get-PnPWeb { param($Includes, $Connection)
     $site = if ($Connection) { $Connection.Site } else { $global:S.Current }
@@ -113,9 +125,16 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
     $site = if ($Connection) { $Connection.Site } else { $s.Current }
     $isRequestsSite = $site.Url -eq 'https://contoso.sharepoint.com/sites/bestillingsportalen'
     if ($s.FailReadBack -and $s.Removed.Count -gt 0) { throw 'Simulated read failure' }
+    if ($site.Unreadable) { throw '404 FILE NOT FOUND' }
     switch -Regex ($Url) {
         "lists\(guid'aaaaaaaa-[^']+'\)/items\(7\)" { if ($isRequestsSite) { return $s.Item }; throw '404 list' }
-        "lists\(guid'bbbbbbbb-[^']+'\)/items\?" { if ($isRequestsSite) { return [pscustomobject]@{ value = @($s.GuestRequests) } }; throw '404 list' }
+        "lists\(guid'bbbbbbbb-[^']+'\)/items\?" {
+            if (-not $isRequestsSite -or $s.FailRequests) { throw '404 list' }
+            # One row per page, so a row on a later page is only found by following the link
+            $skip = if ($Url -match 'skip=(\d+)') { [int]$Matches[1] } else { 0 }
+            $page = [ordered]@{ value = @($s.GuestRequests | Select-Object -Skip $skip -First 1) }
+            if ($skip + 1 -lt @($s.GuestRequests).Count) { $page['odata.nextLink'] = "$($site.Url)/_api/web/lists(guid'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')/items?skip=$($skip + 1)" }
+            return [pscustomobject]$page }
         "lists/getbytitle\('Provisioning Request Settings'\)/items\?.*Title eq '([^']+)'" {
             if (-not $isRequestsSite) { throw '404 list' }
             $name = $Matches[1]
@@ -126,15 +145,21 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
         'associatedownergroup\?' { if ($site.HasOwnerGroup) { return [pscustomobject]@{ Id = 3 } }; throw '404' }
         '/_api/web/siteusers\?' {
             $skip = if ($Url -match 'skip=(\d+)') { [int]$Matches[1] } else { 0 }
-            $all = @($site.Users.Keys | ForEach-Object { [pscustomobject]@{ Id = $_; LoginName = $site.Users[[object]$_]; Email = $site.Emails[$_] } })
+            $all = @($site.Users.Keys | ForEach-Object { [pscustomobject]@{ Id = $_; LoginName = $site.Users[[object]$_]; Email = $site.Emails[$_]; IsSiteAdmin = $site.AdminIds -contains $_ } })
             # As in SharePoint, a property that is not selected is not there
-            if ($Url -match 'select=' -and $Url -notmatch 'select=[^&]*Email') { $all = @($all | Select-Object Id, LoginName) }
+            if ($Url -match 'select=([^&]+)') { $all = @($all | Select-Object ($Matches[1] -split ',')) }
             $page = [ordered]@{ value = @($all | Select-Object -Skip $skip -First $s.UserPageSize) }
             if ($skip + $s.UserPageSize -lt $all.Count) { $page['odata.nextLink'] = "$($site.Url)/_api/web/siteusers?skip=$($skip + $s.UserPageSize)" }
             return [pscustomobject]$page }
         'getuserbyid\((\d+)\)/groups' {
             $id = [int]$Matches[1]
             return [pscustomobject]@{ value = @($site.Groups.Keys | Where-Object { $site.Groups[$_].Members -contains $id } | ForEach-Object { [pscustomobject]@{ Id = $site.Groups[$_].Id; Title = $_ } }) } }
+        'sitegroups/getbyid\((\d+)\)/users' {
+            $groupId = [int]$Matches[1]
+            $group = $site.Groups.Values | Where-Object { $_.Id -eq $groupId }
+            return [pscustomobject]@{ value = @($group.Members | ForEach-Object { [pscustomobject]@{ Id = $_; LoginName = $site.Users[[object]$_]; Email = $site.Emails[$_] } }) } }
+        '/_api/web/roleassignments\?' {
+            return [pscustomobject]@{ value = @($site.DirectRoles.Keys | ForEach-Object { [pscustomobject]@{ PrincipalId = $_; RoleDefinitionBindings = @($site.DirectRoles[$_] | ForEach-Object { [pscustomobject]@{ RoleTypeKind = $_ } }) } }) } }
         '/_api/web/sitegroups\?' { return [pscustomobject]@{ value = @($site.Groups.Keys | ForEach-Object { [pscustomobject]@{ Id = $site.Groups[$_].Id; Title = $_ } }) } }
         default { throw "Unexpected REST call: $Url" }
     } }
@@ -143,7 +168,11 @@ function global:Invoke-PnPGraphMethod { param($Url, $Method = 'Get', $Content)
     switch -Regex ("$Method $Url") {
         '^Get v1\.0/users/([^/?]+)\?\$select=id' {
             $user = Find-FakeUser ([uri]::UnescapeDataString($Matches[1]))
-            return [pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = $s.GuestMail; userPrincipalName = $user.Upn } }
+            return [pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = $s.GuestMail; userPrincipalName = $user.Upn; createdDateTime = $s.GuestCreated } }
+        '^Get v1\.0/groups\?\$filter=([^&]+)' {
+            if ([uri]::UnescapeDataString($Matches[1]) -notmatch "^displayName eq '(.+)'$") { throw "Unexpected filter: $Url" }
+            $name = $Matches[1]
+            return [pscustomobject]@{ value = @($s.EntraGroups | Where-Object { $_.displayName -eq $name }) } }
         '^Get v1\.0/groups/([^/]+)/owners' {
             $groupId = $Matches[1]
             return [pscustomobject]@{ value = @($s.OwnerOf.Keys | Where-Object { $s.OwnerOf[$_] -contains $groupId } | ForEach-Object { [pscustomobject]@{ id = $_ } }) } }
@@ -182,7 +211,7 @@ function Invoke-Runbook([hashtable] $Overrides = @{}) {
     $p = @{
         siteUrl = $i.SiteUrl; guestUserId = $i.GuestUserId; scope = $i.RemovalScope; spGroupName = "$($i.SPGroupName)"
         requestsSiteUrl = $RequestsUrl; guestRemovalsListId = $RemovalsListId; guestRequestsListId = $RequestsListId
-        requestItemId = '7'; guestEntraGroup = ''
+        requestItemId = '7'; guestEntraGroup = "$($global:S.SharedGroup)"
         guestGroupsBase64 = $(if ($null -eq $groups) { '' } else { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($groups | ConvertTo-Json -Depth 5))) })
     }
     foreach ($k in $Overrides.Keys) { $p[$k] = $Overrides[$k] }
@@ -191,14 +220,18 @@ function Invoke-Runbook([hashtable] $Overrides = @{}) {
 
 $results = [System.Collections.Generic.List[object]]::new()
 # ExpectError: refused, and nothing is removed. Otherwise the removals, in order, and the result
-# line. Each Message and Remaining text must be in the message or in one of the remaining lines.
-function Test-Scenario([string] $Name, [scriptblock] $Arrange, [string] $ExpectError, [string[]] $ExpectRemoved, [string] $ExpectStatus = 'Removed', [string[]] $Message, [string[]] $NotMessage, [string[]] $Remaining, [hashtable] $Overrides = @{}) {
+# line: DeleteAccount when deleteAccount should be true, Administrator when the message should end
+# with 'Kontakt administrator.'. Each Message and Remaining text must be in the message or in one of the remaining lines.
+function Test-Scenario([string] $Name, [scriptblock] $Arrange, [string] $ExpectError, [string[]] $ExpectRemoved, [string] $ExpectStatus = 'Removed', [string[]] $Message, [string[]] $NotMessage, [string[]] $Remaining, [hashtable] $Overrides = @{}, [switch] $DeleteAccount, [switch] $Administrator) {
     New-State
     . $Arrange
     $err = $null; $out = $null; $result = $null
     try { $out = @(Invoke-Runbook $Overrides) } catch { $err = $_.Exception.Message }
     $removed = @($global:S.Removed)
     $why = @()
+    # Addresses in Guest Requests are written by requesters
+    $elsewhere = @($global:S.Connected | Where-Object { $_ -notlike 'https://contoso.sharepoint.com/*' })
+    if ($elsewhere.Count -gt 0) { $why += "connected to $($elsewhere -join ', ')" }
     if ($ExpectError) {
         if (-not $err -or $err -notlike "*$ExpectError*") { $why += "expected error '*$ExpectError*', got '$err'" }
         if ($removed.Count -gt 0) { $why += "refused but removed: $($removed -join ', ')" }
@@ -214,7 +247,9 @@ function Test-Scenario([string] $Name, [scriptblock] $Arrange, [string] $ExpectE
         elseif ($result) {
             if ($result.status -cne $ExpectStatus) { $why += "status '$($result.status)', expected '$ExpectStatus'" }
             if ($result.guestId -ne $GuestId) { $why += "guestId '$($result.guestId)'" }
-            if ($result.deleteAccount -isnot [bool] -or $result.deleteAccount) { $why += "deleteAccount '$($result.deleteAccount)'" }
+            if ($result.deleteAccount -isnot [bool] -or $result.deleteAccount -ne [bool]$DeleteAccount) { $why += "deleteAccount '$($result.deleteAccount)'" }
+            # The web part hides 'try again' when the message ends like this
+            if ("$($result.message)".EndsWith('Kontakt administrator.') -ne [bool]$Administrator) { $why += "message '$($result.message)' should$(if (-not $Administrator) { ' not' }) end with 'Kontakt administrator.'" }
             if ($result.remaining -isnot [array]) { $why += 'remaining is not a list' }
             if ($ExpectStatus -eq 'Removed' -and @($result.remaining).Count -gt 0) { $why += "remaining: $($result.remaining -join ' / ')" }
             foreach ($text in $Message) { if (-not "$($result.message)".Contains($text)) { $why += "message '$($result.message)' lacks '$text'" } }
@@ -269,7 +304,8 @@ Test-Scenario 'OneDrive by template' { $S.Site.WebTemplate = 'SPSPERS' } -Expect
 
 Test-Scenario 'Unknown scope' { $S.Item.RemovalScope = 'Tenant' } -ExpectError 'Unknown scope'
 Test-Scenario 'Empty scope' { $S.Item.RemovalScope = '' } -ExpectError 'Unknown scope'
-Test-Scenario 'Account is not supported yet' { $S.Item.RemovalScope = 'Account'; $S.Settings.EnableGuestAccountDeletion = 'true' } -ExpectError 'Unknown scope'
+Test-Scenario 'SPGroup: a name with an invisible character is another name' { Add-GuestTo 'Readers X'; $S.Item.RemovalScope = 'SPGroup'; $S.Item.SPGroupName = "Readers`u{200b} X" } -ExpectError 'spGroupName'
+Test-Scenario 'SPGroup: a sharing-link group behind an invisible character' { Add-GuestTo $LinkGroup; $S.Item.RemovalScope = 'SPGroup'; $S.Item.SPGroupName = "Sharing`u{200b}$($LinkGroup.Substring(7))" } -ExpectError 'spGroupName'
 
 Test-Scenario 'SPGroup without a name' { $S.Item.RemovalScope = 'SPGroup' } -ExpectError 'spGroupName'
 Test-Scenario 'SPGroup: sharing-link group' { Add-GuestTo $LinkGroup; $S.Item.RemovalScope = 'SPGroup'; $S.Item.SPGroupName = $LinkGroup } -ExpectError 'spGroupName'
@@ -295,7 +331,7 @@ foreach ($graphError in 'Insufficient privileges to complete the operation.', 'T
     Test-Scenario "M365Group: the removal fails and Graph does not show the membership ($graphError)" {
         $S.Item.RemovalScope = 'M365Group'; Set-GuestInM365Group; $S.HideMembers = $true
         $S.Failing = @("m365:$M365GroupId"); $S.FailureText = $graphError
-    } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining $graphError
+    } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining $graphError -Administrator:($graphError -like 'Insufficient*')
 }
 Test-Scenario 'M365Group: member and owner' { $S.Item.RemovalScope = 'M365Group'; Set-GuestInM365Group; $S.OwnerOf[$GuestId] = @($M365GroupId) } -ExpectRemoved "m365:$M365GroupId", "m365owner:$M365GroupId"
 Test-Scenario 'M365Group: not in the group' { $S.Item.RemovalScope = 'M365Group'; $S.Site.GroupId = [guid]$M365GroupId } -ExpectRemoved @()
@@ -313,22 +349,22 @@ Test-Scenario 'Site: the guest is already gone' { $S.Site.Users.Remove([object]3
 Test-Scenario 'Site: the guest is still there afterwards' { $S.Ignored = @('user:B') } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'brukerlisten'
 Test-Scenario 'Site: the access cannot be read back' { $S.FailReadBack = $true } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'leses'
 $otherLogin = { $S.Site.Users[[object]30] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com' }
-Test-Scenario 'Site: only the e-mail matches, so the user is left and reported' { . $otherLogin; Add-GuestTo 'Readers X' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
-Test-Scenario 'Site: e-mail match on a one-time code login' { $S.Site.Users[[object]30] = 'i:0#.f|membership|urn%3aspo%3aguest#guest@fabrikam.com' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
+Test-Scenario 'Site: only the e-mail matches, so the user is left and reported' { . $otherLogin; Add-GuestTo 'Readers X' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse' -Administrator
+Test-Scenario 'Site: e-mail match on a one-time code login' { $S.Site.Users[[object]30] = 'i:0#.f|membership|urn%3aspo%3aguest#guest@fabrikam.com' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse' -Administrator
 Test-Scenario 'Site: a second guest user with the same e-mail is reported' {
     $S.Site.Users[[object]31] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com'; $S.Site.Emails[31] = 'guest@fabrikam.com'
-} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
+} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse' -Administrator
 Test-Scenario 'Site: another guest with another e-mail is not reported' { . $otherLogin; $S.Site.Emails[30] = 'other@fabrikam.com' } -ExpectRemoved @()
 Test-Scenario 'Site: an internal user with the same e-mail is not reported' { $S.Site.Users[[object]30] = $StrangerLogin } -ExpectRemoved @()
 Test-Scenario 'Site: users without an e-mail do not match a guest without one' { . $otherLogin; $S.Site.Emails[30] = ''; $S.GuestMail = $null } -ExpectRemoved @()
-Test-Scenario 'SPGroup: only the e-mail matches, so the user is left and reported' { . $readersX; . $otherLogin; Add-GuestTo 'Readers X' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse'
+Test-Scenario 'SPGroup: only the e-mail matches, so the user is left and reported' { . $readersX; . $otherLogin; Add-GuestTo 'Readers X' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse' -Administrator
 Test-Scenario 'Site: one step fails, the rest goes on' { . $wholeSite; $S.Failing = @("m365:$M365GroupId") } -ExpectRemoved "sp:$LinkGroup", 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining "Simulated failure for m365:$M365GroupId"
 Test-Scenario 'Site: a failed sharing link is reported even when the user is gone' { . $wholeSite; $S.Failing = @("sp:$LinkGroup") } -ExpectRemoved "m365:$M365GroupId", 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Simulated failure for sp:'
 
 $partners = @{ id = $SecGroupId; displayName = 'Partnere Øst ##RESULT##'; groupTypes = @() }
 Test-Scenario 'Site: another Entra group has access' {
     $S.Site.Users[[object]40] = "c:0t.c|tenant|$SecGroupId"; $S.GuestGroups.groups = @($partners)
-} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst'
+} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst' -Administrator
 Test-Scenario 'Site: another Entra group without access' { $S.GuestGroups.groups = @($partners) } -ExpectRemoved 'user:B' -NotMessage $unknownAccess
 Test-Scenario "Site: the site's own Microsoft 365 group is not another group" {
     Set-GuestInM365Group; $S.Site.Users[[object]40] = "c:0o.c|federateddirectoryclaimprovider|$M365GroupId"
@@ -341,5 +377,164 @@ Test-Scenario 'Site: complete, but without a list' { $S.GuestGroups = @{ complet
 Test-Scenario 'Site: complete as text is not trusted' { $S.GuestGroups.complete = 'false' } -ExpectRemoved 'user:B' -Message $unknownAccess
 Test-Scenario 'Site: an incomplete list still names the groups it has' {
     $S.Site.Users[[object]40] = "c:0t.c|tenant|$SecGroupId"; $S.GuestGroups = @{ complete = $false; groups = @($partners) }
-} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst' -Message $unknownAccess
+} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst' -Administrator -Message $unknownAccess
 Test-Scenario 'Site: a group without an id' { $S.GuestGroups.groups = @(@{ id = ''; displayName = 'X'; groupTypes = @() }) } -ExpectRemoved 'user:B' -Message $unknownAccess
+
+# --- Direct permissions and older logins, which the message must not leave out.
+Test-Scenario 'SPGroup: direct permissions on the site' { . $readersX; Add-GuestTo 'Readers X'; $S.Site.DirectRoles[30] = 2 } -ExpectRemoved 'sp:Readers X' -Message 'direkte tillatelser på området'
+Test-Scenario 'SPGroup: site collection admin' { . $readersX; Add-GuestTo 'Readers X'; $S.Site.AdminIds = @(30) } -ExpectRemoved 'sp:Readers X' -Message 'direkte tillatelser på området'
+Test-Scenario 'SPGroup: limited access means a shared file or folder' { . $readersX; Add-GuestTo 'Readers X'; $S.Site.DirectRoles[30] = 1 } -ExpectRemoved 'sp:Readers X' -Message 'delt direkte' -NotMessage 'direkte tillatelser'
+Test-Scenario "SPGroup: another user's direct permissions" { . $readersX; Add-GuestTo 'Readers X'; $S.Site.DirectRoles[10] = 5 } -ExpectRemoved 'sp:Readers X' -NotMessage 'direkte'
+Test-Scenario 'M365Group: direct permissions on the site' { $S.Item.RemovalScope = 'M365Group'; Set-GuestInM365Group; $S.Site.DirectRoles[30] = 3 } -ExpectRemoved "m365:$M365GroupId" -Message 'direkte tillatelser på området'
+$secondLogin = { $S.Site.Users[[object]31] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com'; $S.Site.Emails[31] = 'guest@fabrikam.com' }
+Test-Scenario 'SPGroup: an older login is also in the group' {
+    . $readersX; . $secondLogin; $S.Site.Groups['Readers X'].Members = @(30, 31)
+} -ExpectRemoved 'sp:Readers X' -ExpectStatus 'PartiallyRemoved' -Remaining 'samme e-postadresse' -Administrator
+Test-Scenario 'SPGroup: an older login is on the site, but not in the group' { . $readersX; . $secondLogin; Add-GuestTo 'Readers X' } -ExpectRemoved 'sp:Readers X'
+Test-Scenario 'Site: access through a group the creator owns is no job for an administrator' {
+    $S.Site.Users[[object]40] = "c:0t.c|tenant|$SecGroupId"; $S.GuestGroups.groups = @($partners); $S.OwnerOf['id-owner'] = @($SecGroupId)
+} -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst'
+Test-Scenario 'Site: a retry can help with one of two things' {
+    . $wholeSite; $S.Site.Users[[object]40] = "c:0t.c|tenant|$SecGroupId"; $S.GuestGroups.groups = @($partners); $S.Failing = @("sp:$LinkGroup")
+} -ExpectRemoved "m365:$M365GroupId", 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst'
+
+# --- The shared guest group, scope Site.
+# A row the Logic App has written last (EditorId). The guest's account was made for the first one.
+function Add-Request([string] $Url = $TargetUrl, [hashtable] $Values = @{}) {
+    $row = @{ Title = 'Guest@fabrikam.com'; Status = 'Invited'; SiteUrl = $Url; GuestId = $GuestId; InviteRedeemUrl = $null; AuthorId = 10; EditorId = 99; Created = '2026-05-01T10:00:00Z' }
+    foreach ($k in $Values.Keys) { $row[$k] = $Values[$k] }
+    $S.GuestRequests = @($S.GuestRequests) + [pscustomobject]$row
+}
+$sharedGroup = @{ id = $SharedGroupId; displayName = 'Alle gjester'; groupTypes = @() }
+$otherM365 = @{ id = $OtherM365Id; displayName = 'Hemmelig prosjekt'; groupTypes = @('Unified') }
+$shared = {
+    $S.SharedGroup = 'Alle gjester'; $S.EntraGroups = @([pscustomobject]$sharedGroup)
+    $S.MemberOf[$GuestId] = @($SharedGroupId); $S.GuestGroups.groups = @($sharedGroup)
+    $S.Sites[$OtherUrl].Users.Remove([object]30)
+    Add-Request
+}
+# The guest is in an ordinary group on site C
+$onSiteC = { $S.Sites[$OtherUrl].Users[[object]30] = $GuestLogin; $S.Sites[$OtherUrl].Groups['Readers X'].Members = @(30); Add-Request $OtherUrl }
+$gone = @('user:B', "m365:$SharedGroupId")
+$kept = 'fellestilgang via gruppen «Alle gjester»'
+$GuestGroup = 'STAT-GUEST-11'
+Test-Scenario 'No other sites' { . $shared } -ExpectRemoved $gone -NotMessage 'fellestilgang'
+Test-Scenario 'The group is given by id' { . $shared; $S.SharedGroup = $SharedGroupId } -ExpectRemoved $gone
+Test-Scenario 'Access to site C' { . $shared; . $onSiteC } -ExpectRemoved 'user:B' -Message $kept -NotMessage 'sites/C'
+Test-Scenario 'Access to site C, group given by id' { . $shared; . $onSiteC; $S.SharedGroup = $SharedGroupId } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Site C: only a sharing link' { . $shared; . $onSiteC; $S.Sites[$OtherUrl].Groups['Readers X'].Members = @(); $S.Sites[$OtherUrl].Groups[$LinkGroup].Members = @(30) } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Site C: only direct permissions' { . $shared; . $onSiteC; $S.Sites[$OtherUrl].Groups['Readers X'].Members = @(); $S.Sites[$OtherUrl].DirectRoles[30] = 1 } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Site C: only its Microsoft 365 group' { . $shared; Add-Request $OtherUrl; $S.Sites[$OtherUrl].GroupId = [guid]$OtherM365Id; $S.MemberOf[$GuestId] += $OtherM365Id } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Site C: only through another security group' {
+    . $shared; Add-Request $OtherUrl; $S.GuestGroups.groups += $partners; $S.Sites[$OtherUrl].Users[[object]40] = "c:0t.c|tenant|$SecGroupId"
+} -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Site C: only an older login' { . $shared; . $onSiteC; $S.Sites[$OtherUrl].Users[[object]30] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com' } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Site C: only through the shared group itself' { . $shared; Add-Request $OtherUrl; $S.Sites[$OtherUrl].Users[[object]40] = "c:0t.c|tenant|$SharedGroupId" } -ExpectRemoved $gone
+Test-Scenario 'The shared group is the Microsoft 365 group of site C' { . $shared; Add-Request $OtherUrl; $S.Sites[$OtherUrl].GroupId = [guid]$SharedGroupId } -ExpectRemoved $gone
+Test-Scenario 'A row for another host is never connected to' { . $shared; Add-Request 'https://example.com/sites/C'; $S.Sites['https://example.com/sites/C'] = New-FakeSite 'https://example.com/sites/C' '66666666-6666-6666-6666-666666666666' } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'A row for site C, but no access there any more' { . $shared; Add-Request $OtherUrl } -ExpectRemoved $gone
+Test-Scenario 'Site C: the guest is still a user, without access' { . $shared; . $onSiteC; $S.Sites[$OtherUrl].Groups['Readers X'].Members = @() } -ExpectRemoved $gone
+Test-Scenario 'An old row without a guest id' { . $shared; . $onSiteC; $S.GuestRequests[-1].GuestId = $null } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario "Another guest's row" { . $shared; . $onSiteC; $S.GuestRequests[-1].GuestId = $MemberId; $S.GuestRequests[-1].Title = 'other@fabrikam.com' } -ExpectRemoved $gone
+Test-Scenario 'An old row without a guest id, and the guest has no e-mail' { . $shared; Add-Request $OtherUrl @{ GuestId = $null }; $S.GuestMail = $null } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'A failed request does not count' { . $shared; . $onSiteC; $S.GuestRequests[-1].Status = 'Failed' } -ExpectRemoved $gone
+Test-Scenario 'The same site with other case and a trailing slash' { . $shared; Add-Request 'https://contoso.sharepoint.com/Sites/b/' } -ExpectRemoved $gone
+Test-Scenario 'In another Microsoft 365 group' { . $shared; $S.GuestGroups.groups += $otherM365 } -ExpectRemoved 'user:B' -Message $kept -NotMessage 'Hemmelig'
+Test-Scenario 'In another security group only' { . $shared; $S.GuestGroups.groups += $partners } -ExpectRemoved $gone
+Test-Scenario 'The shared group is a Microsoft 365 group' { . $shared; $S.GuestGroups.groups = @(@{ id = $SharedGroupId; displayName = 'Alle gjester'; groupTypes = @('Unified') }) } -ExpectRemoved $gone
+Test-Scenario 'Site C is deleted' { . $shared; Add-Request $OtherUrl; $S.Sites.Remove($OtherUrl) } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Site C cannot be read' { . $shared; Add-Request $OtherUrl; $S.Sites[$OtherUrl].Unreadable = $true } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'A row for a subsite' { . $shared; Add-Request "$OtherUrl/sub"; $S.Sites["$OtherUrl/sub"] = $S.Sites[$OtherUrl] } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'A row without an address' { . $shared; Add-Request '' } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Guest Requests cannot be read' { . $shared; $S.FailRequests = $true } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'Guest Requests is not given' { . $shared } -ExpectRemoved 'user:B' -Message $kept -Overrides @{ guestRequestsListId = '' }
+Test-Scenario 'The group list is empty' { . $shared; $S.GuestGroups = $null } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'The group list is incomplete' { . $shared; $S.GuestGroups.complete = $false } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'The guest still has access to the site' { . $shared; $S.Ignored = @('user:B') } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'brukerlisten' -Message $kept
+Test-Scenario 'The shared group has access to the site and is kept' { . $shared; . $onSiteC; $S.Site.Users[[object]40] = "c:0t.c|tenant|$SharedGroupId" } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'The guest is not in the shared group' { . $shared; . $onSiteC; $S.MemberOf[$GuestId] = @(); $S.GuestGroups.groups = @() } -ExpectRemoved 'user:B' -NotMessage 'fellestilgang'
+Test-Scenario 'Removal from the shared group fails' { . $shared; $S.Failing = @("m365:$SharedGroupId") } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester'
+Test-Scenario 'Removal from the shared group is refused' { . $shared; $S.Failing = @("m365:$SharedGroupId"); $S.FailureText = 'Insufficient privileges to complete the operation.' } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester' -Administrator
+Test-Scenario 'Still in the shared group afterwards' { . $shared; $S.Ignored = @("m365:$SharedGroupId") } -ExpectRemoved $gone -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester'
+Test-Scenario 'No group has the name' { . $shared; $S.EntraGroups = @() } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester' -Administrator
+Test-Scenario 'Two groups have the name' { . $shared; $S.EntraGroups += [pscustomobject]$sharedGroup } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester' -Administrator
+Test-Scenario 'Scope SPGroup' { . $shared; . $readersX; Add-GuestTo 'Readers X' } -ExpectRemoved 'sp:Readers X'
+Test-Scenario 'Scope M365Group' { . $shared; $S.Item.RemovalScope = 'M365Group'; $S.Site.GroupId = [guid]$M365GroupId; $S.MemberOf[$GuestId] += $M365GroupId } -ExpectRemoved "m365:$M365GroupId"
+Test-Scenario 'guestEntraGroup is not set' { . $shared; . $onSiteC; $S.SharedGroup = '' } -ExpectRemoved 'user:B' -NotMessage 'fellestilgang'
+
+# --- Scope Account.
+$GuestGroup = 'STAT-GUEST-12'
+$account = {
+    . $shared
+    $S.Item.RemovalScope = 'Account'; $S.Settings.EnableGuestAccountDeletion = 'true'
+    $S.GuestRequests[0].InviteRedeemUrl = 'https://login.microsoftonline.com/redeem?rd=x'
+}
+# Only the site the request is for. The shared group follows the rules above.
+$refused = @{ ExpectStatus = 'PartiallyRemoved'; Administrator = $true; Remaining = 'Kontoen er ikke slettet' }
+Test-Scenario 'No other sites, and Bestillingsportalen made the account' { . $account } -ExpectRemoved $gone -DeleteAccount
+Test-Scenario 'No shared guest group' { . $account; $S.SharedGroup = ''; $S.GuestGroups.groups = @() } -ExpectRemoved 'user:B' -DeleteAccount
+Test-Scenario 'The creator owns site C and the other groups' {
+    . $account; . $onSiteC; $S.GuestGroups.groups += $otherM365; $S.MemberOf[$GuestId] += $OtherM365Id; $S.OwnerOf['id-owner'] = @($OtherM365Id)
+} -ExpectRemoved 'user:B', 'user:C', "m365:$OtherM365Id", "m365:$SharedGroupId" -DeleteAccount
+Test-Scenario 'The creator owns site C, but not as owner of its group' {
+    . $account; . $onSiteC; $S.Sites[$OtherUrl].GroupId = [guid]$OtherM365Id; $S.GuestGroups.groups += $otherM365; $S.MemberOf[$GuestId] += $OtherM365Id
+} -ExpectRemoved 'user:B', "m365:$OtherM365Id", 'user:C', "m365:$SharedGroupId" -DeleteAccount
+Test-Scenario 'The group of an owned site C has access to site B' {
+    . $account; . $onSiteC; $S.Sites[$OtherUrl].GroupId = [guid]$OtherM365Id; $S.GuestGroups.groups += $otherM365; $S.MemberOf[$GuestId] += $OtherM365Id
+    $S.Site.Users[[object]40] = "c:0o.c|federateddirectoryclaimprovider|$OtherM365Id"
+} -ExpectRemoved 'user:B', "m365:$OtherM365Id", 'user:C', "m365:$SharedGroupId" -DeleteAccount
+Test-Scenario 'The shared group is the Microsoft 365 group of site C, and is left last' { . $account; . $onSiteC; $S.Sites[$OtherUrl].GroupId = [guid]$SharedGroupId } -ExpectRemoved 'user:B', 'user:C', "m365:$SharedGroupId" -DeleteAccount
+Test-Scenario 'The creator does not own site C, but the guest has no access there' { . $account; Add-Request $OtherUrl; $S.Sites[$OtherUrl].OwnerGroupUsers = @() } -ExpectRemoved $gone -DeleteAccount
+
+Test-Scenario 'EnableGuestAccountDeletion is false' { . $account; $S.Settings.EnableGuestAccountDeletion = 'false' } -ExpectError 'not turned on'
+Test-Scenario 'EnableGuestAccountDeletion is missing' { . $account; $S.Settings.Remove('EnableGuestAccountDeletion') } -ExpectError 'not turned on'
+Test-Scenario 'EnableGuestRemoval is false' { . $account; $S.Settings.EnableGuestRemoval = 'false' } -ExpectError 'not turned on'
+Test-Scenario 'The creator does not own the site itself' { . $account; $S.Item.Author.Name = $StrangerLogin } -ExpectError 'Only owners of the site'
+
+Test-Scenario 'The creator does not own site C' { . $account; . $onSiteC; $S.Sites[$OtherUrl].OwnerGroupUsers = @() } -ExpectRemoved 'user:B' @refused -Message 'som du ikke eier', $kept -NotMessage 'sites/C'
+Test-Scenario 'Site C is deleted' { . $account; Add-Request $OtherUrl; $S.Sites.Remove($OtherUrl) } -ExpectRemoved 'user:B' @refused -Message 'kunne kontrolleres' -NotMessage 'sites/C'
+Test-Scenario 'Site C cannot be read' { . $account; Add-Request $OtherUrl; $S.Sites[$OtherUrl].Unreadable = $true } -ExpectRemoved 'user:B' @refused -Message 'kunne kontrolleres' -NotMessage 'sites/C'
+Test-Scenario 'Guest Requests cannot be read' { . $account; $S.FailRequests = $true } -ExpectRemoved 'user:B' @refused -Message 'kunne kontrolleres'
+Test-Scenario 'The creator does not own another Microsoft 365 group' { . $account; $S.GuestGroups.groups += $otherM365 } -ExpectRemoved 'user:B' @refused -Message 'som du ikke eier' -NotMessage 'Hemmelig'
+Test-Scenario 'The guest is in another security group' { . $account; $S.GuestGroups.groups += $partners } -ExpectRemoved $gone @refused -Message 'sikkerhetsgruppe' -NotMessage 'Partnere'
+Test-Scenario 'The guest is in a security group the creator owns' { . $account; $S.GuestGroups.groups += $partners; $S.OwnerOf['id-owner'] = @($SecGroupId) } -ExpectRemoved $gone @refused -Message 'sikkerhetsgruppe'
+Test-Scenario 'The group list is unknown' { . $account; $S.GuestGroups = $null } -ExpectRemoved 'user:B' @refused -Message 'gruppene'
+Test-Scenario 'The group list is incomplete' { . $account; $S.GuestGroups.complete = $false } -ExpectRemoved 'user:B' @refused -Message 'gruppene'
+Test-Scenario 'The shared group is not found' { . $account; $S.EntraGroups = @() } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Administrator -Remaining 'Kontoen er ikke slettet', 'Alle gjester'
+Test-Scenario 'An older login on site B' { . $account; . $secondLogin } -ExpectRemoved 'user:B' @refused -Message 'samme e-postadresse'
+Test-Scenario 'An older login on site C' { . $account; . $onSiteC; $S.Sites[$OtherUrl].Users[[object]30] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com' } -ExpectRemoved 'user:B' @refused -Message 'samme e-postadresse'
+# Sites the runbook never touches
+Test-Scenario 'Known site: the Bestillingsportalen site' { . $account; Add-Request $RequestsUrl } -ExpectRemoved 'user:B' @refused -Message 'som ikke kan behandles'
+Test-Scenario 'Known site: OneDrive, never connected to' { . $account; Add-Request 'https://contoso-my.sharepoint.com/personal/x' } -ExpectRemoved 'user:B' @refused -Message 'som ikke kan behandles'
+foreach ($template in 'SPSPERS', 'TENANTADMIN', 'APPCATALOG') {
+    Test-Scenario "Known site with template $template" { . $account; . $onSiteC; $S.Sites[$OtherUrl].WebTemplate = $template } -ExpectRemoved 'user:B' @refused -Message 'som ikke kan behandles'
+}
+Test-Scenario 'In the Microsoft 365 group of the Bestillingsportalen site' {
+    . $account; $S.Sites[$RequestsUrl].GroupId = [guid]$OtherM365Id; $S.GuestGroups.groups += $otherM365; $S.OwnerOf['id-owner'] = @($OtherM365Id)
+} -ExpectRemoved 'user:B' @refused -Message 'som ikke kan behandles'
+# What does not prove that Bestillingsportalen made the account
+$noProof = 'at Bestillingsportalen opprettet kontoen'
+Test-Scenario 'No row has a redeem URL' { . $account; $S.GuestRequests[0].InviteRedeemUrl = '' } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'No rows at all' { . $account; $S.GuestRequests = @() } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'Forged: the creator of the row wrote it last' { . $account; $S.GuestRequests[0].EditorId = 10 } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'Forged: an extra row by the creator' { . $account; $S.GuestRequests[0].InviteRedeemUrl = ''; Add-Request $TargetUrl @{ InviteRedeemUrl = 'x'; AuthorId = 10; EditorId = 10 } } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'Forged: written while the invitation ran, so the Logic App wrote last' { . $account; $S.GuestCreated = '2026-04-30T10:00:00Z' } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'Nobody knows when the account was made' { . $account; $S.GuestCreated = $null } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'The row has no editor' { . $account; $S.GuestRequests[0].EditorId = $null } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'The row with the redeem URL failed' { . $account; $S.GuestRequests[0].Status = 'Failed' } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'The row with the redeem URL is for an earlier account' { . $account; $S.GuestRequests[0].GuestId = $MemberId } -ExpectRemoved $gone @refused -Message $noProof
+Test-Scenario 'The row with the redeem URL has no guest id' { . $account; $S.GuestRequests[0].GuestId = '' } -ExpectRemoved $gone @refused -Message $noProof
+# The checks pass, but a removal fails. A retry can help, so no administrator.
+$failed = @{ ExpectStatus = 'PartiallyRemoved'; Remaining = 'Kontoen er ikke slettet' }
+Test-Scenario 'Removal from site C fails' { . $account; . $onSiteC; $S.Failing = @('user:C') } -ExpectRemoved 'user:B' @failed -Message $kept
+Test-Scenario 'Still on site C afterwards' { . $account; . $onSiteC; $S.Ignored = @('user:C') } -ExpectRemoved 'user:B', 'user:C' @failed
+Test-Scenario 'Removal from site B fails' { . $account; . $onSiteC; $S.Failing = @('user:B') } -ExpectRemoved 'user:C' @failed
+Test-Scenario 'Site B cannot be read back' { . $account; $S.FailReadBack = $true } -ExpectRemoved 'user:B' @failed
+Test-Scenario 'Removal from another Microsoft 365 group fails' {
+    . $account; $S.GuestGroups.groups += $otherM365; $S.MemberOf[$GuestId] += $OtherM365Id; $S.OwnerOf['id-owner'] = @($OtherM365Id); $S.Failing = @("m365:$OtherM365Id")
+} -ExpectRemoved 'user:B' @failed
+Test-Scenario 'Still in another Microsoft 365 group afterwards' {
+    . $account; $S.GuestGroups.groups += $otherM365; $S.MemberOf[$GuestId] += $OtherM365Id; $S.OwnerOf['id-owner'] = @($OtherM365Id); $S.Ignored = @("m365:$OtherM365Id")
+} -ExpectRemoved 'user:B', "m365:$OtherM365Id" @failed
+Test-Scenario 'Removal from the shared group fails' { . $account; $S.Failing = @("m365:$SharedGroupId") } -ExpectRemoved 'user:B' @failed
+Test-Scenario 'Not allowed, and a retry can help with site B' { . $account; $S.GuestGroups.groups += $partners; $S.Failing = @('user:B') } -ExpectRemoved @() @failed -Message 'sikkerhetsgruppe'

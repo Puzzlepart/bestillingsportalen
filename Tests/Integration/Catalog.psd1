@@ -452,6 +452,24 @@
             Guards   = @('#67')
         }
         @{
+            Id       = 'STAT-GUEST-11'
+            Level    = 'Static'
+            Title    = 'Den felles gjestegruppen vernes'
+            Changes  = 'Ingenting'
+            Expected = 'Med omfang Site mister gjesten den felles gjestegruppen bare når alt annet er kontrollert og gjesten ikke har andre områder. Ellers beholdes den, og meldingen sier det. Omfang SPGroup og M365Group rører den ikke.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-12'
+            Level    = 'Static'
+            Title    = 'Kontoen slettes bare når alle kontrollene er bestått'
+            Changes  = 'Ingenting'
+            Expected = 'deleteAccount er true bare når eieren eier alle kjente områder og grupper gjesten har tilgang til, Bestillingsportalen opprettet kontoen, og all tilgang er fjernet. Ellers fjernes gjesten bare fra området, og resultatet er PartiallyRemoved.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
             Id       = 'STAT-APPR-01'
             Level    = 'Static'
             Title    = 'ProcessProvisionRequest krever godkjenning i listen'
