@@ -381,7 +381,7 @@ Describe 'Fjerning av gjester' -Tag Static {
         }
     }
 
-    It 'STAT-GUEST-19: ProcessGuestRequest skriver hvem gjesten er på nytt sammen med statusen Invited' {
+    It 'STAT-GUEST-19: ProcessGuestRequest skriver hvem gjesten er på nytt sammen med statusen' {
         # The requester can edit their own row while the Logic App works. RemoveGuestFromSite trusts
         # GuestId and InviteRedeemUrl on a row the Logic App wrote last, so that write must set them.
         $actions = Get-BpLogicAppActions -Path (Join-Path $source 'ARMTemplates' 'LogicApps' 'processguestrequest.json')
@@ -392,6 +392,12 @@ Describe 'Fjerning av gjester' -Tag Static {
         $body.Title | Should -BeExactly "@triggerBody()?['Title']"
         $body.GuestId | Should -BeExactly "@{outputs('Set_first_guest_result')?['GuestId']}"
         $body.InviteRedeemUrl | Should -BeExactly "@{outputs('Set_first_guest_result')?['InviteRedeemUrl']}"
+        # The guest can have got access before the request failed. RemoveGuestFromSite finds the
+        # site by GuestId, so a failure must not leave what the requester wrote there.
+        $byName = @{}
+        foreach ($write in $writes) { $byName[$write.Name] = $write.Action.inputs.body }
+        $byName['Update_item_as_Runbook_Failed'].GuestId | Should -BeExactly "@{outputs('Set_first_guest_result')?['GuestId']}"
+        $byName['Update_item_as_Failed'].GuestId | Should -BeExactly "@{if(empty(outputs('Set_first_guest_result')?['GuestId']), triggerBody()?['GuestId'], outputs('Set_first_guest_result')?['GuestId'])}"
         # A later write that keeps Invited would vouch for whatever the row holds by then
         @($writes | Where-Object { -not $_.Action.inputs.body.Contains('Status') } | ForEach-Object Name) |
             Should -Be @('Store_guest_info') -Because 'ingen andre skriver på elementet uten å sette status'

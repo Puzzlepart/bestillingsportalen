@@ -615,6 +615,14 @@ Test-Scenario 'EnableGuestRemoval is false' { . $account; $S.Settings.EnableGues
 Test-Scenario 'The creator does not own the site itself' { . $account; $S.Item.Author.Name = $StrangerLogin } -ExpectError 'Only owners of the site'
 
 Test-Scenario 'The creator does not own site C' { . $account; . $onSiteC; $S.Sites[$OtherUrl].OwnerGroupUsers = @() } -ExpectRemoved 'user:B' @refused -Message 'som du ikke eier', $kept -NotMessage 'sites/C'
+# The guest is on site C only as a member of the Microsoft 365 group of site B
+$groupOfB = {
+    $S.Site.GroupId = [guid]$M365GroupId; $S.MemberOf[$GuestId] += $M365GroupId
+    $S.GuestGroups.groups += @{ id = $M365GroupId; displayName = 'B'; groupTypes = @('Unified') }
+    Add-Request $OtherUrl; $S.Sites[$OtherUrl].Users[[object]40] = "c:0o.c|federateddirectoryclaimprovider|$M365GroupId"
+}
+Test-Scenario 'The creator does not own site C, where the group of site B has access' { . $account; . $groupOfB; $S.Sites[$OtherUrl].OwnerGroupUsers = @() } -ExpectRemoved "m365:$M365GroupId", 'user:B', "m365:$SharedGroupId" @refused -Message 'som du ikke eier' -NotMessage 'sites/C'
+Test-Scenario 'The creator owns site C, where the group of site B has access' { . $account; . $groupOfB } -ExpectRemoved "m365:$M365GroupId", 'user:B', "m365:$SharedGroupId" -DeleteAccount
 Test-Scenario 'Site C is deleted' { . $account; Add-Request $OtherUrl; $S.Sites.Remove($OtherUrl) } -ExpectRemoved 'user:B' @refused -Message 'kunne kontrolleres' -NotMessage 'sites/C'
 Test-Scenario 'Site C cannot be read' { . $account; Add-Request $OtherUrl; $S.Sites[$OtherUrl].Unreadable = $true } -ExpectRemoved 'user:B' @refused -Message 'kunne kontrolleres' -NotMessage 'sites/C'
 Test-Scenario 'Guest Requests cannot be read' { . $account; $S.FailRequests = $true } -ExpectRemoved 'user:B' @refused -Message 'kunne kontrolleres'

@@ -332,6 +332,26 @@ describe('a guest on the site whose e-mail is not the invited address', () => {
   })
 })
 
+describe('an account that was deleted from another site', () => {
+  const invitation = request({ M365GroupRole: 'Member' })
+  const deleted = removal({ SiteUrl: OTHER, RemovalScope: 'Account', Status: 'Removed' })
+  const rows = (accounts: IGuestRemoval[], requests = [invitation]): IGuestRow[] =>
+    buildRowsAt([], requests, [], NOW, ME, accounts)
+
+  it('has no row from an older invitation', () => {
+    expect(rows([])).toHaveLength(1)
+    expect(rows([deleted])).toEqual([])
+  })
+
+  it('has a row again after a newer invitation', () => {
+    expect(rows([deleted], [request({ Created: '2026-12-01T10:00:00Z' })])).toHaveLength(1)
+  })
+
+  it('is not hidden by a removal the Logic App did not write', () => {
+    expect(rows([{ ...deleted, ...FORGED }])).toHaveLength(1)
+  })
+})
+
 describe('the log', () => {
   it('leaves out a result the Logic App did not write', () => {
     const real = removal({ Status: 'Removed' })

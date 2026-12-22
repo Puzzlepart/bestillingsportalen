@@ -385,6 +385,7 @@
                                                 "body": {
                                                     "Title": "@triggerBody()?['Title']",
                                                     "Status": { "Value": "Failed" },
+                                                    "GuestId": "@{outputs('Set_first_guest_result')?['GuestId']}",
                                                     "ErrorMessage": "@{outputs('Compose_runbook_error')}"
                                                 }
                                             }
@@ -632,6 +633,7 @@
                                         "body": {
                                             "Title": "@triggerBody()?['Title']",
                                             "Status": { "Value": "Failed" },
+                                            "GuestId": "@{if(empty(outputs('Set_first_guest_result')?['GuestId']), triggerBody()?['GuestId'], outputs('Set_first_guest_result')?['GuestId'])}",
                                             "ErrorMessage": "@{outputs('Compose_error_message')}"
                                         }
                                     }

@@ -84,6 +84,11 @@ export class GuestRemovalService {
     return this.getItems(email ? `${byId} or Title eq ${quote(email)}` : byId)
   }
 
+  /** Deleted accounts, which took the guest off every site. */
+  public getDeletedAccounts(): Promise<IGuestRemoval[]> {
+    return this.getItems(`RemovalScope eq 'Account' and Status eq 'Removed'`)
+  }
+
   /** Asks for a removal. The list sets Status, and the Logic App does the work. */
   public async create(
     row: IGuestRow,

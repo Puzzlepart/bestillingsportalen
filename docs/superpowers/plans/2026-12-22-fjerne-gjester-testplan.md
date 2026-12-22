@@ -76,6 +76,8 @@ Endringen berører `ProcessGuestRequest` og `AddGuestToSite`. Test derfor invita
 | 2.2 | Se på det første elementet for G2 i `Guest Requests`. | `GuestId` er objekt-ID-en i Entra ID, og `InviteRedeemUrl` har en verdi. | |
 | 2.3 | Eier 1 inviterer G5 til område A. | `Invited`. `InviteRedeemUrl` er tom, fordi kontoen fantes fra før. | |
 | 2.4 | Eier 1 inviterer G3, G4 og G7 til område A. Vent til de er ferdige. Eier 1 inviterer så G4 til område B, og Eier 2 inviterer G3 og G7 til område C. | Alle får `Invited`. Alle gjestene er i den felles gjestegruppen. | |
+| 2.5 | Eier 1 legger et element rett i `Guest Requests` for område C, som Eier 1 ikke eier. | `Failed` med årsaken i `ErrorMessage`. Elementet blir ikke stående som `Pending`. | |
+| 2.6 | Endre adressen i `Send_guest_invitation_email` i Logic Appen `ProcessGuestRequest`, så e-posten feiler. Inviter en ny gjest til område A. Rett Logic Appen med `./deploy.ps1 -Upgrade`. | `Failed`, men `GuestId` er objekt-ID-en til gjesten, og gjesten har tilgang til området. | |
 
 ## Del 3: Delingslenker
 
@@ -127,7 +129,7 @@ Administrator setter også `EnableGuestAccountDeletion` til `true`. Kontroller h
 | 5.2 | Fullfør fjerningen av G7. G7 har fortsatt tilgang til område C, som Eier 1 ikke eier. | «Delvis fjernet» med «Kontakt administrator.». G7 er ute av område A, men beholder område C. **Kontoen finnes fortsatt.** | |
 | 5.3 | Eier 1 fjerner G5 fra hele virksomheten. | «Delvis fjernet». **Kontoen finnes fortsatt**, fordi Bestillingsportalen ikke opprettet den. | |
 | 5.4 | Eier 1 åpner dialogen for G4 på område A og velger **Fra hele virksomheten**. | Dialogen viser område B. | |
-| 5.5 | Fullfør fjerningen av G4. | «Fjernet». G4 er ute av A og B. Kontoen ligger under slettede brukere i Entra ID. | |
+| 5.5 | Fullfør fjerningen av G4. | «Fjernet». G4 er ute av A og B. Kontoen ligger under slettede brukere i Entra ID. Listen på område B viser ikke G4 lenger. | |
 | 5.6 | Administrator gjenoppretter G4 i Entra ID. | Kontoen finnes igjen. Noter hvilken tilgang som følger med. | |
 
 ## Del 6: Misbruk blir avvist

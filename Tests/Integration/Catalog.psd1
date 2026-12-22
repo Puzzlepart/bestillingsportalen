@@ -643,9 +643,9 @@
         @{
             Id       = 'STAT-GUEST-19'
             Level    = 'Static'
-            Title    = 'ProcessGuestRequest skriver hvem gjesten er sammen med statusen Invited'
+            Title    = 'ProcessGuestRequest skriver hvem gjesten er sammen med statusen'
             Changes  = 'Ingenting'
-            Expected = 'Handlingen som setter Invited, setter også GuestId og InviteRedeemUrl fra invitasjonen, så en endring gjort underveis blir skrevet over.'
+            Expected = 'Handlingen som setter Invited, setter også GuestId og InviteRedeemUrl fra invitasjonen, så en endring gjort underveis blir skrevet over. Handlingene som setter Failed etter invitasjonen, setter også GuestId.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }

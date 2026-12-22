@@ -23,6 +23,7 @@ export interface IOtherSite {
 interface IGuestData {
   users: IGuestSiteUser[]
   removals: IGuestRemoval[]
+  deletedAccounts: IGuestRemoval[]
   currentUserId: number
   readAt: number
 }
@@ -96,6 +97,12 @@ export function useGuestAccess(): IUseGuestAccessResult {
       removals = await guestRemovalService.getForSite(siteUrl)
       users = await guestAccessService.getGuestUsers()
     } while (readAgain.current && mounted.current)
+    // Only used to leave out guests whose account was deleted from another site.
+    const deletedAccounts = await guestRemovalService.getDeletedAccounts().catch((error) => {
+      // eslint-disable-next-line no-console
+      console.warn('(useGuestAccess) Could not read the deleted accounts:', error)
+      return []
+    })
     if (!mounted.current) return
     const readAt = Date.now()
     const awaiting = removals.filter((r) => isAwaitingResult(r, readAt)).map((r) => r.Id)
@@ -103,7 +110,7 @@ export function useGuestAccess(): IUseGuestAccessResult {
       (r) => pendingIds.current.has(r.Id) && awaiting.indexOf(r.Id) === -1
     )
     pendingIds.current = new Set(awaiting)
-    setData({ users, removals, currentUserId, readAt })
+    setData({ users, removals, deletedAccounts, currentUserId, readAt })
     setLoadFailed(false)
     if (done.length > 0) {
       setSentFor(undefined)
@@ -234,9 +241,19 @@ export function useGuestAccess(): IUseGuestAccessResult {
   const rows = React.useMemo(
     () =>
       data && requestsRead
-        ? buildGuestRows(data.users, requests, data.removals, data.readAt, data.currentUserId)
+        ? buildGuestRows(
+            data.users,
+            requests,
+            data.removals,
+            data.readAt,
+            data.currentUserId,
+            data.deletedAccounts
+          ).map((row) =>
+            // Without a group on the site, the role Member gives the members group in SharePoint.
+            isGroupConnected ? row : { ...row, inM365Group: false }
+          )
         : undefined,
-    [data, requests, requestsRead]
+    [data, requests, requestsRead, isGroupConnected]
   )
 
   return {

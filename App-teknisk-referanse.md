@@ -566,7 +566,7 @@ I e-posten med biblioteklenker brukes ikke innløsningslenken, fordi den sender 
 
 Finner ikke Logic Appen `##RESULT##` i utdataene, for eksempel fordi runbooken er eldre enn Logic Appen, lenker e-posten til området som før.
 
-Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoint-papirkurven. Dette er nødvendig fordi Logic App-triggeren reagerer på nye elementer, men betyr at den opprinnelige raden ikke blir liggende i aktiv listehistorikk.
+Retry oppretter en ny `Pending`-rad med `GuestId` fra den gamle, og flytter den mislykkede raden til SharePoint-papirkurven. Dette er nødvendig fordi Logic App-triggeren reagerer på nye elementer, men betyr at den opprinnelige raden ikke blir liggende i aktiv listehistorikk.
 
 ### Fjerning av gjester
 
@@ -669,7 +669,7 @@ Resultatet sier da at gjesten fortsatt har fellestilgang, og hvorfor. Det hindre
 
 Runbooken gjør alle kontrollene før den fjerner noe, og ser etter nye invitasjoner på nytt etterpå. Kontoen slettes bare når alt dette stemmer:
 
-- Eieren eier alle de kjente områdene gjesten har tilgang til. Kjente områder er de som står i `Guest Requests` med status `Invited`, eller `Failed` med ID-en til gjesten. Alle må kunne kontrolleres, og ingen av dem kan være et område runbooken aldri behandler, for eksempel OneDrive eller Bestillingsportalen-området.
+- Eieren eier alle de kjente områdene gjesten har tilgang til, også dem gjesten bare når via Microsoft 365-gruppen på området eieren står på. Kjente områder er de som står i `Guest Requests` med status `Invited`, eller `Failed` med ID-en til gjesten. Alle må kunne kontrolleres, og ingen av dem kan være et område runbooken aldri behandler, for eksempel OneDrive eller Bestillingsportalen-området.
 - Gruppene til gjesten kunne leses, og `guestEntraGroup` viser til nøyaktig én gruppe når den er satt.
 - Ingen invitasjon til gjesten er under behandling, og ingen ny er kommet mens fjerningen pågikk, se [over](#den-felles-gjestegruppen).
 - Eieren eier alle Microsoft 365-gruppene gjesten er med i, eller områdene de hører til.

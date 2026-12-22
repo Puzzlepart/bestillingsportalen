@@ -648,6 +648,7 @@ function Get-OtherGuestSites($requests) {
         return $result
     }
     $otherGroups = Get-OtherGuestGroups
+    $ownGroup = @($entraGroups.Groups | Where-Object { "$($_.id)" -eq "$($site.GroupId)" -and "$($_.id)" -ne $sharedGroup.Id })
     $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $siteIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     [void]$siteIds.Add("$($site.Id)")
@@ -684,6 +685,9 @@ function Get-OtherGuestSites($requests) {
                 GroupId   = $other.GroupId
                 Owned     = $scope -eq 'Account' -and [bool](Get-SiteOwnerReason $other.GroupId)
                 HasAccess = $hasAccess
+                # Access that ends when the guest leaves the group of the site the
+                # request is for. Whoever deletes the account must still own this site.
+                ViaGroup  = @(Select-GroupsOnSite $ownGroup $access.SiteUsers).Count -gt 0
                 OnSite    = [bool]$access.User
             }
         }
@@ -704,7 +708,7 @@ function Get-AccountBlockers {
     if ($sharedGroup.Error) { 'den felles gjestegruppen ikke kunne kontrolleres' }
     if ($before.SameEmail.Count -gt 0 -and -not $otherSites.Reasons.Contains($sameEmailReason)) { $sameEmailReason }
     $otherSites.Reasons
-    if (@($otherSites.Sites | Where-Object { $_.HasAccess -and -not $_.Owned }).Count -gt 0) { 'gjesten har tilgang til et annet område som du ikke eier' }
+    if (@($otherSites.Sites | Where-Object { ($_.HasAccess -or $_.ViaGroup) -and -not $_.Owned }).Count -gt 0) { 'gjesten har tilgang til et annet område som du ikke eier' }
 
     $ownedSiteGroups = @($otherSites.Sites | Where-Object { $_.Owned } | ForEach-Object { "$($_.GroupId)" })
     $groups = @(Get-OtherGuestGroups)

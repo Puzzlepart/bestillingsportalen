@@ -40,3 +40,29 @@ describe('GuestRequestService.getForSite', () => {
     expect(expanded).toEqual(expect.arrayContaining(['Author', 'Editor']))
   })
 })
+
+describe('GuestRequestService.retry', () => {
+  it('keeps the guest id of the failed request, which is recycled', async () => {
+    const added: any[] = []
+    const recycled: number[] = []
+    const failed = { Id: 5, Title: 'kari@firma.no', Status: 'Failed', GuestId: 'guest-id' }
+    const item: any = () => Promise.resolve(failed)
+    item.select = () => item
+    item.expand = () => item
+    item.recycle = () => Promise.resolve(recycled.push(5))
+    const items = {
+      getById: () => item,
+      add: (payload: unknown) => Promise.resolve(added.push(payload))
+    }
+    const currentUser = { select: () => () => Promise.resolve({ Id: 7 }) }
+    const sp = {
+      web: { currentUser, lists: { getByTitle: () => ({ items }) } }
+    } as unknown as SPFI
+
+    await new GuestRequestService(sp, 'Guest Requests').retry(5)
+
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({ Status: 'Pending', GuestId: 'guest-id' })
+    expect(recycled).toEqual([5])
+  })
+})

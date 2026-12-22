@@ -206,7 +206,8 @@ const buildRemovalRows = (
  * `requests` and `removals` must be for that site only, and only the ones that can
  * be trusted are used. The user list of the site is the truth for those in it;
  * Guest Requests adds those who only have access through the Microsoft 365 group
- * and have not opened the site. `now` is the current time in milliseconds, and
+ * and have not opened the site. `deletedAccounts` are the removals from every site
+ * that took the account, and only say that older invitations are over. `now` is the current time in milliseconds, and
  * `currentUserId` the id on the site of the lists.
  */
 export const buildGuestRows = (
@@ -214,8 +215,14 @@ export const buildGuestRows = (
   requests: IGuestRequest[],
   removals: IGuestRemoval[],
   now: number,
-  currentUserId: number
+  currentUserId: number,
+  deletedAccounts: IGuestRemoval[] = []
 ): IGuestRow[] => {
+  const deletions = deletedAccounts.filter(
+    (r) => r.RemovalScope === 'Account' && isTrusted(r, currentUserId)
+  )
+  const lastRemoval = (person: IPerson, own: IGuestRemoval[]): number =>
+    lastSiteRemoval(own.concat(deletions.filter((r) => isRemovalFor(person, r))))
   const invitations = newestFirst(
     requests.filter((r) => r.Status === 'Invited' && isTrusted(r, currentUserId))
   )
@@ -236,7 +243,7 @@ export const buildGuestRows = (
       own.forEach((r) => claimed.add(r))
       const ownRemovals = allRemovals.filter((r) => isRemovalFor(person, r))
       ownRemovals.forEach((r) => claimedRemovals.add(r))
-      const removedAt = lastSiteRemoval(ownRemovals)
+      const removedAt = lastRemoval(person, ownRemovals)
       const current = own.filter((r) => time(r.Created) > removedAt)
       return {
         key: lower(upn),
@@ -277,7 +284,7 @@ export const buildGuestRows = (
     // Without an id the runbook cannot be told whom to remove.
     const guestId = own.find((r) => !!r.GuestId)?.GuestId
     const ownRemovals = allRemovals.filter((r) => isRemovalFor(person, r))
-    const removedAt = lastSiteRemoval(ownRemovals)
+    const removedAt = lastRemoval(person, ownRemovals)
     const invitedAt = time(own[0].Created)
     if (!guestId || removedAt > invitedAt) continue
     ownRemovals.forEach((r) => claimedRemovals.add(r))

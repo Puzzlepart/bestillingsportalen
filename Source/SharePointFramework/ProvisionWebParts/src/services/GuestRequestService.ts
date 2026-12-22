@@ -159,7 +159,10 @@ export class GuestRequestService {
       SPGroupAction: existing.SPGroupAction ?? 'None',
       SPGroupName: existing.SPGroupName,
       SPPermissionLevel: clampPermissionLevel(existing.SPPermissionLevel),
-      RequestedById: currentUserId
+      RequestedById: currentUserId,
+      // The guest can have got access before the request failed. The old item goes
+      // away, so without the id nobody would know that when the guest is removed.
+      GuestId: existing.GuestId || undefined
     }
 
     await list.items.add(payload)

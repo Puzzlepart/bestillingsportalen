@@ -76,6 +76,7 @@ export interface INewGuestRequest {
   SPGroupName?: string
   SPPermissionLevel?: SPPermissionLevel
   RequestedById?: number
+  GuestId?: string
 }
 
 export interface IGuestInput {
