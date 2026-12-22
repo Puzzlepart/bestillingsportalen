@@ -425,6 +425,33 @@
             Guards   = @('GHSA-gh2j-hpwr-4jjg')
         }
         @{
+            Id       = 'STAT-GUEST-08'
+            Level    = 'Static'
+            Title    = 'En ugyldig fjerning av en gjest avvises'
+            Changes  = 'Ingenting'
+            Expected = 'RemoveGuestFromSite avviser fjerningen, og fjerner ingenting, når EnableGuestRemoval ikke er på, den som ba om det ikke eier området, elementet er endret, personen ikke er gjest, området aldri skal behandles, eller omfanget eller gruppen er ugyldig.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-09'
+            Level    = 'Static'
+            Title    = 'Gjesten fjernes fra gruppen eller området'
+            Changes  = 'Ingenting'
+            Expected = 'RemoveGuestFromSite fjerner bare det omfanget sier. Resultatet er Removed når tilbakelesingen er ren, ellers PartiallyRemoved med det som gjenstår. Er alt fjernet fra før, er resultatet Removed.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-10'
+            Level    = 'Static'
+            Title    = 'Eierkontrollen er lik i begge gjesterunbookene'
+            Changes  = 'Ingenting'
+            Expected = 'De seks felles funksjonene har samme tekst i AddGuestToSite og RemoveGuestFromSite.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
             Id       = 'STAT-APPR-01'
             Level    = 'Static'
             Title    = 'ProcessProvisionRequest krever godkjenning i listen'
