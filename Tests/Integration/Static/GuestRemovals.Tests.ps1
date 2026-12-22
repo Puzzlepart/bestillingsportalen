@@ -350,4 +350,17 @@ Describe 'Fjerning av gjester' -Tag Static {
         (& $run { $Site.Access['Guest Removals']['Bestillingsportalen-bestillere'] = @('Lese') }).Status | Should -Be 'WARNING'
         (& $run { $Site.Lists = @('Guest Requests') }).Status | Should -Be 'SKIPPED'
     }
+
+    It 'STAT-GUEST-18: diagnosen tar gjesten ut av gruppene for delingslenker med samme kall som runbooken' {
+        foreach ($file in $RunbookPath, (Join-Path $source 'Diagnostics' 'Test-GuestRemoval.ps1')) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null)
+            $calls = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Remove-PnPGroupMember' }, $true))
+            $calls.Count | Should -BeGreaterThan 0
+            foreach ($call in $calls) {
+                @($call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] } | ForEach-Object ParameterName | Sort-Object) |
+                    Should -Be @('Group', 'LoginName') -Because 'Remove-PnPGroupMember har ikke -Identity'
+                $call.Extent.Text | Should -Match '-Group \(\[int\]' -Because 'en tekst blir lest som navnet på gruppen'
+            }
+        }
+    }
 }

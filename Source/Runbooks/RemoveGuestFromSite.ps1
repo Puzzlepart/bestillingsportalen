@@ -15,8 +15,14 @@
         center, an app catalog, the Bestillingsportalen site itself or a subsite,
       - the person who CREATED the item owns the target site. The creator is the
         item's Author, which SharePoint sets,
-      - the user is a guest in Entra ID (userType 'Guest').
+      - the user is a guest in Entra ID (userType 'Guest'),
+      - the item's Title is an address of that guest. The Title is what the owner
+        saw. Without this check a forged item could show one guest and make the
+        owner remove another.
     A refused request throws, and nothing is removed.
+
+    A guest who is gone from Entra ID cannot be checked, so nothing is removed. The
+    answer is Removed when the site does not know the guest either.
 
     Scopes:
       SPGroup    out of one SharePoint group
@@ -36,11 +42,12 @@
     Output: the last output line is '##RESULT##' followed by JSON:
       status         Removed when the access was read back and is gone,
                      otherwise PartiallyRemoved
-      message        what happened, in Norwegian, for the site owner. It ends with
+      message        what happened, in Norwegian, for the site owner. It starts with
+                     the address of the account that was handled. It ends with
                      'Kontakt administrator.' when only an administrator can do
                      the rest. The web part looks for that text
       remaining      what is left or could not be checked, in Norwegian
-      guestId        the guest's object id in Entra ID
+      guestId        the guest's object id in Entra ID, empty without an account
       deleteAccount  true when the Logic App may delete the account
 #>
 [CmdletBinding()]
@@ -142,7 +149,7 @@ if ($scope -eq 'Account' -and -not (Test-SettingEnabled 'EnableGuestAccountDelet
 # --- Read the item itself. A value the Logic App passed is only used when the
 #     item still says the same.
 Write-Output "[AUTH] Reading item $requestItemId in Guest Removals..."
-$request = Invoke-PnPSPRestMethod -Connection $requestsConnection -Url "/_api/web/lists(guid'$parsedListId')/items($requestItemId)?`$select=Id,SiteUrl,GuestUserId,RemovalScope,SPGroupName,Author/Name&`$expand=Author"
+$request = Invoke-PnPSPRestMethod -Connection $requestsConnection -Url "/_api/web/lists(guid'$parsedListId')/items($requestItemId)?`$select=Id,Title,SiteUrl,GuestUserId,RemovalScope,SPGroupName,Author/Name&`$expand=Author"
 
 $fieldChecks = [ordered]@{
     'SiteUrl'      = @($request.SiteUrl, $siteUrl)
@@ -282,13 +289,104 @@ if (-not $ownerReason) {
 }
 Write-Output "[AUTH] The creator owns the site: $ownerReason"
 
-# --- Only guests are ever removed. A user that is gone from Entra ID cannot be
-#     checked, so that is an error too.
+# All rows of a SharePoint collection. A guest on a page nobody read would look
+# like a guest without access. Without $connection it reads the active site.
+function Get-AllRows([string] $url, $connection) {
+    $on = if ($connection) { @{ Connection = $connection } } else { @{} }
+    while ($url) {
+        $page = Invoke-PnPSPRestMethod -Url $url @on
+        $page.value
+        $url = $page.'odata.nextLink'
+    }
+}
+
+function Get-SiteUsers {
+    return @(Get-AllRows '/_api/web/siteusers?$select=Id,LoginName,Email,IsSiteAdmin&$top=5000')
+}
+
+# A guest user of a site: '#ext#' is a guest in Entra ID, 'urn:spo:guest' one who
+# signs in with a code.
+function Test-GuestSiteUser($siteUser) {
+    return ("$($siteUser.LoginName)" -match '#ext#|urn(:|%3a)spo(:|%3a)guest')
+}
+
+# The address a guest's UPN was made from: 'name_domain#EXT#@tenant' is
+# 'name@domain'. A domain has no '_', so the last one is where '@' was.
+function Get-AddressFromUpn([string] $upn) {
+    $end = $upn.IndexOf('#EXT#', [System.StringComparison]::OrdinalIgnoreCase)
+    if ($end -lt 1) { return '' }
+    $name = $upn.Substring(0, $end)
+    $at = $name.LastIndexOf('_')
+    if ($at -lt 1 -or $at -eq $name.Length - 1) { return '' }
+    return "$($name.Substring(0, $at))@$($name.Substring($at + 1))"
+}
+
+function Test-InTexts([string] $text, $texts) {
+    foreach ($candidate in $texts) { if (Test-SameText $text $candidate) { return $true } }
+    return $false
+}
+
+# Must stay the last output line: the Logic App reads what follows the last
+# '##RESULT##' in the job output. Group names come from users, so '#' is escaped
+# and no name can start a new result. Non-ASCII is escaped so æøå survive the
+# job output stream.
+function Write-RemovalResult([string] $status, [string] $message, $remaining, [string] $guestId, [bool] $deleteAccount) {
+    Write-Output "[DONE] RemoveGuestFromSite completed: $status"
+    $result = [ordered]@{
+        status        = $status
+        message       = $message
+        remaining     = @($remaining)
+        guestId       = $guestId
+        deleteAccount = $deleteAccount
+    }
+    Write-Output ('##RESULT##' + ($result | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii).Replace('#', '\u0023'))
+}
+
+$itemTitle = (ConvertTo-Text $request.Title).Trim()
+
+# Only Graph's own answer that the user does not exist. The error can repeat the id
+# or the address of the call, which the requester wrote, so that is taken out first.
+# An answer nobody recognises is an error, and then nothing is claimed.
+function Test-UserNotFound([string] $errorText) {
+    foreach ($written in $guestUserId, [System.Uri]::EscapeDataString($guestUserId)) { $errorText = $errorText.Replace($written, '') }
+    return ($errorText -match 'Request_ResourceNotFound|does not exist or one of its queried reference-property objects|status code(?: does not indicate success)?:? \(?(404|NotFound)\b')
+}
+
+# The guest has no account any more, for example because it was deleted the first
+# time this request ran. Nobody can check who a user left on the site is, so nothing
+# is removed.
+function Write-AccountGoneResult {
+    # GuestUserId can be an object id, which the site does not know
+    $isUpn = $guestUserId.Contains('@')
+    $addresses = @($itemTitle, $(if ($isUpn) { Get-AddressFromUpn $guestUserId })) | Where-Object { "$_".Contains('@') }
+    $left = @(Get-SiteUsers | Where-Object {
+            $upn = "$($_.LoginName)".Split('|')[-1]
+            (Test-SameText $upn $guestUserId) -or (Test-SameText $upn $itemTitle) -or
+            ((Test-GuestSiteUser $_) -and ((Test-InTexts (Get-AddressFromUpn $upn) $addresses) -or (Test-InTexts "$($_.Email)" $addresses)))
+        })
+    $message = 'Kontoen finnes ikke lenger i Entra ID.'
+    if ($left.Count -gt 0) {
+        Write-RemovalResult 'PartiallyRemoved' "$message Kontakt administrator." @('Gjesten står fortsatt i brukerlisten på området.') '' $false
+    }
+    elseif (-not $isUpn -and -not $addresses) {
+        Write-RemovalResult 'PartiallyRemoved' "$message Kontakt administrator." @('Brukerlisten på området kunne ikke kontrolleres, fordi adressen til gjesten mangler.') '' $false
+    }
+    else {
+        Write-RemovalResult 'Removed' $message @() '' $false
+    }
+}
+
+# --- Only guests are ever removed.
 try {
-    $guest = Invoke-PnPGraphMethod -Url "v1.0/users/$([System.Uri]::EscapeDataString($guestUserId))?`$select=id,userType,mail,userPrincipalName,createdDateTime"
+    $guest = Invoke-PnPGraphMethod -Url "v1.0/users/$([System.Uri]::EscapeDataString($guestUserId))?`$select=id,userType,mail,otherMails,userPrincipalName,createdDateTime"
 }
 catch {
-    throw "The user '$guestUserId' was not found in Entra ID, so the runbook cannot check that it is a guest: $($_.Exception.Message)"
+    if (-not (Test-UserNotFound "$_ $($_.Exception.Message)")) {
+        throw "The user '$guestUserId' could not be looked up in Entra ID, so the runbook cannot check that it is a guest: $($_.Exception.Message)"
+    }
+    Write-Output "[CHECK] The user '$guestUserId' is gone from Entra ID. Nothing is removed."
+    Write-AccountGoneResult
+    return
 }
 if ("$($guest.userType)" -ne 'Guest') {
     throw "'$guestUserId' is not a guest (userType '$($guest.userType)'). Only guests can be removed."
@@ -307,20 +405,9 @@ if ($scope -eq 'M365Group' -and -not $isGroupConnected) {
 # READING ACCESS
 # =====================================================================
 
-# All rows of a SharePoint collection. A guest on a page nobody read would look
-# like a guest without access. Without $connection it reads the active site.
-function Get-AllRows([string] $url, $connection) {
-    $on = if ($connection) { @{ Connection = $connection } } else { @{} }
-    while ($url) {
-        $page = Invoke-PnPSPRestMethod -Url $url @on
-        $page.value
-        $url = $page.'odata.nextLink'
-    }
-}
-
-function Get-SiteUsers {
-    return @(Get-AllRows '/_api/web/siteusers?$select=Id,LoginName,Email,IsSiteAdmin&$top=5000')
-}
+# The addresses that identify the guest, and the one to show the owner.
+$guestAddresses = @(@($guest.mail) + @($guest.otherMails) + @($guestUpn, (Get-AddressFromUpn $guestUpn)) | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+$guestAddress = @("$($guest.mail)".Trim(), (Get-AddressFromUpn $guestUpn), $guestUpn) | Where-Object { $_ } | Select-Object -First 1
 
 # A claims login name ends with the UPN ('i:0#.f|membership|upn').
 function Test-GuestLogin($siteUser) {
@@ -333,9 +420,8 @@ function Test-GuestLogin($siteUser) {
 function Find-SameEmailGuestUsers($siteUsers) {
     $mail = "$($guest.mail)"
     if ([string]::IsNullOrWhiteSpace($mail)) { return }
-    # '#ext#' is a guest in Entra ID, 'urn:spo:guest' one who signs in with a code.
     $siteUsers | Where-Object {
-        (Test-SameText "$($_.Email)" $mail) -and "$($_.LoginName)" -match '#ext#|urn(:|%3a)spo(:|%3a)guest' -and -not (Test-GuestLogin $_)
+        (Test-SameText "$($_.Email)" $mail) -and (Test-GuestSiteUser $_) -and -not (Test-GuestLogin $_)
     }
 }
 
@@ -452,27 +538,59 @@ function Get-SharedGuestGroup {
     return $result
 }
 
-# The guest's rows with status Invited in Guest Requests. Everything is read and
-# sorted out here: a filter on a column without an index fails on a large list.
+# Whether somebody else than the creator wrote a Guest Requests row last. On a genuine
+# row the Logic App did. The requester can edit their own rows.
+function Test-WrittenByOther($row) {
+    return ($row.AuthorId -and $row.EditorId -and [int]$row.EditorId -ne [int]$row.AuthorId)
+}
+
+# The guest's rows in Guest Requests: Rows are those with status Invited. PendingHere
+# and PendingElsewhere say that an invitation is not finished, for this site or
+# another one, so the guest can soon get access nobody can see now. Everything is read
+# and sorted out here: a filter on a column without an index fails on a large list.
 function Get-GuestRequestRows {
-    $result = @{ Complete = $false; Rows = @(); Error = '' }
+    $result = @{ Complete = $false; Rows = @(); PendingHere = $false; PendingElsewhere = $false; Error = '' }
     try {
         $listId = [Guid]::Empty
         if (-not [Guid]::TryParse($guestRequestsListId, [ref]$listId)) { throw "guestRequestsListId '$guestRequestsListId' is not a list id (GUID)" }
-        $invited = @(Get-AllRows "/_api/web/lists(guid'$listId')/items?`$select=Id,Title,Status,SiteUrl,GuestId,InviteRedeemUrl,AuthorId,EditorId,Created&`$top=5000" $requestsConnection |
-                Where-Object { "$($_.Status)" -eq 'Invited' })
+        $all = @(Get-AllRows "/_api/web/lists(guid'$listId')/items?`$select=Id,Title,Status,SiteUrl,GuestId,InviteRedeemUrl,AuthorId,EditorId,Created&`$top=5000" $requestsConnection)
+        $invited = @($all | Where-Object { "$($_.Status)" -eq 'Invited' })
+        $result.Rows = @($invited | Where-Object { "$($_.GuestId)".Trim() -eq $guestId })
+
+        # A row stays Pending until the Logic App is done with it, and it gets the
+        # guest's id on the way. The names the guest was invited with before count too.
+        $names = @($guestAddresses) + @($itemTitle) + @($result.Rows | ForEach-Object { "$($_.Title)".Trim() })
+        foreach ($row in @($all | Where-Object { "$($_.Status)" -eq 'Pending' })) {
+            if ("$($row.GuestId)".Trim() -ne $guestId -and -not (Test-InTexts "$($row.Title)".Trim() $names)) { continue }
+            # An invitation takes minutes. After a day it has stopped, and must not keep
+            # the account forever.
+            if ($row.Created -and ([datetime]$row.Created).ToUniversalTime() -lt [datetime]::UtcNow.AddDays(-1)) { continue }
+            if (Test-SameText "$($row.SiteUrl)".Trim().TrimEnd('/') $siteUrl.Trim().TrimEnd('/')) { $result.PendingHere = $true } else { $result.PendingElsewhere = $true }
+        }
+
         $mail = "$($guest.mail)".Trim()
         # Old rows have no GuestId. Without an e-mail address nobody can tell whose
         # they are.
         $withoutId = @($invited | Where-Object { "$($_.GuestId)".Trim() -notmatch $guidPattern })
         if ($withoutId.Count -gt 0 -and -not $mail) { throw 'Some rows have no GuestId, and the guest has no e-mail address to compare with' }
-        $result.Rows = @($invited | Where-Object { "$($_.GuestId)".Trim() -eq $guestId }) + @($withoutId | Where-Object { Test-SameText "$($_.Title)".Trim() $mail })
+        $result.Rows += @($withoutId | Where-Object { Test-InTexts "$($_.Title)".Trim() $guestAddresses })
         $result.Complete = $true
     }
     catch {
         $result.Error = $_.Exception.Message
     }
     return $result
+}
+
+# Does the Title of the item identify the guest account? The Title is what the owner
+# saw and said yes to, and anyone who can add an item can write another guest's
+# GuestUserId in it. A guest invited with an alias is known by the invitation, but only
+# by one the Logic App wrote last.
+function Test-TitleIsGuest($requests) {
+    if (-not $itemTitle) { return $false }
+    if (Test-InTexts $itemTitle $guestAddresses) { return $true }
+    $aliases = $requests.Rows | Where-Object { "$($_.GuestId)".Trim() -eq $guestId -and (Test-WrittenByOther $_) } | ForEach-Object { "$($_.Title)".Trim() }
+    return (Test-InTexts $itemTitle $aliases)
 }
 
 # Did Bestillingsportalen create the account? The redeem URL is empty when the
@@ -486,7 +604,7 @@ function Test-CreatedByInvitation($rows) {
     $accountCreated = ([datetime]$guest.createdDateTime).ToUniversalTime()
     foreach ($row in $rows) {
         if ("$($row.GuestId)".Trim() -ne $guestId -or [string]::IsNullOrWhiteSpace("$($row.InviteRedeemUrl)")) { continue }
-        if (-not $row.AuthorId -or -not $row.EditorId -or [int]$row.EditorId -eq [int]$row.AuthorId) { continue }
+        if (-not (Test-WrittenByOther $row)) { continue }
         if ($row.Created -and ([datetime]$row.Created).ToUniversalTime() -le $accountCreated) { return $true }
     }
     return $false
@@ -500,15 +618,22 @@ function Connect-CheckedSite([string] $url, $siteId) {
 }
 
 $protectedReason = 'gjesten er registrert på et område som ikke kan behandles her'
+$pendingReason = 'en invitasjon til gjesten er under behandling'
 $sameEmailReason = 'en annen gjestebruker med samme e-postadresse må kontrolleres'
 
 # The guest's other sites. Complete is false when one of them is unknown, cannot be
-# read or is a site the runbook never touches. HasAccess is what the guest has now,
-# not what the row says. Owned is only looked up for scope Account. Reasons are
-# Norwegian and name no site: the owner may not know about it.
+# read or is a site the runbook never touches, and when an invitation is not
+# finished. HasAccess is what the guest has now, not what the row says. Owned is only
+# looked up for scope Account. Reasons are Norwegian and name no site: the owner may
+# not know about it.
 function Get-OtherGuestSites($requests) {
-    $result = @{ Complete = $requests.Complete; Sites = @(); Reasons = [System.Collections.Generic.List[string]]::new(); Errors = [System.Collections.Generic.List[string]]::new() }
+    $isPending = $requests.PendingHere -or $requests.PendingElsewhere
+    $result = @{ Complete = $requests.Complete -and -not $isPending; Sites = @(); Reasons = [System.Collections.Generic.List[string]]::new(); Errors = [System.Collections.Generic.List[string]]::new() }
     $unreadableReason = 'ikke alle andre områder kunne kontrolleres'
+    if ($isPending) {
+        $result.Reasons.Add($pendingReason)
+        $result.Errors.Add('Guest Requests: an invitation of the guest is pending')
+    }
     if (-not $requests.Complete) {
         $result.Reasons.Add($unreadableReason)
         $result.Errors.Add("Guest Requests: $($requests.Error)")
@@ -619,6 +744,7 @@ function Invoke-RemovalStep([string] $failureText, [scriptblock] $step) {
     }
 }
 
+$script:notDirectlyIn = ''   # the last group the guest was not a direct member or owner of
 function Remove-GuestFromEntraGroup([string] $groupId, [string] $role) {
     # Try without asking first: Graph can leave out a new membership, or one in a
     # group with hidden members. Only Graph's "the reference does not exist" means
@@ -630,6 +756,7 @@ function Remove-GuestFromEntraGroup([string] $groupId, [string] $role) {
     }
     catch {
         if ("$_" -notmatch 'Request_ResourceNotFound|does not exist or one of its queried reference-property objects|\b404\b') { throw }
+        $script:notDirectlyIn = $groupId
         Write-Output "[REMOVE] The guest is not among the $role of group ${groupId}: $($_.Exception.Message)"
         return
     }
@@ -683,6 +810,11 @@ function Confirm-GuestOutOfM365Group([string] $groupId, [string] $of) {
     if (Test-GuestStillInEntraGroup $groupId 'owners') { Add-Remaining "Gjesten er fortsatt eier av $of." }
 }
 
+$requests = Get-GuestRequestRows
+if (-not (Test-TitleIsGuest $requests)) {
+    throw "The title of request item $requestItemId ('$itemTitle') does not match the guest account '$guestUserId'. Nothing was removed. Remove the guest from the web part, or contact an administrator."
+}
+
 $entraGroups = Get-GuestEntraGroups
 $sharedGroup = Get-SharedGuestGroup
 $wholeSite = @('Site', 'Account') -contains $scope
@@ -696,7 +828,6 @@ $otherSites = $null
 $accountApproved = $false
 $accountBlockers = @()
 if ($scope -eq 'Account' -or ($scope -eq 'Site' -and $sharedGroup.Configured)) {
-    $requests = Get-GuestRequestRows
     $otherSites = Get-OtherGuestSites $requests
     # Outside any try: without the right site the job must stop here.
     Connect-CheckedSite $siteUrl $site.Id
@@ -743,6 +874,13 @@ if ($wholeSite) {
 
 Write-Output '[CHECK] Reading the access back...'
 $notes = [System.Collections.Generic.List[string]]::new()
+if ($requests.PendingHere) { $notes.Add('En invitasjon til dette området er under behandling. Gjesten kan få tilgang igjen.') }
+if (-not $requests.Complete) { $notes.Add('Invitasjoner til gjesten kunne ikke kontrolleres.') }
+# The claim for everyone, guests included. 'Everyone except external users'
+# (spo-grid-all-users) is another one.
+if ($wholeSite -and @($before.SiteUsers | Where-Object { Test-SameText "$($_.LoginName)" 'c:0(.s|true' }).Count -gt 0) {
+    $notes.Add('Området er delt med alle. Gjesten kan fortsatt ha tilgang.')
+}
 try {
     $after = Get-GuestSiteAccess
     $groupsOnSite = @(Select-GroupsOnSite @($entraGroups.Groups | Where-Object { "$($_.id)" -ne "$($site.GroupId)" }) $after.SiteUsers)
@@ -835,6 +973,7 @@ if ($wholeSite -and $sharedGroup.Configured -and $sharedGroup.Id -ne "$($site.Gr
         if (@($otherSites.Sites | Where-Object { $_.HasAccess }).Count -gt 0 -or @(Get-OtherGuestGroups | Where-Object { Test-M365Group $_ }).Count -gt 0) {
             $keepReason = 'gjesten har tilgang til andre områder'
         }
+        elseif ($requests.PendingHere -or $requests.PendingElsewhere) { $keepReason = $pendingReason }
         elseif (-not $otherSites.Complete -or -not $entraGroups.Complete) { $keepReason = 'annen tilgang ikke kunne kontrolleres' }
     }
     if ($keepReason) {
@@ -847,7 +986,11 @@ if ($wholeSite -and $sharedGroup.Configured -and $sharedGroup.Id -ne "$($site.Gr
         Invoke-RemovalStep "Gjesten kunne ikke fjernes fra $($sharedGroup.Text)" {
             if ($sharedGroup.Error) { throw $sharedGroup.Error }
             Remove-GuestFromEntraGroup $sharedGroup.Id 'members'
-            if (Test-GuestStillInEntraGroup $sharedGroup.Id 'members') { Add-Remaining "Gjesten er fortsatt i $($sharedGroup.Text)." }
+            if (Test-GuestStillInEntraGroup $sharedGroup.Id 'members') {
+                # Not a direct member, and still in it: a retry would do the same again.
+                if ($script:notDirectlyIn -eq $sharedGroup.Id) { Add-Remaining "Gjesten er fortsatt i $($sharedGroup.Text) via en annen gruppe. En administrator må rydde i den gruppen." $true }
+                else { Add-Remaining "Gjesten er fortsatt i $($sharedGroup.Text)." }
+            }
         }
     }
 }
@@ -870,17 +1013,5 @@ if ($remaining.Count -gt 0) {
     # The web part looks for this text at the end, and then offers no retry.
     if (-not $script:retryCanHelp) { $notes.Add('Kontakt administrator.') }
 }
-Write-Output "[DONE] RemoveGuestFromSite completed: $status"
-
-# Must stay the last output line: the Logic App reads what follows the last
-# '##RESULT##' in the job output. Group names come from users, so '#' is escaped
-# and no name can start a new result. Non-ASCII is escaped so æøå survive the
-# job output stream.
-$result = [ordered]@{
-    status        = $status
-    message       = (@($message) + $notes) -join ' '
-    remaining     = @($remaining)
-    guestId       = $guestId
-    deleteAccount = $deleteAccount
-}
-Write-Output ('##RESULT##' + ($result | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii).Replace('#', '\u0023'))
+# The address first: the item can have shown the owner another name.
+Write-RemovalResult $status ((@("${guestAddress}: $message") + $notes) -join ' ') $remaining $guestId $deleteAccount

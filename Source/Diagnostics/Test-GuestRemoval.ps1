@@ -149,7 +149,7 @@ Write-Output '=== Removing ==='
 $linkGroups = @((Invoke-PnPSPRestMethod -Url "/_api/web/getuserbyid($($user.Id))/groups?`$select=Id,Title").value |
         Where-Object { $_.Title -like 'SharingLinks.*' })
 foreach ($group in $linkGroups) {
-    Remove-PnPGroupMember -LoginName $user.LoginName -Identity $group.Id
+    Remove-PnPGroupMember -LoginName $user.LoginName -Group ([int]$group.Id)
     Write-Output "Removed from '$($group.Title)'"
 }
 Remove-PnPUser -Identity $user.LoginName -Force

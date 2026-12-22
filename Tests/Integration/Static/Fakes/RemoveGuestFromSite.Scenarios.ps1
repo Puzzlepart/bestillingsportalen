@@ -81,10 +81,14 @@ function New-State {
         Failing       = @()
         Ignored       = @()
         FailureText   = 'Simulated failure'
+        LookupError   = ''       # what Graph answers instead of the guest
         GuestMail     = 'guest@fabrikam.com'
+        OtherMails    = @()
         UserPageSize  = 5000
         HideMembers   = $false   # Graph does not show the members of the groups
+        NestedIn      = @()      # groups the guest is in through another group
         FailReadBack  = $false
+        FailSiteUsers = $false
         Removed       = [System.Collections.Generic.List[string]]::new()
         Connected     = [System.Collections.Generic.List[string]]::new()
     }
@@ -103,6 +107,11 @@ function global:Find-FakeUser([string] $Key) {
     if (-not $user) { $user = $s.Users.Values | Where-Object { $_.Id -eq $Key } | Select-Object -First 1 }
     if (-not $user) { throw "Request_ResourceNotFound: Resource '$Key' does not exist" }
     return $user
+}
+# As in SharePoint and Graph, a property that is not selected is not there
+function global:Select-FakeFields($Item, [string] $Url) {
+    if ($Url -notmatch '\$select=([^&]+)') { return $Item }
+    return ($Item | Select-Object @($Matches[1] -split ',' | ForEach-Object { ($_ -split '/')[0] } | Select-Object -Unique))
 }
 # Waiting for Entra ID to catch up takes no time in the tests
 function global:Start-Sleep { }
@@ -127,7 +136,7 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
     if ($s.FailReadBack -and $s.Removed.Count -gt 0) { throw 'Simulated read failure' }
     if ($site.Unreadable) { throw '404 FILE NOT FOUND' }
     switch -Regex ($Url) {
-        "lists\(guid'aaaaaaaa-[^']+'\)/items\(7\)" { if ($isRequestsSite) { return $s.Item }; throw '404 list' }
+        "lists\(guid'aaaaaaaa-[^']+'\)/items\(7\)" { if ($isRequestsSite) { return (Select-FakeFields $s.Item $Url) }; throw '404 list' }
         "lists\(guid'bbbbbbbb-[^']+'\)/items\?" {
             if (-not $isRequestsSite -or $s.FailRequests) { throw '404 list' }
             # One row per page, so a row on a later page is only found by following the link
@@ -144,6 +153,7 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
         'associatedownergroup/users' { return [pscustomobject]@{ value = @($site.OwnerGroupUsers | ForEach-Object { [pscustomobject]@{ LoginName = $_ } }) } }
         'associatedownergroup\?' { if ($site.HasOwnerGroup) { return [pscustomobject]@{ Id = 3 } }; throw '404' }
         '/_api/web/siteusers\?' {
+            if ($s.FailSiteUsers) { throw 'Simulated siteusers failure' }
             $skip = if ($Url -match 'skip=(\d+)') { [int]$Matches[1] } else { 0 }
             $all = @($site.Users.Keys | ForEach-Object { [pscustomobject]@{ Id = $_; LoginName = $site.Users[[object]$_]; Email = $site.Emails[$_]; IsSiteAdmin = $site.AdminIds -contains $_ } })
             # As in SharePoint, a property that is not selected is not there
@@ -168,7 +178,8 @@ function global:Invoke-PnPGraphMethod { param($Url, $Method = 'Get', $Content)
     switch -Regex ("$Method $Url") {
         '^Get v1\.0/users/([^/?]+)\?\$select=id' {
             $user = Find-FakeUser ([uri]::UnescapeDataString($Matches[1]))
-            return [pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = $s.GuestMail; userPrincipalName = $user.Upn; createdDateTime = $s.GuestCreated } }
+            if ($s.LookupError -and $user.UserType -eq 'Guest') { throw $s.LookupError }
+            return (Select-FakeFields ([pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = $s.GuestMail; otherMails = $s.OtherMails; userPrincipalName = $user.Upn; createdDateTime = $s.GuestCreated }) $Url) }
         '^Get v1\.0/groups\?\$filter=([^&]+)' {
             if ([uri]::UnescapeDataString($Matches[1]) -notmatch "^displayName eq '(.+)'$") { throw "Unexpected filter: $Url" }
             $name = $Matches[1]
@@ -177,7 +188,8 @@ function global:Invoke-PnPGraphMethod { param($Url, $Method = 'Get', $Content)
             $groupId = $Matches[1]
             return [pscustomobject]@{ value = @($s.OwnerOf.Keys | Where-Object { $s.OwnerOf[$_] -contains $groupId } | ForEach-Object { [pscustomobject]@{ id = $_ } }) } }
         '^Post v1\.0/users/([^/]+)/checkMemberGroups$' {
-            $ids = @(@($s.MemberOf[$Matches[1]]) | Where-Object { -not $s.HideMembers -and $Content.groupIds -contains $_ })
+            $nested = if ($Matches[1] -eq '33333333-3333-3333-3333-333333333333') { $s.NestedIn } else { @() }
+            $ids = @(@($s.MemberOf[$Matches[1]]) + $nested | Where-Object { -not $s.HideMembers -and $Content.groupIds -contains $_ })
             return [pscustomobject]@{ value = $ids } }
         # Without /$ref the same call deletes the user account, so only the exact URL is accepted
         '^Delete v1\.0/groups/([^/]+)/(members|owners)/([^/]+)/\$ref$' {
@@ -221,8 +233,8 @@ function Invoke-Runbook([hashtable] $Overrides = @{}) {
 $results = [System.Collections.Generic.List[object]]::new()
 # ExpectError: refused, and nothing is removed. Otherwise the removals, in order, and the result
 # line: DeleteAccount when deleteAccount should be true, Administrator when the message should end
-# with 'Kontakt administrator.'. Each Message and Remaining text must be in the message or in one of the remaining lines.
-function Test-Scenario([string] $Name, [scriptblock] $Arrange, [string] $ExpectError, [string[]] $ExpectRemoved, [string] $ExpectStatus = 'Removed', [string[]] $Message, [string[]] $NotMessage, [string[]] $Remaining, [hashtable] $Overrides = @{}, [switch] $DeleteAccount, [switch] $Administrator) {
+# with 'Kontakt administrator.', AccountGone when the guest has no account any more. Each Message and Remaining text must be in the message or in one of the remaining lines.
+function Test-Scenario([string] $Name, [scriptblock] $Arrange, [string] $ExpectError, [string[]] $ExpectRemoved, [string] $ExpectStatus = 'Removed', [string[]] $Message, [string[]] $NotMessage, [string[]] $Remaining, [hashtable] $Overrides = @{}, [switch] $DeleteAccount, [switch] $Administrator, [switch] $AccountGone) {
     New-State
     . $Arrange
     $err = $null; $out = $null; $result = $null
@@ -246,7 +258,10 @@ function Test-Scenario([string] $Name, [scriptblock] $Arrange, [string] $ExpectE
         if ($last -notlike '##RESULT##*') { $why += "last line is '$last'" }
         elseif ($result) {
             if ($result.status -cne $ExpectStatus) { $why += "status '$($result.status)', expected '$ExpectStatus'" }
-            if ($result.guestId -ne $GuestId) { $why += "guestId '$($result.guestId)'" }
+            # Without an account there is no id anyone could delete
+            if ("$($result.guestId)" -ne $(if ($AccountGone) { '' } else { $GuestId })) { $why += "guestId '$($result.guestId)'" }
+            # The owner may have been shown another name, so the account is always named
+            if (-not $AccountGone -and -not "$($result.message)".Contains($(if ($global:S.GuestMail) { $global:S.GuestMail } else { 'guest@fabrikam.com' }))) { $why += "message '$($result.message)' does not name the account" }
             if ($result.deleteAccount -isnot [bool] -or $result.deleteAccount -ne [bool]$DeleteAccount) { $why += "deleteAccount '$($result.deleteAccount)'" }
             # The web part hides 'try again' when the message ends like this
             if ("$($result.message)".EndsWith('Kontakt administrator.') -ne [bool]$Administrator) { $why += "message '$($result.message)' should$(if (-not $Administrator) { ' not' }) end with 'Kontakt administrator.'" }
@@ -264,6 +279,12 @@ function Test-Scenario([string] $Name, [scriptblock] $Arrange, [string] $ExpectE
 function Add-GuestTo([string[]] $Names) { foreach ($n in $Names) { $S.Site.Groups[$n].Members = @(30) } }
 # The target site gets a Microsoft 365 group with the guest as member
 function Set-GuestInM365Group { $S.Site.GroupId = [guid]$M365GroupId; $S.MemberOf[$GuestId] = @($M365GroupId) }
+# A row the Logic App has written last (EditorId). The guest's account was made for the first one.
+function Add-Request([string] $Url = $TargetUrl, [hashtable] $Values = @{}) {
+    $row = @{ Title = 'Guest@fabrikam.com'; Status = 'Invited'; SiteUrl = $Url; GuestId = $GuestId; InviteRedeemUrl = $null; AuthorId = 10; EditorId = 99; Created = '2026-05-01T10:00:00Z' }
+    foreach ($k in $Values.Keys) { $row[$k] = $Values[$k] }
+    $S.GuestRequests = @($S.GuestRequests) + [pscustomobject]$row
+}
 $unknownAccess = 'Tilgang via andre grupper kunne ikke kontrolleres'
 
 # --- Refused, and nothing is removed.
@@ -293,7 +314,39 @@ Test-Scenario 'Item changed: group' { $S.Item.RemovalScope = 'SPGroup'; $S.Item.
 
 Test-Scenario 'An internal user' { $S.Item.GuestUserId = $MemberId } -ExpectError 'is not a guest'
 Test-Scenario 'userType is empty' { $S.Users[$GuestUpn.ToLowerInvariant()].UserType = $null } -ExpectError 'is not a guest'
-Test-Scenario 'The user is gone from Entra ID' { $S.Users.Remove($GuestUpn.ToLowerInvariant()) } -ExpectError 'was not found in Entra ID'
+foreach ($graphError in 'Too many requests (429)', 'Authorization_RequestDenied: Insufficient privileges to complete the operation.', 'Response status code does not indicate success: 503 (Service Unavailable).', "Call to Microsoft Graph URL v1.0/users/404 failed with status code 503") {
+    Test-Scenario "The guest cannot be looked up ($graphError)" { $S.LookupError = $graphError; $S.Site.Users.Remove([object]30) } -ExpectError 'could not be looked up in Entra ID'
+}
+Test-Scenario 'The guest cannot be looked up, and the error repeats an id that looks like a 404' {
+    $S.Item.GuestUserId = '(404)_x.no#EXT#@contoso.onmicrosoft.com'; $S.Users[$S.Item.GuestUserId.ToLowerInvariant()] = @{ Id = $GuestId; Upn = 'x'; UserType = 'Guest' }
+    $S.LookupError = "Too many requests for '$($S.Item.GuestUserId)'"
+} -ExpectError 'could not be looked up in Entra ID'
+Test-Scenario 'The guest is gone from Entra ID, but the creator does not own the site' { $S.Users.Remove($GuestUpn.ToLowerInvariant()); $S.Item.Author.Name = $StrangerLogin } -ExpectError 'Only owners of the site'
+
+# The title is what the owner saw. It must be the guest that is removed.
+$mismatch = 'does not match the guest account'
+foreach ($title in 'Kari Nilsen', 'kari@fabrikam.com', '', ' ', $null, 'guest@fabrikam.com, kari@fabrikam.com', "guest`u{200b}@fabrikam.com") {
+    foreach ($scopeOfItem in 'Site', 'Account', 'SPGroup') {
+        Test-Scenario "The title is '$title' (scope $scopeOfItem)" {
+            $S.Item.Title = $title; $S.Item.RemovalScope = $scopeOfItem; $S.Settings.EnableGuestAccountDeletion = 'true'
+            if ($scopeOfItem -eq 'SPGroup') { $S.Item.SPGroupName = 'Readers X'; $S.Site.Groups['Readers X'].Members = @(30) }
+        } -ExpectError $mismatch
+    }
+}
+Test-Scenario 'The title is empty, and so is the e-mail of the guest' { $S.Item.Title = ''; $S.GuestMail = $null } -ExpectError $mismatch
+Test-Scenario 'The title has the @ in another place than the address in the UPN' {
+    $S.GuestMail = $null; $S.Users[$GuestUpn.ToLowerInvariant()].Upn = 'ola_guest_fabrikam.com#EXT#@contoso.onmicrosoft.com'; $S.Item.Title = 'ola@guest_fabrikam.com'
+} -ExpectError $mismatch
+# An alias counts only when the Logic App wrote the invitation last, for this guest account
+$alias = { $S.Item.Title = 'alias@fabrikam.com' }
+Test-Scenario 'Alias: the creator of the invitation wrote it last' { . $alias; Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com'; EditorId = 10 } } -ExpectError $mismatch
+Test-Scenario 'Alias: the invitation has no editor' { . $alias; Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com'; EditorId = $null } } -ExpectError $mismatch
+Test-Scenario 'Alias: the invitation is for another account' { . $alias; Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com'; GuestId = $MemberId } } -ExpectError $mismatch
+Test-Scenario 'Alias: the invitation has no guest id' { . $alias; Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com'; GuestId = $null } } -ExpectError $mismatch
+foreach ($requestStatus in 'Pending', 'Failed') {
+    Test-Scenario "Alias: the invitation is $requestStatus" { . $alias; Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com'; Status = $requestStatus } } -ExpectError $mismatch
+}
+Test-Scenario 'Alias: Guest Requests cannot be read' { . $alias; Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com' }; $S.FailRequests = $true } -ExpectError $mismatch
 
 Test-Scenario 'OneDrive URL' { $S.Item.SiteUrl = 'https://contoso-my.sharepoint.com/personal/x' } -ExpectError "cannot be removed from 'https://contoso-my.sharepoint.com/personal/x': OneDrive"
 Test-Scenario 'Admin center URL' { $S.Item.SiteUrl = 'https://contoso-admin.sharepoint.com' } -ExpectError "cannot be removed from 'https://contoso-admin.sharepoint.com': OneDrive and the SharePoint admin center"
@@ -380,6 +433,57 @@ Test-Scenario 'Site: an incomplete list still names the groups it has' {
 } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst' -Administrator -Message $unknownAccess
 Test-Scenario 'Site: a group without an id' { $S.GuestGroups.groups = @(@{ id = ''; displayName = 'X'; groupTypes = @() }) } -ExpectRemoved 'user:B' -Message $unknownAccess
 
+# --- Titles that do identify the guest
+foreach ($title in 'GUEST@Fabrikam.com', ' guest@fabrikam.com ', $GuestUpn, $GuestUpn.ToLowerInvariant()) {
+    Test-Scenario "Site: the title is '$title'" { $S.Item.Title = $title } -ExpectRemoved 'user:B'
+}
+Test-Scenario 'Site: the title is another address of the guest' { $S.Item.Title = 'g.private@example.com'; $S.OtherMails = @('x@example.com', 'G.Private@example.com') } -ExpectRemoved 'user:B'
+Test-Scenario 'Site: the title is the address in the UPN, and the e-mail is another' { $S.GuestMail = 'new@fabrikam.com' } -ExpectRemoved 'user:B'
+Test-Scenario 'Site: the title is the address in the UPN, and there is no e-mail' { $S.GuestMail = $null } -ExpectRemoved 'user:B'
+Test-Scenario 'Site: the guest was invited with an alias' { $S.Item.Title = 'Alias@fabrikam.com'; Add-Request $OtherUrl @{ Title = 'alias@fabrikam.com' } } -ExpectRemoved 'user:B' -NotMessage 'lias@'
+Test-Scenario 'Site: invited with an alias, and an old row has no guest id' { $S.Item.Title = 'alias@fabrikam.com'; $S.GuestMail = $null; Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com' }; Add-Request $TargetUrl @{ GuestId = $null } } -ExpectRemoved 'user:B'
+
+# --- The account is gone from Entra ID. Nothing is removed, and the result says what is left.
+$noAccount = { $S.Users.Remove($GuestUpn.ToLowerInvariant()) }
+$offSite = { $S.Site.Users.Remove([object]30) }
+$goneText = 'Kontoen finnes ikke lenger i Entra ID.'
+$goneLeft = @{ ExpectRemoved = @(); ExpectStatus = 'PartiallyRemoved'; AccountGone = $true; Administrator = $true; Message = $goneText }
+foreach ($id in $GuestId, $GuestUpn) {
+    Test-Scenario "Account gone, not on the site ($id)" { . $noAccount; . $offSite; $S.Item.GuestUserId = $id } -ExpectRemoved @() -AccountGone -Message $goneText
+    Test-Scenario "Account gone, the login is on the site ($id)" { . $noAccount; $S.Item.GuestUserId = $id; $S.Site.Emails[30] = '' } @goneLeft -Remaining 'brukerlisten'
+    Test-Scenario "Account gone, the address is on the site ($id)" { . $noAccount; $S.Item.GuestUserId = $id; $S.Site.Users[[object]30] = 'i:0#.f|membership|old_fabrikam.com#ext#@contoso.onmicrosoft.com' } @goneLeft -Remaining 'brukerlisten'
+    Test-Scenario "Account gone, and the site cannot be read ($id)" { . $noAccount; $S.Item.GuestUserId = $id; $S.FailSiteUsers = $true } -ExpectError 'Simulated siteusers failure'
+}
+Test-Scenario 'Account gone, the title is a UPN and the id an object id' { . $noAccount; $S.Item.Title = $GuestUpn; $S.Site.Emails[30] = '' } @goneLeft -Remaining 'brukerlisten'
+Test-Scenario 'Account gone, object id and a title that finds nobody' { . $noAccount; . $offSite; $S.Item.Title = 'Kari Nilsen' } @goneLeft -Remaining 'kunne ikke kontrolleres'
+Test-Scenario 'Account gone, only an internal user has the address' { . $noAccount; $S.Site.Users[[object]30] = $StrangerLogin } -ExpectRemoved @() -AccountGone -Message $goneText
+foreach ($graphError in 'Call to Microsoft Graph URL v1.0/users/x failed with status code NotFound', 'Response status code does not indicate success: 404 (Not Found).', "Resource 'x' does not exist or one of its queried reference-property objects are not present.") {
+    Test-Scenario "Account gone, as Graph can say it ($graphError)" { $S.LookupError = $graphError; . $offSite } -ExpectRemoved @() -AccountGone -Message $goneText
+}
+
+# --- An invitation that is not finished can give the access back.
+$pendingHere = 'En invitasjon til dette området er under behandling. Gjesten kan få tilgang igjen.'
+$recent = [datetime]::UtcNow.AddHours(-2).ToString('yyyy-MM-ddTHH:mm:ssZ')
+$old = [datetime]::UtcNow.AddHours(-25).ToString('yyyy-MM-ddTHH:mm:ssZ')
+function Add-Pending([string] $Url, [hashtable] $Values = @{}) {
+    Add-Request $Url @{ Status = 'Pending'; GuestId = $null; EditorId = 10; Created = $recent }
+    foreach ($k in $Values.Keys) { $S.GuestRequests[-1].$k = $Values[$k] }
+}
+Test-Scenario 'Site: an invitation to this site is pending' { Add-Pending "$($TargetUrl.ToUpperInvariant())/" } -ExpectRemoved 'user:B' -Message $pendingHere
+Test-Scenario 'SPGroup: an invitation to this site is pending' { . $readersX; Add-GuestTo 'Readers X'; Add-Pending $TargetUrl } -ExpectRemoved 'sp:Readers X' -Message $pendingHere
+Test-Scenario 'Site: a pending invitation from more than a day ago' { Add-Request $TargetUrl @{ Status = 'Pending'; Created = $old } } -ExpectRemoved 'user:B' -NotMessage 'under behandling'
+Test-Scenario 'Site: a pending invitation for another guest' { Add-Pending $TargetUrl @{ Title = 'other@fabrikam.com' } } -ExpectRemoved 'user:B' -NotMessage 'under behandling'
+Test-Scenario 'Site: Guest Requests cannot be read' { $S.FailRequests = $true } -ExpectRemoved 'user:B' -Message 'Invitasjoner til gjesten kunne ikke kontrolleres'
+
+# --- A site that is shared with everyone.
+$everyoneText = 'Området er delt med alle. Gjesten kan fortsatt ha tilgang.'
+$everyone = { $S.Site.Users[[object]50] = 'c:0(.s|true' }
+Test-Scenario 'Site: shared with everyone' { . $everyone } -ExpectRemoved 'user:B' -Message $everyoneText
+Test-Scenario 'Site: shared with everyone, and an administrator is needed' { . $everyone; . $otherLogin } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Administrator -Message $everyoneText -Remaining 'samme e-postadresse'
+Test-Scenario 'Site: shared with everyone, and the access cannot be read back' { . $everyone; $S.FailReadBack = $true } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Message $everyoneText -Remaining 'leses'
+Test-Scenario 'Site: everyone except external users does not include guests' { $S.Site.Users[[object]50] = 'c:0-.f|rolemanager|spo-grid-all-users/00000000-0000-0000-0000-000000000000' } -ExpectRemoved 'user:B' -NotMessage 'delt med alle'
+Test-Scenario 'SPGroup: shared with everyone is not mentioned' { . $everyone; . $readersX; Add-GuestTo 'Readers X' } -ExpectRemoved 'sp:Readers X' -NotMessage 'delt med alle'
+
 # --- Direct permissions and older logins, which the message must not leave out.
 Test-Scenario 'SPGroup: direct permissions on the site' { . $readersX; Add-GuestTo 'Readers X'; $S.Site.DirectRoles[30] = 2 } -ExpectRemoved 'sp:Readers X' -Message 'direkte tillatelser på området'
 Test-Scenario 'SPGroup: site collection admin' { . $readersX; Add-GuestTo 'Readers X'; $S.Site.AdminIds = @(30) } -ExpectRemoved 'sp:Readers X' -Message 'direkte tillatelser på området'
@@ -399,12 +503,6 @@ Test-Scenario 'Site: a retry can help with one of two things' {
 } -ExpectRemoved "m365:$M365GroupId", 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Partnere Øst'
 
 # --- The shared guest group, scope Site.
-# A row the Logic App has written last (EditorId). The guest's account was made for the first one.
-function Add-Request([string] $Url = $TargetUrl, [hashtable] $Values = @{}) {
-    $row = @{ Title = 'Guest@fabrikam.com'; Status = 'Invited'; SiteUrl = $Url; GuestId = $GuestId; InviteRedeemUrl = $null; AuthorId = 10; EditorId = 99; Created = '2026-05-01T10:00:00Z' }
-    foreach ($k in $Values.Keys) { $row[$k] = $Values[$k] }
-    $S.GuestRequests = @($S.GuestRequests) + [pscustomobject]$row
-}
 $sharedGroup = @{ id = $SharedGroupId; displayName = 'Alle gjester'; groupTypes = @() }
 $otherM365 = @{ id = $OtherM365Id; displayName = 'Hemmelig prosjekt'; groupTypes = @('Unified') }
 $shared = {
@@ -456,6 +554,21 @@ Test-Scenario 'The guest is not in the shared group' { . $shared; . $onSiteC; $S
 Test-Scenario 'Removal from the shared group fails' { . $shared; $S.Failing = @("m365:$SharedGroupId") } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester'
 Test-Scenario 'Removal from the shared group is refused' { . $shared; $S.Failing = @("m365:$SharedGroupId"); $S.FailureText = 'Insufficient privileges to complete the operation.' } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester' -Administrator
 Test-Scenario 'Still in the shared group afterwards' { . $shared; $S.Ignored = @("m365:$SharedGroupId") } -ExpectRemoved $gone -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester'
+$viaOther = 'via en annen gruppe'
+Test-Scenario 'In the shared group only through another group' { . $shared; $S.MemberOf[$GuestId] = @(); $S.NestedIn = @($SharedGroupId) } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining $viaOther -Administrator
+Test-Scenario 'In the shared group both directly and through another group' { . $shared; $S.NestedIn = @($SharedGroupId) } -ExpectRemoved $gone -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester'
+$underWay = 'under behandling'
+Test-Scenario 'An invitation to site C is pending' { . $shared; Add-Pending $OtherUrl } -ExpectRemoved 'user:B' -Message $kept, $underWay -NotMessage 'sites/C', 'dette området'
+Test-Scenario 'An invitation to site C is pending, found by the guest id' { . $shared; Add-Pending $OtherUrl @{ Title = 'x@example.com'; GuestId = $GuestId.ToUpperInvariant() } } -ExpectRemoved 'user:B' -Message $kept
+foreach ($title in 'second@fabrikam.com', 'GUEST@fabrikam.com ', $GuestUpn, 'alias@fabrikam.com') {
+    Test-Scenario "An invitation to site C is pending, for '$title'" {
+        . $shared; $S.GuestMail = 'new@fabrikam.com'; $S.OtherMails = @('second@fabrikam.com'); Add-Request $TargetUrl @{ Title = 'alias@fabrikam.com' }; Add-Pending $OtherUrl @{ Title = $title }
+    } -ExpectRemoved 'user:B' -Message $kept
+}
+Test-Scenario 'An invitation to this site is pending' { . $shared; Add-Pending $TargetUrl } -ExpectRemoved 'user:B' -Message $kept, $pendingHere
+Test-Scenario 'A pending invitation without a date' { . $shared; Add-Pending $OtherUrl @{ Created = $null } } -ExpectRemoved 'user:B' -Message $kept
+Test-Scenario 'An invitation to site C has been pending for more than a day' { . $shared; Add-Pending $OtherUrl @{ Created = $old } } -ExpectRemoved $gone
+Test-Scenario 'An invitation for another guest is pending' { . $shared; Add-Pending $OtherUrl @{ Title = 'other@fabrikam.com' } } -ExpectRemoved $gone
 Test-Scenario 'No group has the name' { . $shared; $S.EntraGroups = @() } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester' -Administrator
 Test-Scenario 'Two groups have the name' { . $shared; $S.EntraGroups += [pscustomobject]$sharedGroup } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Remaining 'Alle gjester' -Administrator
 Test-Scenario 'Scope SPGroup' { . $shared; . $readersX; Add-GuestTo 'Readers X' } -ExpectRemoved 'sp:Readers X'
@@ -512,6 +625,19 @@ foreach ($template in 'SPSPERS', 'TENANTADMIN', 'APPCATALOG') {
 Test-Scenario 'In the Microsoft 365 group of the Bestillingsportalen site' {
     . $account; $S.Sites[$RequestsUrl].GroupId = [guid]$OtherM365Id; $S.GuestGroups.groups += $otherM365; $S.OwnerOf['id-owner'] = @($OtherM365Id)
 } -ExpectRemoved 'user:B' @refused -Message 'som ikke kan behandles'
+# Invitations that are not finished, and an account that is already deleted
+Test-Scenario 'An invitation to site C is pending' { . $account; Add-Pending $OtherUrl } -ExpectRemoved 'user:B' @refused -Message $underWay, $kept -NotMessage 'sites/C'
+Test-Scenario 'An invitation to this site is pending' { . $account; Add-Pending $TargetUrl } -ExpectRemoved 'user:B' @refused -Message $underWay, $pendingHere, $kept
+Test-Scenario 'An invitation has been pending for more than a day' { . $account; Add-Pending $OtherUrl @{ Created = $old } } -ExpectRemoved $gone -DeleteAccount
+foreach ($id in $GuestId, $GuestUpn) {
+    Test-Scenario "Run twice, and the account was deleted the first time ($id)" {
+        . $account; $S.Item.GuestUserId = $id
+        $first = ("$(@(Invoke-Runbook)[-1])" -replace '^##RESULT##') | ConvertFrom-Json
+        if (-not $first.deleteAccount) { throw 'The first run did not allow the deletion' }
+        . $noAccount; $S.Removed.Clear()
+    } -ExpectRemoved @() -AccountGone -Message $goneText
+}
+Test-Scenario 'The site is shared with everyone' { . $account; . $everyone } -ExpectRemoved $gone -DeleteAccount -Message $everyoneText
 # What does not prove that Bestillingsportalen made the account
 $noProof = 'at Bestillingsportalen opprettet kontoen'
 Test-Scenario 'No row has a redeem URL' { . $account; $S.GuestRequests[0].InviteRedeemUrl = '' } -ExpectRemoved $gone @refused -Message $noProof

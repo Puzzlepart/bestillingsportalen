@@ -429,7 +429,7 @@
             Level    = 'Static'
             Title    = 'En ugyldig fjerning av en gjest avvises'
             Changes  = 'Ingenting'
-            Expected = 'RemoveGuestFromSite avviser fjerningen, og fjerner ingenting, når EnableGuestRemoval ikke er på, den som ba om det ikke eier området, elementet er endret, personen ikke er gjest, området aldri skal behandles, eller omfanget eller gruppen er ugyldig.'
+            Expected = 'RemoveGuestFromSite avviser fjerningen, og fjerner ingenting, når EnableGuestRemoval ikke er på, den som ba om det ikke eier området, elementet er endret, personen ikke er gjest, tittelen på elementet ikke er en adresse til gjesten, området aldri skal behandles, eller omfanget eller gruppen er ugyldig.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
@@ -438,7 +438,7 @@
             Level    = 'Static'
             Title    = 'Gjesten fjernes fra gruppen eller området'
             Changes  = 'Ingenting'
-            Expected = 'RemoveGuestFromSite fjerner bare det omfanget sier. Resultatet er Removed når tilbakelesingen er ren, ellers PartiallyRemoved med det som gjenstår. Er alt fjernet fra før, er resultatet Removed.'
+            Expected = 'RemoveGuestFromSite fjerner bare det omfanget sier. Resultatet er Removed når tilbakelesingen er ren, ellers PartiallyRemoved med det som gjenstår. Er alt fjernet fra før, er resultatet Removed. Finnes ikke kontoen lenger, fjernes ingenting, og resultatet sier om gjesten står igjen på området. Meldingen navngir kontoen, og sier fra om invitasjoner under behandling og områder som er delt med alle.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
@@ -456,7 +456,7 @@
             Level    = 'Static'
             Title    = 'Den felles gjestegruppen vernes'
             Changes  = 'Ingenting'
-            Expected = 'Med omfang Site mister gjesten den felles gjestegruppen bare når alt annet er kontrollert og gjesten ikke har andre områder. Ellers beholdes den, og meldingen sier det. Omfang SPGroup og M365Group rører den ikke.'
+            Expected = 'Med omfang Site mister gjesten den felles gjestegruppen bare når alt annet er kontrollert og gjesten verken har andre områder eller en invitasjon under behandling. Ellers beholdes den, og meldingen sier det. Omfang SPGroup og M365Group rører den ikke.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
@@ -465,7 +465,7 @@
             Level    = 'Static'
             Title    = 'Kontoen slettes bare når alle kontrollene er bestått'
             Changes  = 'Ingenting'
-            Expected = 'deleteAccount er true bare når eieren eier alle kjente områder og grupper gjesten har tilgang til, Bestillingsportalen opprettet kontoen, og all tilgang er fjernet. Ellers fjernes gjesten bare fra området, og resultatet er PartiallyRemoved.'
+            Expected = 'deleteAccount er true bare når eieren eier alle kjente områder og grupper gjesten har tilgang til, Bestillingsportalen opprettet kontoen, ingen invitasjon er under behandling, og all tilgang er fjernet. Ellers fjernes gjesten bare fra området, og resultatet er PartiallyRemoved.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
@@ -511,6 +511,15 @@
             Title    = 'Test-Installation.ps1 kontrollerer tillatelsene på Guest Removals'
             Changes  = 'Ingenting'
             Expected = 'MISSING når brukerne kan endre eller slette elementer eller listen arver tillatelser, WARNING når bestillergruppen ikke kan legge til, SKIPPED når listen ikke finnes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-18'
+            Level    = 'Static'
+            Title    = 'Diagnosen fjerner fra delingslenker slik runbooken gjør'
+            Changes  = 'Ingenting'
+            Expected = 'Test-GuestRemoval.ps1 og RemoveGuestFromSite.ps1 kaller Remove-PnPGroupMember med -LoginName og -Group, og gruppen er en tall-ID.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
