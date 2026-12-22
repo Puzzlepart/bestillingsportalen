@@ -9,13 +9,17 @@ Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samle
 **Mål**
 
 - Eieren ser gjestene på området, også de som ikke er invitert via webdelen.
-- Eieren kan fjerne en gjest fra hele området med én handling.
+- Eieren velger hvor mye som skal fjernes: én gruppe, hele området, eller hele virksomheten med kontoen.
 - Det er sporbart hvem som fjernet hvem, når, og om det lyktes.
 - Virksomheten kan slå funksjonen av og på.
 
-**Ikke med i trinn 1**
+**Leveranser**
 
-- Sletting av gjestekontoen. Se [Trinn 2](#trinn-2-slette-gjestekontoen).
+- **Trinn 1:** valg 1 og 2.
+- **Trinn 2:** valg 3. Se [Trinn 2](#trinn-2-fjerne-fra-virksomheten-og-slette-kontoen).
+
+**Ikke med**
+
 - Siste innlogging. Egen sak på backloggen.
 - Varsel til gjesten eller den som inviterte.
 - Automatisk fjerning, utløpsdato og periodisk gjennomgang.
@@ -26,7 +30,15 @@ Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samle
 - Fjerning fra ett område tar fra gjesten tilgang de trenger på et annet.
 - En bruker kan fjerne noen fra et område brukeren ikke eier.
 
-## Trinn 1: fjerne fra området
+## Tre valg
+
+| Valg | Hva skjer | Status på mekanismene |
+|---|---|---|
+| 1. Fjern fra en gruppe | Gjesten tas ut av valgt SharePoint-gruppe, samarbeidspart eller Microsoft 365-gruppen på området. Annen tilgang beholdes. | Finnes. Samme tilganger som dagens invitasjon bruker. |
+| 2. Fjern fra området | Alle grupper, direkte tillatelser og delinger til personen på området. | Finnes, men personlige delingslenker må prøves i en tenant. |
+| 3. Fjern fra virksomheten | Som valg 2 på alle kjente områder, og kontoen slettes. | Finnes. Oversikten over områder blir ikke komplett. |
+
+## Trinn 1: fjerne fra gruppe eller område
 
 ### Det eieren ser
 
@@ -39,12 +51,19 @@ Webdelen får visningen «Gjester med tilgang». Bare eiere ser den.
 
 - Listen bygger på faktisk tilgang på området. `Guest Requests` brukes bare til å fylle på firma, «Invitert» og «Invitert av», fra den nyeste forespørselen med status `Invited`. Uten forespørsel vises «–».
 - Gjester som står i brukerlisten på området, men ikke i en gruppe vi finner, vises med «Delt innhold eller tidligere tilgang». De kan også fjernes. Webdelen søker ikke gjennom alle filer og mapper, fordi det er tregt på store områder.
-- **Fjern** åpner en dialog: «Fjerne Kari Nilsen fra {område}? Kari fjernes fra alle grupper på området og mister tilgang til filer og mapper som er delt direkte. Kontoen slettes ikke.» Knapper: **Fjern fra området** og **Avbryt**.
+- **Fjern** åpner en dialog med valgene:
+  - **Fra gruppen …** Eieren velger gruppen når gjesten er i flere. Dialogen viser hvilke andre grupper gjesten fortsatt er i. Er det bare én, anbefaler dialogen å fjerne fra området.
+  - **Fra hele området** «Kari fjernes fra alle grupper på området og mister tilgang til filer og mapper som er delt direkte. Kontoen slettes ikke.»
+  - Valg 3 vises først når trinn 2 er levert og slått på.
 - Raden viser deretter «Fjernes …», og så resultatet. Behandlingen skjer i bakgrunnen og kan ta noen minutter. Dialogen sier det.
 - Ved delvis resultat vises hva som gjenstår, og knappen **Prøv igjen**.
 - «Fjernede gjester» viser tidligere fjerninger på området. Dette er loggen i prosjektet.
 
 ### Hva som fjernes
+
+**Valg 1** fjerner medlemskapet i gruppen og leser det tilbake. Resultatet er `Removed` når gjesten er ute av den gruppen, med en merknad om grupper gjesten fortsatt er i. Den felles gjestegruppen røres ikke. Bare grupper på området kan velges, aldri gruppene SharePoint selv lager for delingslenker.
+
+**Valg 2** fjerner:
 
 1. Medlemskap i områdets Microsoft 365-gruppe, når området har en.
 2. Brukeren på området: alle SharePoint-grupper, direkte tillatelser og delinger til personen.
@@ -75,7 +94,7 @@ Har gjestegruppen selv tilgang til området, har gjesten fortsatt den tilgangen 
 | Del | Endring |
 |---|---|
 | Webdel `InviteGuests` | Ny visning, dialog og historikk. Ny egenskap for å skjule funksjonen. |
-| Liste `Guest Removals` | Ny liste på bestillingsområdet: gjest, område, status, resultat og feil. Samme tillatelser som `Guest Requests` (`WriteSecurity` = 2) og versjonering. |
+| Liste `Guest Removals` | Ny liste på bestillingsområdet: gjest, område, omfang (`Group`, `Site`, senere `Account`), gruppe, status, resultat og feil. Samme tillatelser som `Guest Requests` (`WriteSecurity` = 2) og versjonering. |
 | Logic App `ProcessGuestRemoval` | Ny. Leser nye elementer, starter runbooken og oppdaterer status. |
 | Runbook `RemoveGuestFromSite` | Ny. Kontrollerer forespørselen, fjerner tilgangen og leser den tilbake. |
 | `deploy.ps1`, `Test-Installation.ps1` | Oppretter og kontrollerer det nye, også med `-Upgrade`. |
@@ -107,18 +126,26 @@ Innstillingen for virksomheten bestemmer, og runbooken håndhever den. Egenskape
 
 `Guest Removals` er loggen. Den er synlig for interne som kan lese listen i dag, og for eieren i webdelen. Runbooken låser elementet når behandlingen starter, så den som sendte det, ikke kan endre eller slette det etterpå. Ingen automatisk sletting i første versjon. Den skjulte aktivitetsloggen i Samarbeidsparter brukes ikke, fordi feil der ignoreres.
 
-## Trinn 2: slette gjestekontoen
+## Trinn 2: fjerne fra virksomheten og slette kontoen
 
-Etter fjerningen kan eieren få spørsmålet «Vil du også fjerne gjesten overalt og slette kontoen?», med oversikt over andre områder gjesten har tilgang til.
+Egen innstilling: `EnableGuestAccountDeletion`, standard `false`.
 
-- Egen innstilling: `EnableGuestAccountDeletion`, standard `false`.
-- Kontoen kan gjenopprettes i 30 dager. Dialogen sier det.
-- Identiteten til Logic Apps har alt tillatelsen som kreves (`User.ReadWrite.All`).
-- Oversikten er aldri komplett. Kontoen kan også være i bruk i apper og på områder vi ikke kjenner. Dialogen må si «kjente områder».
+**Hvem kan slette:** Eieren må eie alle kjente områder gjesten har tilgang til. Ellers slettes ikke kontoen, og eieren blir bedt om å kontakte administrator.
 
-**Åpent: hvem kan slette?** Med fri sletting kan eieren av område A fjerne tilgang på B og C uten å eie dem, og se navnet på områder de ikke har tilgang til. Fra 1.3.0 er det nettopp eierskap som avgjør hvem som kan gi gjester tilgang.
+**Slik foregår det**
 
-Forslag: Eieren kan slette når gjesten ikke har andre kjente områder, eller når eieren også eier alle de andre. Ellers viser dialogen områdene eieren selv har tilgang til og antallet for resten, og henviser til administrator.
+1. Dialogen viser de andre områdene fra `Guest Requests` og advarer om at gjesten mister tilgangen der. Den sier «kjente områder», at kontoen kan gjenopprettes av en administrator i 30 dager, og at annen bruk av kontoen også stopper.
+2. Runbooken gjør den endelige kontrollen, fordi webdelen ikke ser alt. Kontoen slettes bare når alle punktene stemmer:
+   - Den som ba om det, eier alle kjente områder. Kan et område ikke leses, regnes det som ikke eid.
+   - Alle Microsoft 365-gruppene gjesten er medlem av, tilhører områder eieren eier.
+   - Gjesten er ikke medlem av andre Entra-grupper enn den felles gjestegruppen.
+   - Kontoen ble opprettet av Bestillingsportalen. En forespørsel med verdi i `InviteRedeemUrl` viser det. Fantes gjesten fra før, er feltet tomt.
+3. Er kontrollen ren, fjernes gjesten fra alle kjente områder. Deretter sletter Logic Appen kontoen. Den identiteten har alt `User.ReadWrite.All`; runbooken trenger ikke ny tillatelse for å slette.
+4. Er kontrollen ikke ren, fjernes gjesten bare fra området eieren står på. Resultatet sier hvorfor kontoen ikke ble slettet, og henviser til administrator.
+
+Gjesten fjernes fra områdene før kontoen slettes. Ellers kan en ny konto med samme navn få feil ID på områder som husker den gamle.
+
+**Begrensning:** SharePoint-områder uten Microsoft 365-gruppe, der gjesten er lagt til utenom Bestillingsportalen, blir ikke oppdaget. Heller ikke apper der kontoen er i bruk uten gruppemedlemskap. Kravet om at Bestillingsportalen opprettet kontoen, gjør risikoen mindre, men fjerner den ikke.
 
 ## Fremgangsmåter
 
@@ -128,12 +155,13 @@ Forslag: Eieren kan slette når gjesten ikke har andre kjente områder, eller n�
 
 ## Må prøves i en tenant før bygging
 
-1. Stopper fjerning av brukeren fra området også personlige delingslenker til filer og mapper? Hvis ikke, må runbooken fjerne dem hver for seg.
+1. Stopper fjerning av brukeren fra området også personlige delingslenker til filer og mapper? Prøv både en lenke gjesten har åpnet, og en som er sendt, men ikke åpnet. Hvis ikke, må runbooken fjerne dem hver for seg.
 2. Kan webdelen lese hvem som er medlem av Microsoft 365-gruppen uten ny Graph-tillatelse? Hvis ikke, trengs delegert `GroupMember.Read.All`, eller at listen hentes av bakgrunnsprosessen.
 3. Kan identiteten til Azure Automation lese hvilke grupper en gjest er medlem av? Dokumentasjonen oppgir `Directory.Read.All`, som bare Logic Apps har i dag. Hvis ikke, gjør Logic Appen oppslaget og sender resultatet til runbooken.
 
 ## Tester som må bestå i tenant
 
+- Gjest i to grupper på området: fjernes fra den ene og beholder den andre.
 - Gjest i to områder: fjernes fra det ene, beholder det andre og den felles gjestegruppen.
 - Gjest i ett område: mister også den felles gjestegruppen.
 - Gjest med direkte delt fil: får ikke åpnet filen etterpå.
@@ -150,6 +178,6 @@ Forslag: Eieren kan slette når gjesten ikke har andre kjente områder, eller n�
 3. Liste, Logic App, innstilling og installasjon.
 4. Visningen i webdelen.
 5. Dokumentasjon og test i tenant.
-6. Trinn 2, når det er avklart hvem som kan slette.
+6. Trinn 2 som egen leveranse.
 
 Blir tiden knapp, utsettes dette først: visningen «Fjernede gjester» (loggen finnes i listen), deretter egenskapen per område. Eierkontrollen, vernet av den felles gjestegruppen og kontrollen etter fjerning utsettes ikke.
