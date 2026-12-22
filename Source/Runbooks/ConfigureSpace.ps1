@@ -455,6 +455,193 @@ function JoinOrRegisterHubSite {
     Skip-Step "Not joining a hub (JoinHub = '$joinHub') and this is not a hub site itself"
 }
 
+# The site design Prosjektportalen puts on its hub ("Prosjektomrade" with a Norwegian a-ring,
+# written as a character code because this file is plain ASCII), and the setup wizard
+# (application customizer) that the design adds to the site. The same values as in
+# Source/Scripts/provisioning-workaround/New-PPSiteWithLanguageRetry.ps1.
+$projectSiteDesignTitle = "Prosjektomr$([char]0x00E5)de"
+$setupWizard = @{
+    Title                         = 'Oppsettveiviser'
+    Name                          = 'Oppsettveiviser'
+    Location                      = 'ClientSideExtension.ApplicationCustomizer'
+    ClientSideComponentId         = 'ce34553d-ab47-4107-8dd1-e980d953996d'
+    ClientSideComponentProperties = '{"termSetIds":{"GtProjectPhase":"abcfc9d9-a263-4abb-8234-be973c46258a","GtResourceRole":"54da9f47-c64e-4a26-80f3-4d3c3fa1b7b2"}}'
+    Scope                         = 'Web'
+}
+
+# The failed actions of a site design, as "title: text". The two cmdlets name the same
+# things differently: Get-PnPSiteDesignRunStatus has OutcomeCode and ActionTitle, and
+# Invoke-PnPSiteDesign has Outcome and Title. Outcomes: Success 0, Failure 1, NoOp 2,
+# SucceededWithException 3 - only Failure means that the action was not done.
+# Returns ONLY the failed actions, so nothing may be written with Write-Output here.
+function Get-FailedSiteDesignAction {
+    param([object[]] $Result)
+
+    foreach ($action in $Result) {
+        $outcome = if ($null -ne $action.OutcomeCode) { $action.OutcomeCode } else { $action.Outcome }
+        if ("$outcome" -notin 'Failure', '1') { continue }
+        $title = if ($action.ActionTitle) { $action.ActionTitle } else { $action.Title }
+        "${title}: $($action.OutcomeText)"
+    }
+}
+
+# The setup wizard instances on the site, lowest Sequence first. Needs the site connection.
+# Reads Web and Site separately, because Get-PnPCustomAction -Scope All returns nothing in
+# newer versions of PnP.PowerShell.
+# Returns ONLY the instances, so nothing may be written with Write-Output here.
+function Get-SetupWizardAction {
+    $found = foreach ($scope in 'Web', 'Site') {
+        Get-PnPCustomAction -Scope $scope |
+            Where-Object { "$($_.ClientSideComponentId)" -eq $setupWizard.ClientSideComponentId } |
+            ForEach-Object { [pscustomobject]@{ Id = $_.Id; Sequence = $_.Sequence; Scope = $scope } }
+    }
+    $found | Sort-Object Sequence
+}
+
+# Makes sure the setup wizard is on the site exactly once.
+function Set-SingleSetupWizard {
+    Connect-Site
+
+    $existing = @(Get-SetupWizardAction)
+    if ($existing.Count -eq 0) {
+        Add-PnPCustomAction @setupWizard | Out-Null
+        Write-Output "The setup wizard was missing and has been added"
+    }
+    elseif ($existing.Count -gt 1) {
+        foreach ($extra in ($existing | Select-Object -Skip 1)) {
+            Remove-PnPCustomAction -Identity $extra.Id -Scope $extra.Scope -Force
+        }
+        Write-Output "The setup wizard was on the site $($existing.Count) times - removed $($existing.Count - 1)"
+    }
+    else {
+        Write-Output "The setup wizard is in place"
+        return
+    }
+
+    $count = @(Get-SetupWizardAction).Count
+    if ($count -ne 1) {
+        throw "expected one instance on the site, but found $count instances"
+    }
+}
+
+# Joining a hub makes SharePoint put the hub's site design in an asynchronous queue. The
+# logic app reports 'Space Created' as soon as this runbook is done, so without this step
+# the requester could open the site before the design had run and meet SharePoint's own
+# template picker instead of the setup wizard of Prosjektportalen.
+#
+# The queue is given two minutes. It has been seen hanging for more than ten, while the
+# same design run directly takes seconds - so after that the queued task is removed and
+# the design is run directly.
+#
+# Not the same as ApplySiteDesign, which re-applies the design on the REQUEST.
+function WaitForHubSiteDesign {
+    if (-not $joinHubEnabled -or $spaceTypeInternal -eq "Hub Site" -or [string]::IsNullOrWhiteSpace($hubSiteId)) {
+        Skip-Step "The site is not joined to a hub"
+        return
+    }
+    if ($script:stepResults | Where-Object { $_.Step -eq 'JoinOrRegisterHubSite' -and $_.Status -eq 'Failed' }) {
+        Skip-Step "JoinOrRegisterHubSite failed, so there is no hub site design to wait for"
+        return
+    }
+
+    Connect-Admin
+
+    $hubSite = Get-PnPHubSite | Where-Object SiteId -eq $hubSiteId | Select-Object -First 1
+    $hubDesignId = "$($hubSite.SiteDesignId)"
+    if ($hubDesignId -in '', "$([guid]::Empty)") {
+        Skip-Step "The hub has no site design"
+        return
+    }
+    $design = Get-PnPSiteDesign | Where-Object { "$($_.Id)" -eq $hubDesignId } | Select-Object -First 1
+    if ($null -eq $design) {
+        Skip-Step "The hub refers to site design $hubDesignId, which does not exist in the tenant. Choose another one in the hub site settings."
+        return
+    }
+
+    $problems = @()
+    $actions = $null
+    $ranDirectly = $false
+
+    # Done means that a run is registered AND nothing is queued. An empty queue on its own
+    # can also be a task that has not been queued yet.
+    Write-Output "Waiting for SharePoint to run the hub's site design '$($design.Title)'"
+    $delaySeconds = 15
+    $maxChecks = 9 # the first one at once, then every 15 seconds for two minutes
+    for ($check = 1; $check -le $maxChecks; $check++) {
+        if ($check -gt 1) { Start-Sleep -Seconds $delaySeconds }
+        try {
+            $run = Get-PnPSiteDesignRun -WebUrl $siteUrl | Where-Object { "$($_.SiteDesignId)" -eq $hubDesignId } | Select-Object -First 1
+            $queued = @(Get-PnPSiteDesignTask -WebUrl $siteUrl | Where-Object { "$($_.SiteDesignId)" -eq $hubDesignId })
+            if ($null -ne $run -and $queued.Count -eq 0) {
+                $actions = @(Get-PnPSiteDesignRunStatus -Run $run)
+                Write-Output "The site design has run from the queue (check $check)"
+                break
+            }
+        }
+        catch {
+            Write-Output "Could not read the site design queue (check $check/$maxChecks): $($_.Exception.Message)"
+        }
+    }
+
+    if ($null -eq $actions) {
+        Write-Output "The site design has not run from the queue after $(($maxChecks - 1) * $delaySeconds) seconds - running it directly"
+        $ranDirectly = $true
+        $maxAttempts = 3
+        for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            try {
+                Connect-Site
+                $siteId = "$((Get-PnPSite -Includes Id).Id)"
+
+                # Remove the queued task first, or the design can run once more later. Only
+                # the task for this site and this design - the queue is shared.
+                Connect-Admin
+                Get-PnPSiteDesignTask -WebUrl $siteUrl |
+                    Where-Object { "$($_.SiteId)" -eq $siteId -and "$($_.SiteDesignId)" -eq $hubDesignId } |
+                    ForEach-Object { Remove-PnPSiteDesignTask -Identity $_.Id -Force }
+
+                $actions = @(Invoke-PnPSiteDesign -Identity $hubDesignId -WebUrl $siteUrl)
+                Write-Output "The site design has run directly (attempt $attempt)"
+                break
+            }
+            catch {
+                if ($attempt -eq $maxAttempts) {
+                    $problems += "The hub's site design '$($design.Title)' could not be run after $maxAttempts attempts: $($_.Exception.Message)"
+                    break
+                }
+                $waitTime = 15 * $attempt
+                Write-Output "Error running the site design (attempt $attempt/$maxAttempts): $($_.Exception.Message) - retrying in $waitTime seconds"
+                Start-Sleep -Seconds $waitTime
+            }
+        }
+    }
+
+    $failedActions = @(Get-FailedSiteDesignAction -Result $actions)
+    if ($failedActions.Count -gt 0) {
+        $problems += "The hub's site design '$($design.Title)' ran, but $($failedActions.Count) action(s) failed: $($failedActions -join ', ')"
+    }
+
+    # Checked also when the design failed, so the site is as usable as it can be.
+    if ($design.Title -eq $projectSiteDesignTitle) {
+        if ($ranDirectly) {
+            # The queued task may already have been running when it was removed. The design
+            # then runs twice and leaves two wizards, so let such a run finish first.
+            Write-Output "Waiting 30 seconds in case the site design was also running from the queue"
+            Start-Sleep -Seconds 30
+        }
+        try {
+            Set-SingleSetupWizard
+        }
+        catch {
+            $problems += "The setup wizard could not be put in place: $($_.Exception.Message)"
+        }
+    }
+
+    if ($problems.Count -gt 0) {
+        throw ($problems -join ' ')
+    }
+    Write-Output "Finished waiting for the hub's site design"
+}
+
 function SetRegionalSettings {
     Connect-Site
 
@@ -1020,6 +1207,7 @@ try {
                 'SetSiteClassification'
                 'SetMetadata'
                 'JoinOrRegisterHubSite'
+                'WaitForHubSiteDesign'
                 'SetStorageQuota'
                 'ApplySiteDesign'
                 'UpdateParentSite'
