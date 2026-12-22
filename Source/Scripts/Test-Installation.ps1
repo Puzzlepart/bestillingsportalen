@@ -175,7 +175,8 @@ $expectedLists = @(
     "Hub Sites",
     "Teams Templates",
     "IP Labels",
-    "Guest Requests"
+    "Guest Requests",
+    "Guest Removals"
 )
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
@@ -202,7 +203,7 @@ $runtimeEnvironmentName = "bestillingsportalen-ps74" # Keep in sync with runbook
 $uamiName = "bestillingsportalen-uami" # Overridden by the uamiName parameter in the parameter file if present
 # The runbooks DeployLocalRunbooks publishes from Source/Runbooks/. CustomerSpecific is
 # created once and customer-owned, so it is checked separately.
-$repoRunbooks = @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'CreateGroupWithLanguage')
+$repoRunbooks = @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'RemoveGuestFromSite', 'CreateGroupWithLanguage')
 $customerRunbook = 'CustomerSpecific'
 # The four delegated connections (authorised as the service account) and the managed
 # identity connection to Azure Automation - all from apiconnections.json
@@ -210,7 +211,7 @@ $delegatedConnections = @('bestillingsportalen-o365', 'bestillingsportalen-o365u
 $automationConnection = 'bestillingsportalen-automation'
 # The logic apps DeployARMTemplates deploys. The support ones are run once by hand after
 # the installation (Configuration-guide.md Steg 3) - never having run is worth a warning.
-$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessApprovalRequest', 'SyncGroupSettings', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
+$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessGuestRemoval', 'ProcessApprovalRequest', 'SyncGroupSettings', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
 $supportLogicApps = @('GetHubSites', 'GetSiteTemplates', 'GetTeamsTemplates', 'SyncGroupSettings', 'SyncLabels')
 
 $graphAppId = '00000003-0000-0000-c000-000000000000'
@@ -498,6 +499,53 @@ function CheckGuestRequestsItemSecurity {
         return
     }
     RecordCheck -Name $name -Status OK -Detail "Users edit only their own requests"
+}
+
+# Guest Removals is the log of removed guests: users add items, but do not change or delete
+# them - deploy.ps1 EnsureGuestRemovalsPermissions. The site's owners and members, the service
+# account and the portal's administrators (Design or Full Control on the list) can.
+function CheckGuestRemovalsPermissions {
+    $name = "SharePoint: Guest Removals permissions"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = Get-PnPList -Identity "Guest Removals" -Includes HasUniqueRoleAssignments -Connection $script:siteConnection -ErrorAction Stop
+    if ($null -eq $list) {
+        RecordCheck -Name $name -Status SKIPPED -Detail "The list does not exist"
+        return
+    }
+    $fix = "Run deploy.ps1 -Upgrade, or give the users the level 'Legg til uten å endre' (Read plus Add Items) on Guest Removals instead of the level they have."
+    if (-not $list.HasUniqueRoleAssignments) {
+        RecordCheck -Name $name -Status MISSING -Detail "The list inherits the site's permissions, so the people who order cannot remove guests, or can change the log" -Fix $fix
+        return
+    }
+    $siteGroupIds = @((Get-PnPGroup -AssociatedOwnerGroup -Connection $script:siteConnection -ErrorAction Stop).Id, (Get-PnPGroup -AssociatedMemberGroup -Connection $script:siteConnection -ErrorAction Stop).Id)
+    $requesters = @($frontPage.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+    $canChange = @()
+    $requestersCanAdd = $false
+    # Get-PnPProperty returns the collection as one object: foreach enumerates it, @() would not
+    $assignments = Get-PnPProperty -ClientObject $list -Property RoleAssignments -Connection $script:siteConnection
+    foreach ($assignment in $assignments) {
+        Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -Connection $script:siteConnection | Out-Null
+        $member = $assignment.Member
+        if ($siteGroupIds -contains $member.Id) { continue }
+        if ((IsValidParam $parameters.serviceAccountUPN) -and ("$($member.LoginName)" -split '\|')[-1] -eq $parameters.serviceAccountUPN.Value) { continue }
+        $isRequesters = $requesters -contains "$($member.Title)"
+        $roles = @($assignment.RoleDefinitionBindings)
+        if ($isRequesters -and @($roles | Where-Object { $_.BasePermissions.Has('AddListItems') }).Count -gt 0) { $requestersCanAdd = $true }
+        $changing = @($roles | Where-Object {
+                ($_.BasePermissions.Has('EditListItems') -or $_.BasePermissions.Has('DeleteListItems')) -and
+                ($isRequesters -or "$($_.RoleTypeKind)" -eq 'Editor' -or -not $_.BasePermissions.Has('ManageLists'))
+            })
+        if ($changing.Count -gt 0) { $canChange += "'$($member.Title)' ($(@($changing | ForEach-Object { $_.Name }) -join ', '))" }
+    }
+    if ($canChange.Count -gt 0) {
+        RecordCheck -Name $name -Status MISSING -Detail "Can change or delete items in the log of removed guests: $($canChange -join ', ')" -Fix $fix
+        return
+    }
+    if (-not $requestersCanAdd) {
+        RecordCheck -Name $name -Status WARNING -Detail "No group named $($requesters -join ' or ') can add items, so the people who order cannot remove guests" -Fix "Give the group the level 'Legg til uten å endre' on Guest Removals - or ignore this if the users get the level in another way."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Users add items, but do not change or delete them"
 }
 
 # CAML for a single settings row by Title, as deploy.ps1's SettingQuery
@@ -2197,6 +2245,7 @@ try {
         ConnectRequestsSite
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: Guest Requests item-level permissions" { CheckGuestRequestsItemSecurity }
+        RunCheck "SharePoint: Guest Removals permissions" { CheckGuestRemovalsPermissions }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
         RunCheck "SharePoint: approver" { CheckApprover }

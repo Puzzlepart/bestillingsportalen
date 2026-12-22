@@ -34,7 +34,7 @@ $script:GroupUnifiedTemplateId = '62375ab9-6b52-47ed-826b-58e47e0e304b'
 # The lists whose rows the snapshot keeps, and the lists the installation must have
 $script:SnapshotRowLists = @('Provisioning Types', 'Site Templates', 'Teams Templates')
 $script:SnapshotColumnLists = @('Provisioning Requests', 'Provisioning Types', 'Teams Templates', 'Provisioning Request Settings', 'Site Templates', 'Hub Sites')
-$script:ExpectedLists = @('Provisioning Requests', 'Provisioning Request Settings', 'Provisioning Types', 'Site Templates', 'Hub Sites', 'Teams Templates', 'Time Zones', 'Locales')
+$script:ExpectedLists = @('Provisioning Requests', 'Provisioning Request Settings', 'Provisioning Types', 'Site Templates', 'Hub Sites', 'Teams Templates', 'Time Zones', 'Locales', 'Guest Removals')
 
 $script:GuidPattern = '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$'
 

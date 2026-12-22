@@ -474,7 +474,43 @@
             Level    = 'Static'
             Title    = 'Listen for fjerning av gjester og de to innstillingene er i malen'
             Changes  = 'Ingenting'
-            Expected = 'Guest Removals har feltene og valgene runbooken og webdelen bruker, versjonering, plass i venstremenyen og felt-ID-er som ikke finnes i Guest Requests. EnableGuestRemoval og EnableGuestAccountDeletion er false.'
+            Expected = 'Guest Removals har feltene og valgene runbooken og webdelen bruker, versjonering, plass i venstremenyen og felt-ID-er som ikke finnes i Guest Requests. EnableGuestRemoval og EnableGuestAccountDeletion er false, og en oppgradering endrer dem ikke.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-14'
+            Level    = 'Static'
+            Title    = 'ProcessGuestRemoval sletter kontoen bare når runbooken svarer at den kan slettes'
+            Changes  = 'Ingenting'
+            Expected = 'Kontoen slettes bare etter en fullført jobb med deleteAccount = true på den siste linjen, og med ID-en fra runbooken. Runbooken får verdiene triggeren leste. Feiler oppslaget av grupper, er gruppene ukjente og fjerningen fortsetter. Feiler slettingen, er status PartiallyRemoved.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-15'
+            Level    = 'Static'
+            Title    = 'Installasjonen har med alt for fjerning av gjester'
+            Changes  = 'Ingenting'
+            Expected = 'deploy.ps1 og Test-Installation.ps1 har listen, runbooken og Logic Appen. Tillatelsene settes også når områdetrinnet hoppes over. Mangler listen, hoppes bare ProcessGuestRemoval over, med en advarsel.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-16'
+            Level    = 'Static'
+            Title    = 'Brukerne kan legge til fjerninger, men ikke endre dem'
+            Changes  = 'Ingenting'
+            Expected = 'Alle som kan legge til i Guest Requests, kan legge til i Guest Removals. Bare eiere, medlemmer og tjenestekontoen kan endre. En ny kjøring endrer ingenting når tillatelsene er riktige, og gir ikke tilbake tilgang en administrator har fjernet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-17'
+            Level    = 'Static'
+            Title    = 'Test-Installation.ps1 kontrollerer tillatelsene på Guest Removals'
+            Changes  = 'Ingenting'
+            Expected = 'MISSING når brukerne kan endre eller slette elementer eller listen arver tillatelser, WARNING når bestillergruppen ikke kan legge til, SKIPPED når listen ikke finnes.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
@@ -741,7 +777,7 @@
             Level    = 'Install'
             Title    = 'Øyeblikksbilde før kjøringen'
             Changes  = 'Ingenting. Bildet lagres i rapportmappen.'
-            Expected = 'Innstillinger, lister, kolonner og radene i Provisioning Types, Site Templates og Teams Templates er lest. De åtte listene installasjonen skal ha, finnes.'
+            Expected = 'Innstillinger, lister, kolonner og radene i Provisioning Types, Site Templates og Teams Templates er lest. De ni listene installasjonen skal ha, finnes.'
             Cleanup  = 'Ingen'
             Guards   = @('#94')
             Minutes  = 1

@@ -1,6 +1,7 @@
 # Guest removal: only owners of a site can remove guests from it, and the result never claims
 # more than the runbook has read back. RemoveGuestFromSite.ps1 runs against the fake tenant in
-# Fakes/RemoveGuestFromSite.Scenarios.ps1.
+# Fakes/RemoveGuestFromSite.Scenarios.ps1. ProcessGuestRemoval is read as JSON, and the parts of
+# deploy.ps1 and Test-Installation.ps1 for removals run against Fakes/GuestRemovalsPermissions.ps1.
 
 Describe 'Fjerning av gjester' -Tag Static {
     BeforeAll {
@@ -8,6 +9,11 @@ Describe 'Fjerning av gjester' -Tag Static {
         Import-Module (Join-Path $root 'BP.TestKit.psm1') -Force
         $runbooks = Join-Path $root '..' '..' 'Source' 'Runbooks'
         $RunbookPath = Join-Path $runbooks 'RemoveGuestFromSite.ps1'
+        $source = Join-Path $root '..' '..' 'Source'
+        $deploy = Join-Path $source 'Scripts' 'deploy.ps1'
+        $testInstallation = Join-Path $source 'Scripts' 'Test-Installation.ps1'
+        $removalApp = Join-Path $source 'ARMTemplates' 'LogicApps' 'processguestremoval.json'
+        $permissionFakes = Join-Path $PSScriptRoot 'Fakes' 'GuestRemovalsPermissions.ps1'
         $ErrorActionPreference = 'Stop'
         $fakes = Join-Path $PSScriptRoot 'Fakes' 'RemoveGuestFromSite.Scenarios.ps1'
         # The scenario file defines these global functions; AfterAll removes them again
@@ -101,6 +107,247 @@ Describe 'Fjerning av gjester' -Tag Static {
             $row.Count | Should -Be 1 -Because "$name skal finnes én gang"
             $value = $row[0].SelectSingleNode("*[local-name()='DataValue'][@FieldName='Value']")
             $value.InnerText | Should -BeExactly 'false' -Because "$name skal være av som standard"
+            $row[0].ParentNode.UpdateBehavior | Should -BeExactly 'Skip' -Because 'en oppgradering skal ikke slå av det administratoren har slått på'
         }
+    }
+
+    It 'STAT-GUEST-14: ProcessGuestRemoval sletter kontoen bare når en fullført runbook-jobb svarer deleteAccount' {
+        $actions = Get-BpLogicAppActions -Path $removalApp
+        $byName = @{}
+        foreach ($a in $actions) {
+            $byName.ContainsKey($a.Name) | Should -BeFalse -Because "navnet $($a.Name) skal være unikt"
+            $byName[$a.Name] = $a
+        }
+        $text = { param($Value) $Value | ConvertTo-Json -Depth 30 -Compress }
+
+        $workflow = (Get-Content -LiteralPath $removalApp -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable).resources[0]
+        $workflow.name | Should -BeExactly 'ProcessGuestRemoval'
+        $triggers = $workflow.properties.definition.triggers
+        $triggers.Count | Should -Be 1
+        $trigger = @($triggers.Values)[0]
+        $trigger.inputs.path | Should -Match "parameters\('guestRemovalsListId'\).*/onnewitems"
+        "$($trigger.conditions[0].expression)" | Should -Be "@equals(triggerBody()?['Status']?['Value'],'Pending')"
+        @($actions | Where-Object { $_.Action.type -eq 'ApiConnection' -and $_.Action.inputs.method -eq 'GET' -and $_.Action.inputs.path -match '/tables/' }) |
+            Should -BeNullOrEmpty -Because 'elementet leses bare av triggeren, og runbooken sammenligner det med listen'
+
+        # The path to the deletion: completed job -> result on the last line -> deleteAccount
+        $base = 'Try/Check_removal_status/Check_if_job_gave_a_result'
+        $delete = $byName['Delete_guest_account']
+        $delete.Path | Should -BeExactly "$base/Check_if_account_can_be_deleted/Delete_guest_account"
+        (& $text $byName['Check_removal_status'].Action.expression) | Should -BeExactly '{"and":[{"equals":["@body(''Remove_Guest_From_Site'')?[''properties'']?[''status'']","Completed"]}]}'
+        (& $text $byName['Check_if_job_gave_a_result'].Action.expression) | Should -BeExactly '{"and":[{"equals":["@startsWith(outputs(''Compose_last_output_line''), ''##RESULT##'')",true]}]}'
+        (& $text $byName['Check_if_account_can_be_deleted'].Action.expression) | Should -BeExactly '{"and":[{"equals":["@outputs(''Parse_removal_result'')?[''deleteAccount'']",true]}]}'
+        @($byName['Check_removal_status'].Action.runAfter['Remove_Guest_From_Site']) | Should -Be @('Succeeded')
+
+        $delete.Action.inputs.method | Should -BeExactly 'DELETE'
+        $delete.Action.inputs.uri | Should -BeExactly "https://graph.microsoft.com/v1.0/users/@{encodeUriComponent(outputs('Parse_removal_result')?['guestId'])}"
+        @($actions | Where-Object { "$($_.Action.inputs.method)" -eq 'DELETE' }).Count | Should -Be 1
+
+        # The marker: only the last line, and only inside the completed job. A refused job can
+        # hold a forged marker in a value the requester wrote.
+        $byName['Compose_last_output_line'].Action.inputs | Should -BeExactly "@trim(last(split(trim(string(body('Get_removal_output'))), decodeUriComponent('%0A'))))"
+        $byName['Parse_removal_result'].Action.inputs | Should -BeExactly "@json(substring(outputs('Compose_last_output_line'), length('##RESULT##')))"
+        foreach ($a in $actions) {
+            $own = @{} + $a.Action
+            foreach ($k in 'actions', 'else', 'description') { $own.Remove($k) }
+            $ownText = & $text $own
+            if ($ownText -match "##RESULT##|Get_removal_output|Compose_last_output_line|Parse_removal_result") {
+                $a.Path | Should -BeLike 'Try/Check_removal_status/*'
+                $a.Path | Should -Not -BeLike 'Try/Check_removal_status/else/*'
+            }
+            if ($ownText -match "body\('Get_removal_output'\)") { $a.Name | Should -BeExactly 'Compose_last_output_line' }
+        }
+
+        # The groups: a failed lookup is unknown groups, and does not stop the removal
+        $byName['Get_guest_groups'].Action.inputs.uri | Should -BeExactly "https://graph.microsoft.com/v1.0/users/@{encodeUriComponent(coalesce(triggerBody()?['GuestUserId'], ''))}/transitiveMemberOf?`$select=id,displayName,groupTypes&`$top=999"
+        "$($byName['Initialize_GuestGroupsBase64_variable'].Action.inputs.variables[0].value)" | Should -Match '"complete":false'
+        $byName['Compose_guest_groups'].Action.inputs.complete | Should -Match "^@and\(.*@odata\.nextLink" -Because 'et uttrykk alene gir en ekte boolean'
+        @($byName['Compose_guest_groups'].Action.runAfter['Get_guest_groups']) | Should -Be @('Succeeded')
+        @($byName['Remove_Guest_From_Site'].Action.runAfter['Set_guest_groups'] | Sort-Object) | Should -Be @('Failed', 'Skipped', 'Succeeded', 'TimedOut')
+
+        # The runbook gets each of its parameters, with what the trigger read
+        $job = $byName['Remove_Guest_From_Site'].Action.inputs
+        $job.queries.runbookName | Should -BeExactly 'RemoveGuestFromSite'
+        $job.queries.wait | Should -BeTrue
+        $passed = $job.body.properties.parameters
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($RunbookPath, [ref]$null, [ref]$null)
+        @($passed.Keys | Sort-Object) | Should -Be @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } | Sort-Object)
+        foreach ($pair in @(@('siteUrl', "triggerBody()?['SiteUrl']"), @('guestUserId', "triggerBody()?['GuestUserId']"), @('scope', "triggerBody()?['RemovalScope']?['Value']"), @('spGroupName', "triggerBody()?['SPGroupName']"), @('requestItemId', "triggerBody()?['ID']"))) {
+            $passed[$pair[0]] | Should -BeExactly "@{$($pair[1])}"
+        }
+        foreach ($name in 'requestsSiteUrl', 'guestRemovalsListId', 'guestRequestsListId', 'guestEntraGroup') { $passed[$name] | Should -BeExactly "[parameters('$name')]" }
+
+        # What the site owner reads
+        $deleted = $byName['Update_item_as_Account_Deleted'].Action.inputs.body
+        $deleted.ResultMessage | Should -BeExactly "@{outputs('Compose_result_message')} Kontoen er slettet. En administrator kan gjenopprette den i 30 dager."
+        (& $text $byName['Check_if_account_was_deleted'].Action.expression) | Should -Match '"@outputs\(''Delete_guest_account''\)\?\[''statusCode''\]",404\]'
+        @($byName['Check_if_account_was_deleted'].Action.runAfter['Delete_guest_account']) | Should -Contain 'Failed'
+        $byName['Update_item_as_Account_Not_Deleted'].Path | Should -BeLike '*/Check_if_account_was_deleted/else/*'
+        $kept = $byName['Update_item_as_Account_Not_Deleted'].Action.inputs.body
+        $kept.Status.Value | Should -BeExactly 'PartiallyRemoved'
+        $kept.ResultMessage | Should -BeExactly "@{outputs('Compose_result_message')} Kontoen ble ikke slettet. Prøv igjen, eller kontakt administrator."
+        $byName['Update_item_as_Runbook_Failed'].Path | Should -BeExactly 'Try/Check_removal_status/else/Update_item_as_Runbook_Failed'
+        foreach ($name in 'Update_item_as_Runbook_Failed', 'Update_item_as_No_Result', 'Update_item_as_Failed') { $byName[$name].Action.inputs.body.Status.Value | Should -BeExactly 'Failed' }
+        @($byName['Catch'].Action.runAfter['Try']) | Should -Be @('Failed', 'TimedOut')
+    }
+
+    It 'STAT-GUEST-15: deploy.ps1 og Test-Installation.ps1 har med listen, runbooken og Logic Appen for fjerning' {
+        Get-Content -LiteralPath (Join-Path $source 'ARMTemplates' 'runbooks.bicep') -Raw -Encoding utf8 | Should -Match "name: 'RemoveGuestFromSite'"
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($deploy, [ref]$null, [ref]$null)
+        $loops = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.ForEachStatementAst] -and $n.Condition.Extent.Text -match "'AddGuestToSite'" }, $true))
+        $loops.Count | Should -Be 2
+        foreach ($loop in $loops) { $loop.Condition.Extent.Text | Should -Match "'RemoveGuestFromSite'" }
+
+        $installed = & {
+            . ([scriptblock]::Create((Get-BpScriptText -Path $testInstallation -Variable 'requestSettingsListName', 'expectedLists', 'repoRunbooks', 'expectedLogicApps')))
+            @{ Lists = $expectedLists; Runbooks = $repoRunbooks; LogicApps = $expectedLogicApps }
+        }
+        $installed.Lists | Should -Contain 'Guest Removals'
+        $installed.Runbooks | Should -Contain 'RemoveGuestFromSite'
+        $installed.LogicApps | Should -Contain 'ProcessGuestRemoval'
+
+        # The id is read wherever the id of Guest Requests is
+        $sets = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$global:guestRequestsListId' -and $n.Right.Extent.Text -ne '$null' }, $true))
+        $sets.Count | Should -Be 3
+        foreach ($set in $sets) {
+            $block = @($set.Parent.Statements)
+            $block[$block.IndexOf($set) + 1].Extent.Text | Should -BeExactly 'ReadGuestRemovalsListId'
+        }
+
+        # With and without the site step, and after the service account has its access
+        $if = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -eq '-not $SkipSharepointSite' -and $n.Extent.Text -match 'ConfigureSharePointSite' }, $true)
+        foreach ($block in $if.Clauses[0].Item2, $if.ElseClause) {
+            $calls = @($block.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+            $calls | Should -Contain 'EnsureGuestRemovalsPermissions'
+            $calls.IndexOf('EnsureGuestRemovalsPermissions') | Should -BeGreaterThan $calls.IndexOf('GrantServiceAccountAccess')
+        }
+
+        # Without the list, only ProcessGuestRemoval is skipped
+        $run = {
+            param($ListId)
+            function Write-Host { }
+            function RecordAzResult { }
+            function RecordDeployStatus($Component, $Status, $Detail) { $script:recorded += "$Status $Component $Detail" }
+            function az { $script:azCalls += , $args }
+            $script:azCalls = @(); $script:recorded = @()
+            $global:guestRemovalsListId = $ListId
+            . ([scriptblock]::Create((Get-BpScriptText -Path $deploy -Function 'DeployLogicApps')))
+            DeployLogicApps
+            [pscustomobject]@{ Calls = $script:azCalls; Recorded = $script:recorded }
+        }
+        try {
+            $with = & $run 'a-list-id'
+            $without = & $run $null
+        }
+        finally { Remove-Variable -Name guestRemovalsListId -Scope Global -ErrorAction SilentlyContinue }
+        $with.Calls.Count | Should -Be $installed.LogicApps.Count
+        $with.Recorded | Should -BeNullOrEmpty
+        $without.Calls.Count | Should -Be ($with.Calls.Count - 1)
+        @($without.Calls | Where-Object { "$_" -match 'processguestremoval' }) | Should -BeNullOrEmpty
+        $without.Recorded.Count | Should -Be 1
+        $without.Recorded[0] | Should -Match '^WARNING .*ProcessGuestRemoval.*-Upgrade'
+
+        # The template gets all its parameters, and no others: az stops on an unknown one
+        $call = @($with.Calls | Where-Object { "$_" -match 'processguestremoval' })[0]
+        $given = @($call | Where-Object { "$_" -match '^(\w+)=' } | ForEach-Object { ("$_" -split '=')[0] } | Sort-Object)
+        $template = Get-Content -LiteralPath $removalApp -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+        $given | Should -Be @($template.parameters.Keys | Sort-Object)
+        $call | Should -Contain 'guestRemovalsListId=a-list-id'
+    }
+
+    It 'STAT-GUEST-16: brukerne kan legge til fjerninger, men ikke endre dem, og en ny kjøring gir ingen mer tilgang' {
+        $ensure = Get-BpScriptText -Path $deploy -Function 'EnsureGuestRemovalsPermissions'
+        # Runs $Setup and then the function. With $Between: that, and the function once more
+        $run = {
+            param([scriptblock]$Setup = {}, [scriptblock]$Between)
+            . $permissionFakes
+            . ([scriptblock]::Create($ensure))
+            . $Setup
+            EnsureGuestRemovalsPermissions
+            if ($Between) {
+                . $Between
+                $Site.Writes.Clear()
+                EnsureGuestRemovalsPermissions
+            }
+            [pscustomobject]@{ Access = $Site.Access['Guest Removals']; Writes = @($Site.Writes); Status = $script:Reported.Status; Detail = $script:Reported.Detail; Level = @($Site.Roles | Where-Object Name -eq $addOnly) }
+        }
+        $only = 'Legg til uten å endre'
+
+        $first = & $run
+        $first.Status | Should -Be 'OK' -Because $first.Detail
+        @($first.Level[0].BasePermissions.Names | Sort-Object) | Should -Be @('AddListItems', 'ViewListItems')
+        $first.Access['Eiere'] | Should -Be @('Full kontroll')
+        $first.Access['Medlemmer'] | Should -Be @('Rediger')
+        $first.Access['Besøkende'] | Should -Be @('Lese')
+        $first.Access['Alle ansatte'] | Should -Be @($only)
+        # Everyone who can invite can remove, also those with access only to Guest Requests
+        $first.Access['Bestillingsportalen-bestillere'] | Should -Be @('Lese', $only)
+        $first.Access['kari@contoso.com'] | Should -Be @($only)
+        $first.Access['Portaldrift'] | Should -Be @($only)
+
+        $second = & $run -Between {}
+        $second.Writes | Should -BeNullOrEmpty
+        $second.Status | Should -Be 'OK' -Because $second.Detail
+
+        # An administrator's tightening stays, and the run says who cannot remove guests
+        $tightened = & $run -Between { $Site.Access['Guest Removals'].Remove('Alle ansatte'); $Site.Access['Guest Removals']['Bestillingsportalen-bestillere'] = @('Lese') }
+        $tightened.Writes | Should -BeNullOrEmpty
+        $tightened.Status | Should -Be 'WARNING'
+        $tightened.Detail | Should -Match 'Alle ansatte'
+        $tightened.Detail | Should -Match 'Bestillingsportalen-bestillere'
+
+        $loosened = & $run -Between { $Site.Access['Guest Removals']['Alle ansatte'] = @('Bidra') }
+        $loosened.Writes | Should -Be @("add Alle ansatte $only", 'remove Alle ansatte Bidra')
+
+        # The account the Logic App writes with: untouched as site collection admin, and
+        # otherwise with Edit, because WriteSecurity 2 stops Contribute on others' items
+        $notAdmin = & $run -Setup { $Site.Admins = @(); $Site.Access.Web[$serviceAccount] = @('Bidra') }
+        $notAdmin.Access['svc@contoso.com'] | Should -Be @('Bidra', 'Rediger')
+        (& $run -Setup { $Site.Admins = @() } -Between {}).Writes | Should -BeNullOrEmpty
+        (& $run -Setup { $script:serviceAccountDeferred = $true; $Site.Admins = @() }).Access.Contains('svc@contoso.com') | Should -BeFalse
+
+        # Failures are warnings, and never leave a user without access
+        $noAdd = & $run -Setup { $Site.FailOn = 'add Alle ansatte*' }
+        $noAdd.Status | Should -Be 'WARNING'
+        $noAdd.Access['Alle ansatte'] | Should -Be @('Bidra')
+        $noAdd.Access['kari@contoso.com'] | Should -Be @($only)
+        $noBreak = & $run -Setup { $Site.FailOn = 'break*' }
+        $noBreak.Status | Should -Be 'WARNING'
+        $noBreak.Access | Should -BeNullOrEmpty
+        $wrongLevel = & $run -Setup { $Site.Roles.Add((New-FakeRole $addOnly 'None' @('AddListItems', 'EditListItems'))) }
+        $wrongLevel.Status | Should -Be 'WARNING'
+        $wrongLevel.Writes | Should -BeNullOrEmpty
+        $noList = & $run -Setup { $Site.Lists = @('Guest Requests') }
+        $noList.Status | Should -Be 'SKIPPED'
+        $noList.Writes | Should -BeNullOrEmpty
+    }
+
+    It 'STAT-GUEST-17: Test-Installation.ps1 sier fra når brukerne kan endre loggen over fjernede gjester' {
+        $ensure = Get-BpScriptText -Path $deploy -Function 'EnsureGuestRemovalsPermissions'
+        $check = Get-BpScriptText -Path $testInstallation -Function 'CheckGuestRemovalsPermissions'
+        $run = {
+            param([scriptblock]$After = {})
+            . $permissionFakes
+            . ([scriptblock]::Create($ensure))
+            . ([scriptblock]::Create($check))
+            EnsureGuestRemovalsPermissions
+            . $After
+            $Site.Writes.Clear()
+            CheckGuestRemovalsPermissions
+            $Site.Writes | Should -BeNullOrEmpty
+            $script:Reported
+        }
+        $ok = & $run
+        $ok.Status | Should -Be 'OK' -Because $ok.Detail
+        (& $run { $Site.Access['Guest Removals'][$serviceAccount] = @('Rediger') }).Status | Should -Be 'OK'
+        foreach ($level in 'Bidra', 'Rediger', 'Full kontroll') {
+            $found = & $run { $Site.Access['Guest Removals']['Bestillingsportalen-bestillere'] += $level }
+            $found.Status | Should -Be 'MISSING'
+            $found.Detail | Should -Match "Bestillingsportalen-bestillere.*$level"
+        }
+        (& $run { $Site.Access['Guest Removals']['Alle ansatte'] = @('Bidra') }).Status | Should -Be 'MISSING'
+        (& $run { $Site.Access['Guest Removals'] = $null }).Status | Should -Be 'MISSING'
+        (& $run { $Site.Access['Guest Removals']['Bestillingsportalen-bestillere'] = @('Lese') }).Status | Should -Be 'WARNING'
+        (& $run { $Site.Lists = @('Guest Requests') }).Status | Should -Be 'SKIPPED'
     }
 }

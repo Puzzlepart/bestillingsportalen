@@ -1,0 +1,567 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "resourceGroupName": {
+            "defaultValue": "",
+            "type": "string"
+        },
+        "subscriptionId": {
+            "defaultValue": "",
+            "type": "string"
+        },
+        "location": {
+            "defaultValue": "",
+            "type": "string"
+        },
+        "requestsSiteUrl": {
+            "defaultValue": "",
+            "type": "string"
+        },
+        "guestRemovalsListId": {
+            "defaultValue": "",
+            "type": "string"
+        },
+        "guestRequestsListId": {
+            "defaultValue": "",
+            "type": "string",
+            "metadata": {
+                "description": "The runbook reads the guest's other sites, and who made the account, from this list."
+            }
+        },
+        "automationAccountName": {
+            "defaultValue": "",
+            "type": "string"
+        },
+        "uamiName": {
+            "defaultValue": "",
+            "type": "string"
+        },
+        "guestEntraGroup": {
+            "defaultValue": "",
+            "type": "string",
+            "metadata": {
+                "description": "Optional: object id or display name of the Entra ID group all invited guests are in (empty = no such group). Passed through to the RemoveGuestFromSite runbook."
+            }
+        }
+    },
+    "variables": {
+        "Singlequote": "'",
+        "uamiId": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('uamiName'))]"
+    },
+    "resources": [
+        {
+            "comments": "Logic app that processes Guest Removals list items: runs the RemoveGuestFromSite runbook, and deletes the guest account only when the runbook answers deleteAccount = true",
+            "type": "Microsoft.Logic/workflows",
+            "apiVersion": "2017-07-01",
+            "name": "ProcessGuestRemoval",
+            "location": "[parameters('location')]",
+            "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                    "[variables('uamiId')]": {}
+                }
+            },
+            "properties": {
+                "state": "Enabled",
+                "definition": {
+                    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+                    "contentVersion": "1.0.0.0",
+                    "parameters": {
+                        "$connections": {
+                            "defaultValue": {},
+                            "type": "Object"
+                        }
+                    },
+                    "triggers": {
+                        "When_an_item_is_created": {
+                            "recurrence": {
+                                "frequency": "Minute",
+                                "interval": 1
+                            },
+                            "evaluatedRecurrence": {
+                                "frequency": "Minute",
+                                "interval": 1
+                            },
+                            "splitOn": "@triggerBody()?['value']",
+                            "type": "ApiConnection",
+                            "inputs": {
+                                "host": {
+                                    "connection": {
+                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                    }
+                                },
+                                "method": "GET",
+                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRemovalsListId'),variables('singlequote'),'))}/onnewitems')]"
+                            },
+                            "conditions": [
+                                {
+                                    "expression": "@equals(triggerBody()?['Status']?['Value'],'Pending')"
+                                }
+                            ]
+                        }
+                    },
+                    "actions": {
+                        "Initialize_GuestGroupsBase64_variable": {
+                            "runAfter": {},
+                            "type": "InitializeVariable",
+                            "description": "Starts as unknown groups, so a failed lookup never looks like a guest without groups.",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "GuestGroupsBase64",
+                                        "type": "String",
+                                        "value": "@{base64('{\"complete\":false,\"groups\":[]}')}"
+                                    }
+                                ]
+                            }
+                        },
+                        "Try": {
+                            "runAfter": {
+                                "Initialize_GuestGroupsBase64_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "Scope",
+                            "actions": {
+                                "Get_guest_groups": {
+                                    "runAfter": {},
+                                    "type": "Http",
+                                    "description": "The groups the guest is in, also through another group. A failure does not stop the removal: GuestGroupsBase64 then still says that the groups are unknown, and the runbook keeps the shared guest group and the account.",
+                                    "inputs": {
+                                        "authentication": {
+                                            "audience": "https://graph.microsoft.com",
+                                            "identity": "[variables('uamiId')]",
+                                            "type": "ManagedServiceIdentity"
+                                        },
+                                        "method": "GET",
+                                        "uri": "https://graph.microsoft.com/v1.0/users/@{encodeUriComponent(coalesce(triggerBody()?['GuestUserId'], ''))}/transitiveMemberOf?$select=id,displayName,groupTypes&$top=999"
+                                    }
+                                },
+                                "Compose_guest_groups": {
+                                    "runAfter": {
+                                        "Get_guest_groups": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "Compose",
+                                    "description": "complete is true only when Graph gave a list and there are no more pages.",
+                                    "inputs": {
+                                        "complete": "@and(not(equals(body('Get_guest_groups')?['value'], null)), empty(body('Get_guest_groups')?['@odata.nextLink']))",
+                                        "groups": "@body('Get_guest_groups')?['value']"
+                                    }
+                                },
+                                "Set_guest_groups": {
+                                    "runAfter": {
+                                        "Compose_guest_groups": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "SetVariable",
+                                    "inputs": {
+                                        "name": "GuestGroupsBase64",
+                                        "value": "@{base64(string(outputs('Compose_guest_groups')))}"
+                                    }
+                                },
+                                "Remove_Guest_From_Site": {
+                                    "runAfter": {
+                                        "Set_guest_groups": [
+                                            "Succeeded",
+                                            "Failed",
+                                            "Skipped",
+                                            "TimedOut"
+                                        ]
+                                    },
+                                    "type": "ApiConnection",
+                                    "description": "Passes on what the trigger read. The runbook reads the item itself and refuses when it has changed since.",
+                                    "inputs": {
+                                        "host": {
+                                            "connection": {
+                                                "name": "@parameters('$connections')['azureautomation']['connectionId']"
+                                            }
+                                        },
+                                        "method": "PUT",
+                                        "path": "[concat('/subscriptions/@{encodeURIComponent(''',parameters('subscriptionId'),''')}/resourceGroups/@{encodeURIComponent(''',parameters('resourceGroupName'),''')}/providers/Microsoft.Automation/automationAccounts/@{encodeURIComponent(''',parameters('automationAccountName'),''')}/jobs')]",
+                                        "queries": {
+                                            "runbookName": "RemoveGuestFromSite",
+                                            "wait": true,
+                                            "x-ms-api-version": "2015-10-31"
+                                        },
+                                        "body": {
+                                            "properties": {
+                                                "parameters": {
+                                                    "siteUrl": "@{triggerBody()?['SiteUrl']}",
+                                                    "guestUserId": "@{triggerBody()?['GuestUserId']}",
+                                                    "scope": "@{triggerBody()?['RemovalScope']?['Value']}",
+                                                    "spGroupName": "@{triggerBody()?['SPGroupName']}",
+                                                    "requestsSiteUrl": "[parameters('requestsSiteUrl')]",
+                                                    "guestRemovalsListId": "[parameters('guestRemovalsListId')]",
+                                                    "guestRequestsListId": "[parameters('guestRequestsListId')]",
+                                                    "requestItemId": "@{triggerBody()?['ID']}",
+                                                    "guestEntraGroup": "[parameters('guestEntraGroup')]",
+                                                    "guestGroupsBase64": "@{variables('GuestGroupsBase64')}"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "Check_removal_status": {
+                                    "runAfter": {
+                                        "Remove_Guest_From_Site": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "If",
+                                    "description": "Only the output of a completed job is read. The runbook throws when it refuses a request, so a failed, stopped or suspended job never gives a result and never deletes an account.",
+                                    "expression": {
+                                        "and": [
+                                            {
+                                                "equals": [
+                                                    "@body('Remove_Guest_From_Site')?['properties']?['status']",
+                                                    "Completed"
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    "actions": {
+                                        "Get_removal_output": {
+                                            "runAfter": {},
+                                            "type": "ApiConnection",
+                                            "inputs": {
+                                                "host": {
+                                                    "connection": {
+                                                        "name": "@parameters('$connections')['azureautomation']['connectionId']"
+                                                    }
+                                                },
+                                                "method": "get",
+                                                "path": "[concat('/subscriptions/@{encodeURIComponent(''',parameters('subscriptionId'),''')}/resourceGroups/@{encodeURIComponent(''',parameters('resourceGroupName'),''')}/providers/Microsoft.Automation/automationAccounts/@{encodeURIComponent(''',parameters('automationAccountName'),''')}/jobs/@{encodeURIComponent(body(''Remove_Guest_From_Site'')?[''properties'']?[''jobId''])}/output')]",
+                                                "queries": {
+                                                    "x-ms-api-version": "2015-10-31"
+                                                }
+                                            }
+                                        },
+                                        "Compose_last_output_line": {
+                                            "runAfter": {
+                                                "Get_removal_output": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "Compose",
+                                            "description": "The runbook logs values the requester wrote, so the output can hold a forged '##RESULT##'. The runbook's own result is always the last line of a completed job, and no other line is read.",
+                                            "inputs": "@trim(last(split(trim(string(body('Get_removal_output'))), decodeUriComponent('%0A'))))"
+                                        },
+                                        "Check_if_job_gave_a_result": {
+                                            "runAfter": {
+                                                "Compose_last_output_line": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "If",
+                                            "expression": {
+                                                "and": [
+                                                    {
+                                                        "equals": [
+                                                            "@startsWith(outputs('Compose_last_output_line'), '##RESULT##')",
+                                                            true
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            "actions": {
+                                                "Parse_removal_result": {
+                                                    "runAfter": {},
+                                                    "type": "Compose",
+                                                    "inputs": "@json(substring(outputs('Compose_last_output_line'), length('##RESULT##')))"
+                                                },
+                                                "Filter_remaining_not_in_message": {
+                                                    "runAfter": {
+                                                        "Parse_removal_result": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "Query",
+                                                    "inputs": {
+                                                        "from": "@coalesce(outputs('Parse_removal_result')?['remaining'], json('[]'))",
+                                                        "where": "@not(contains(coalesce(outputs('Parse_removal_result')?['message'], ''), item()))"
+                                                    }
+                                                },
+                                                "Compose_result_message": {
+                                                    "runAfter": {
+                                                        "Filter_remaining_not_in_message": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "Compose",
+                                                    "description": "The runbook's message, and what remains when the message does not already say it. 'Kontakt administrator.' stays last: the web part looks for it there, and then offers no retry.",
+                                                    "inputs": "@trim(replace(concat(trim(replace(coalesce(outputs('Parse_removal_result')?['message'], ''), 'Kontakt administrator.', '')), ' ', join(body('Filter_remaining_not_in_message'), ' '), if(endsWith(coalesce(outputs('Parse_removal_result')?['message'], ''), 'Kontakt administrator.'), ' Kontakt administrator.', '')), '  ', ' '))"
+                                                },
+                                                "Check_if_account_can_be_deleted": {
+                                                    "runAfter": {
+                                                        "Compose_result_message": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "If",
+                                                    "description": "Only deleteAccount = true from the runbook leads to a deletion.",
+                                                    "expression": {
+                                                        "and": [
+                                                            {
+                                                                "equals": [
+                                                                    "@outputs('Parse_removal_result')?['deleteAccount']",
+                                                                    true
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    "actions": {
+                                                        "Delete_guest_account": {
+                                                            "runAfter": {},
+                                                            "type": "Http",
+                                                            "description": "The only action that deletes anything in Entra ID. The id is the one the runbook checked and answered with, never a value from the list item.",
+                                                            "inputs": {
+                                                                "authentication": {
+                                                                    "audience": "https://graph.microsoft.com",
+                                                                    "identity": "[variables('uamiId')]",
+                                                                    "type": "ManagedServiceIdentity"
+                                                                },
+                                                                "method": "DELETE",
+                                                                "uri": "https://graph.microsoft.com/v1.0/users/@{encodeUriComponent(outputs('Parse_removal_result')?['guestId'])}"
+                                                            }
+                                                        },
+                                                        "Check_if_account_was_deleted": {
+                                                            "runAfter": {
+                                                                "Delete_guest_account": [
+                                                                    "Succeeded",
+                                                                    "Failed",
+                                                                    "Skipped",
+                                                                    "TimedOut"
+                                                                ]
+                                                            },
+                                                            "type": "If",
+                                                            "description": "404 means that the account is already gone, for example when a retry follows a call that did succeed.",
+                                                            "expression": {
+                                                                "or": [
+                                                                    {
+                                                                        "equals": [
+                                                                            "@actions('Delete_guest_account')?['status']",
+                                                                            "Succeeded"
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "equals": [
+                                                                            "@outputs('Delete_guest_account')?['statusCode']",
+                                                                            404
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            "actions": {
+                                                                "Update_item_as_Account_Deleted": {
+                                                                    "runAfter": {},
+                                                                    "type": "ApiConnection",
+                                                                    "inputs": {
+                                                                        "host": {
+                                                                            "connection": {
+                                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                            }
+                                                                        },
+                                                                        "method": "PATCH",
+                                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRemovalsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                                        "body": {
+                                                                            "Title": "@triggerBody()?['Title']",
+                                                                            "Status": {
+                                                                                "Value": "@{outputs('Parse_removal_result')?['status']}"
+                                                                            },
+                                                                            "ResultMessage": "@{outputs('Compose_result_message')} Kontoen er slettet. En administrator kan gjenopprette den i 30 dager."
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            "else": {
+                                                                "actions": {
+                                                                    "Update_item_as_Account_Not_Deleted": {
+                                                                        "runAfter": {},
+                                                                        "type": "ApiConnection",
+                                                                        "inputs": {
+                                                                            "host": {
+                                                                                "connection": {
+                                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                                }
+                                                                            },
+                                                                            "method": "PATCH",
+                                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRemovalsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                                            "body": {
+                                                                                "Title": "@triggerBody()?['Title']",
+                                                                                "Status": {
+                                                                                    "Value": "PartiallyRemoved"
+                                                                                },
+                                                                                "ResultMessage": "@{outputs('Compose_result_message')} Kontoen ble ikke slettet. Prøv igjen, eller kontakt administrator."
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    "else": {
+                                                        "actions": {
+                                                            "Update_item_with_result": {
+                                                                "runAfter": {},
+                                                                "type": "ApiConnection",
+                                                                "inputs": {
+                                                                    "host": {
+                                                                        "connection": {
+                                                                            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                        }
+                                                                    },
+                                                                    "method": "PATCH",
+                                                                    "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRemovalsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                                    "body": {
+                                                                        "Title": "@triggerBody()?['Title']",
+                                                                        "Status": {
+                                                                            "Value": "@{outputs('Parse_removal_result')?['status']}"
+                                                                        },
+                                                                        "ResultMessage": "@{outputs('Compose_result_message')}"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "else": {
+                                                "actions": {
+                                                    "Update_item_as_No_Result": {
+                                                        "runAfter": {},
+                                                        "type": "ApiConnection",
+                                                        "inputs": {
+                                                            "host": {
+                                                                "connection": {
+                                                                    "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                                }
+                                                            },
+                                                            "method": "PATCH",
+                                                            "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRemovalsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                            "body": {
+                                                                "Title": "@triggerBody()?['Title']",
+                                                                "Status": {
+                                                                    "Value": "Failed"
+                                                                },
+                                                                "ResultMessage": "Fjerningen ga ikke noe resultat. Gjesten kan fortsatt ha tilgang. Prøv igjen, eller kontakt administrator."
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "else": {
+                                        "actions": {
+                                            "Update_item_as_Runbook_Failed": {
+                                                "runAfter": {},
+                                                "type": "ApiConnection",
+                                                "inputs": {
+                                                    "host": {
+                                                        "connection": {
+                                                            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                        }
+                                                    },
+                                                    "method": "PATCH",
+                                                    "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRemovalsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                    "body": {
+                                                        "Title": "@triggerBody()?['Title']",
+                                                        "Status": {
+                                                            "Value": "Failed"
+                                                        },
+                                                        "ResultMessage": "@{coalesce(body('Remove_Guest_From_Site')?['properties']?['exception'], concat('Fjerningen stoppet uten feilmelding (jobbstatus: ', coalesce(body('Remove_Guest_From_Site')?['properties']?['status'], 'ukjent'), ').'))}"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "Catch": {
+                            "runAfter": {
+                                "Try": [
+                                    "Failed",
+                                    "TimedOut"
+                                ]
+                            },
+                            "type": "Scope",
+                            "actions": {
+                                "Filter_failed_actions": {
+                                    "runAfter": {},
+                                    "type": "Query",
+                                    "description": "Get_guest_groups can fail without stopping the run, so it is never the reason.",
+                                    "inputs": {
+                                        "from": "@result('Try')",
+                                        "where": "@and(equals(item()?['status'], 'Failed'), not(equals(item()?['name'], 'Get_guest_groups')))"
+                                    }
+                                },
+                                "Compose_error_message": {
+                                    "runAfter": {
+                                        "Filter_failed_actions": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "Compose",
+                                    "inputs": "@{coalesce(first(body('Filter_failed_actions'))?['error']?['message'], first(body('Filter_failed_actions'))?['code'], 'Unknown error')}"
+                                },
+                                "Update_item_as_Failed": {
+                                    "runAfter": {
+                                        "Compose_error_message": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "ApiConnection",
+                                    "inputs": {
+                                        "host": {
+                                            "connection": {
+                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                            }
+                                        },
+                                        "method": "PATCH",
+                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRemovalsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                        "body": {
+                                            "Title": "@triggerBody()?['Title']",
+                                            "Status": {
+                                                "Value": "Failed"
+                                            },
+                                            "ResultMessage": "@{outputs('Compose_error_message')}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "outputs": {}
+                },
+                "parameters": {
+                    "$connections": {
+                        "value": {
+                            "sharepointonline": {
+                                "connectionId": "[concat('/subscriptions/',parameters('subscriptionId'),'/resourceGroups/',parameters('resourceGroupName'),'/providers/Microsoft.Web/connections/bestillingsportalen-spo')]",
+                                "connectionName": "bestillingsportalen-spo",
+                                "id": "[concat('/subscriptions/',parameters('subscriptionId'),'/providers/Microsoft.Web/locations/',parameters('location'),'/managedApis/sharepointonline')]"
+                            },
+                            "azureautomation": {
+                                "connectionId": "[concat('/subscriptions/',parameters('subscriptionId'),'/resourceGroups/',parameters('resourceGroupName'),'/providers/Microsoft.Web/connections/bestillingsportalen-automation')]",
+                                "connectionName": "bestillingsportalen-automation",
+                                "connectionProperties": {
+                                    "authentication": {
+                                        "type": "ManagedServiceIdentity",
+                                        "identity": "[variables('uamiId')]"
+                                    }
+                                },
+                                "id": "[concat('/subscriptions/',parameters('subscriptionId'),'/providers/Microsoft.Web/locations/',parameters('location'),'/managedApis/azureautomation')]"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ],
+    "outputs": {}
+}
