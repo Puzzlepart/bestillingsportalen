@@ -1,0 +1,15 @@
+{
+  "extends": "@microsoft/spfx-web-build-rig/profiles/default/config/jest.config.json",
+
+  // The rig matches "<rootDir>/lib-commonjs/**/*.test.js". On Windows, Jest turns the
+  // backslashes in <rootDir> into "/" except in front of characters such as ".", so a folder
+  // that starts with a dot (for example .claude\worktrees\...) breaks the glob and Jest finds
+  // no tests. "roots" still limits the search to <rootDir>/lib-commonjs, so this glob does
+  // not reach node_modules or release.
+  "testMatch": ["**/lib-commonjs/**/*.test.js"],
+
+  // Heft always runs Jest with passWithNoTests, so a run that finds no tests is green.
+  // This reporter fails the run instead. It is added after the rig's reporters.
+  "$reporters.inheritanceType": "append",
+  "reporters": ["<configDir>/jest-require-tests-reporter.js"]
+}
