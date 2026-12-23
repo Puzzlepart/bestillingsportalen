@@ -54,4 +54,18 @@
 
     # Hvor lenge en bestilling får bruke før testen gir opp
     OrderTimeoutMinutes       = 40
+
+    # --- Bare for nivået Guests ---
+    # To vanlige brukere (brukernavn i Entra ID) som kan bestille, men ikke er administrator av
+    # Bestillingsportalen. Testene ber deg logge inn som begge.
+    Owner1                    = 'eier1@contoso.com'
+    Owner2                    = 'eier2@contoso.com'
+
+    # Adressene til nye testgjester, med {0} foran @. Testene setter inn kjørings-ID og et navn.
+    # Entra ID avviser adresser med +. Bruk et domene utenfor tenanten som dere har kontroll over.
+    GuestAddressPattern       = 'navn-{0}@example.com'
+
+    # En gjest som finnes i tenanten fra før, og som kan mistes. Aldri en konto noen bruker.
+    # Tom: tilfellene som trenger den, hoppes over.
+    ExistingGuestAddress      = ''
 }

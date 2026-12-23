@@ -283,6 +283,7 @@ $hubSitesListName = "Hub Sites"
 $teamsTemplatesListName = "Teams Templates"
 $ipLabelsListName = "IP Labels"
 $guestRequestsListName = "Guest Requests"
+$guestRemovalsListName = "Guest Removals"
 
 #  Folder names
 $provRequestsFolderName = "Provisioning Request"
@@ -337,6 +338,7 @@ $global:teamsTemplatesListId = $null
 $global:teamsAppManualUploadZip = $null
 $script:teamsAppPublishScope = $null # Set by CheckTeamsAppPublish: $true, $false, or $null when unknown
 $global:guestRequestsListId = $null
+$global:guestRemovalsListId = $null # Stays $null when the site has no such list yet, see DeployLogicApps
 $global:uamiPrincipalId = $null
 $global:tenantUrl = $null
 $global:upgrade = $false
@@ -889,6 +891,7 @@ function ConfigureSharePointSite {
             $context.Load($guestRequestsList)
             $context.ExecuteQuery()
             $global:guestRequestsListId = $guestRequestsList.Id
+            ReadGuestRemovalsListId
 
             Write-Host "Finished site configuration (existing list content preserved)" -ForegroundColor Green
             return
@@ -1036,6 +1039,7 @@ function ConfigureSharePointSite {
         $context.Load($guestRequestsList)
         $context.ExecuteQuery()
         $global:guestRequestsListId = $guestRequestsList.Id
+        ReadGuestRemovalsListId
 
         Write-Host "Finished configuring site" -ForegroundColor Green
 
@@ -1109,6 +1113,173 @@ function EnsureGuestRequestsItemSecurity {
         Write-Host "WARN: Could not set item-level permissions on Guest Requests ($(($_.Exception.Message -split "`r?`n")[0]))." -ForegroundColor Yellow
         RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "Set it by hand: Guest Requests > List settings > Advanced settings > Create and Edit access = 'Create items and edit items that were created by the user'. ($(($_.Exception.Message -split "`r?`n")[0]))"
     }
+}
+
+# Guest Removals comes with the PnP template, so an installation from before it has no such
+# list until the template is applied. That must not stop an upgrade: DeployLogicApps skips
+# ProcessGuestRemoval when there is no id.
+function ReadGuestRemovalsListId {
+    $list = Get-PnPList -Identity $guestRemovalsListName
+    $global:guestRemovalsListId = if ($list) { "$($list.Id)" } else { $null }
+}
+
+# Guest Removals is the log of who removed which guest, so users may add items but not
+# change or delete them. The list gets its own permissions, with the site's copied, and
+# everyone except the site's owners and members gets a level that is Read plus Add Items
+# where they had Contribute or Edit. Everyone who can add items to Guest Requests can then
+# add a removal too.
+#
+# Users without access to Guest Removals get it only in the run that breaks the
+# inheritance, or in a later one when that run failed before anybody got the level. Once
+# somebody has it, a missing access can be an administrator's choice, so later runs only
+# take rights away and name those who cannot add a removal. A second run on a list that
+# is right only reads.
+#
+# The Logic App writes the result as the service account (the bestillingsportalen-spo
+# connection). GrantServiceAccountAccess makes it site collection admin, and no list
+# permission can take that away. When it is not admin, it gets Edit on the list: the list
+# has WriteSecurity 2, and Contribute does not write to items made by others.
+#
+# A failure is a warning, as in EnsureGuestRequestsItemSecurity. Runs after
+# EnsureRequestersGroup and GrantServiceAccountAccess. Expects the default PnP connection
+# on the site.
+function EnsureGuestRemovalsPermissions {
+    $componentName = "Guest Removals: users add items but do not change them"
+    $levelName = 'Legg til uten å endre'
+    $byHand = "Set it by hand: give the Guest Removals list its own permissions, and give the users the level '$levelName' (Read plus Add Items) instead of Contribute"
+
+    # Who has which permission levels on a list or a site
+    function ReadAccess($Securable) {
+        # Get-PnPProperty returns the collection as one object: foreach enumerates it, @() would not
+        $assignments = Get-PnPProperty -ClientObject $Securable -Property RoleAssignments -ErrorAction Stop
+        foreach ($assignment in $assignments) {
+            Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -ErrorAction Stop | Out-Null
+            [pscustomobject]@{ Member = $assignment.Member; Roles = @($assignment.RoleDefinitionBindings) }
+        }
+    }
+    function CanAdd($Roles) { return @($Roles | Where-Object { $_.BasePermissions.Has('AddListItems') }).Count -gt 0 }
+    function SetAccess($Member, [hashtable]$Change) {
+        $who = if ("$($Member.PrincipalType)" -eq 'SharePointGroup') { @{ Group = $Member.Title } } else { @{ User = $Member.LoginName } }
+        Set-PnPListPermission -Identity $guestRemovalsListName @who @Change -ErrorAction Stop | Out-Null
+    }
+
+    try {
+        $list = Get-PnPList -Identity $guestRemovalsListName -Includes HasUniqueRoleAssignments -ErrorAction Stop
+        if ($null -eq $list) {
+            RecordDeployStatus -Component $componentName -Status 'SKIPPED' -Detail "The list '$guestRemovalsListName' does not exist. An ordinary run of deploy.ps1 -Upgrade makes it"
+            return
+        }
+
+        # Everything that can be read or made first, so that little can fail once the
+        # inheritance is broken
+        $ownerGroupId = (Get-PnPGroup -AssociatedOwnerGroup -ErrorAction Stop).Id
+        $memberGroupId = (Get-PnPGroup -AssociatedMemberGroup -ErrorAction Stop).Id
+        $siteGroupIds = @($ownerGroupId, $memberGroupId)
+
+        $upn = if ($script:serviceAccountDeferred) { '' } else { "$($parameters.serviceAccountUPN.Value)" }
+        $isServiceAccount = { param($Member) $upn -and ("$($Member.LoginName)" -split '\|')[-1] -eq $upn }
+
+        $roles = @(Get-PnPRoleDefinition -ErrorAction Stop)
+        $done = @()
+        $level = $roles | Where-Object { $_.Name -eq $levelName } | Select-Object -First 1
+        $read = $roles | Where-Object { "$($_.RoleTypeKind)" -eq 'Reader' } | Select-Object -First 1
+        if (-not $read) { throw "the site has no Read permission level" }
+        if (-not $level) {
+            Add-PnPRoleDefinition -RoleName $levelName -Clone $read.Name -Include AddListItems -Description 'Lese, og legge til elementer uten å kunne endre eller slette dem. Brukes på listen Guest Removals.' -ErrorAction Stop | Out-Null
+            $done += "made the permission level '$levelName'"
+            $level = @(Get-PnPRoleDefinition -ErrorAction Stop) | Where-Object { $_.Name -eq $levelName } | Select-Object -First 1
+        }
+        if (-not $level -or -not $level.BasePermissions.Has('AddListItems') -or $level.BasePermissions.Has('EditListItems') -or $level.BasePermissions.Has('DeleteListItems')) {
+            throw "the permission level '$levelName' is not Read plus Add Items"
+        }
+
+        $requestsList = Get-PnPList -Identity $guestRequestsListName -Includes HasUniqueRoleAssignments -ErrorAction Stop
+        if ($null -eq $requestsList) { throw "the list '$guestRequestsListName' was not found" }
+        $requestsSource = if ($requestsList.HasUniqueRoleAssignments) { $requestsList } else { Get-PnPWeb -ErrorAction Stop }
+        $inviters = @(ReadAccess $requestsSource | Where-Object { (CanAdd $_.Roles) -and -not (& $isServiceAccount $_.Member) })
+
+        $firstRun = -not $list.HasUniqueRoleAssignments
+        if ($firstRun) {
+            Set-PnPList -Identity $guestRemovalsListName -BreakRoleInheritance -CopyRoleAssignments -ErrorAction Stop | Out-Null
+            $done += "own permissions (the site's copied)"
+            $list = Get-PnPList -Identity $guestRemovalsListName -Includes HasUniqueRoleAssignments -ErrorAction Stop
+        }
+        $current = @(ReadAccess $list)
+        # Read before anything is changed below, where Contribute is replaced by the level
+        $nobodyHasLevel = @($current | Where-Object { @($_.Roles | ForEach-Object Name) -contains $levelName }).Count -eq 0
+    }
+    catch {
+        $reason = ($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')
+        Write-Host "WARN: Could not set the permissions on Guest Removals ($reason)." -ForegroundColor Yellow
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "$byHand. ($reason)"
+        return
+    }
+
+    $problems = @()
+    foreach ($entry in $current) {
+        if ($siteGroupIds -contains $entry.Member.Id -or (& $isServiceAccount $entry.Member)) { continue }
+        $canChange = @($entry.Roles | Where-Object { $_.BasePermissions.Has('EditListItems') -or $_.BasePermissions.Has('DeleteListItems') })
+        # Manage Lists is in Edit, and in the levels for administrators (Design, Full Control)
+        $forAdministrators = @($canChange | Where-Object { "$($_.RoleTypeKind)" -ne 'Editor' -and $_.BasePermissions.Has('ManageLists') })
+        if ($forAdministrators.Count -gt 0) {
+            $problems += "'$($entry.Member.Title)' has $(@($forAdministrators | ForEach-Object Name) -join ', ') and can change the log - only the portal's administrators should"
+            continue
+        }
+        try {
+            # The new level first: a failure in between must not leave the users without access
+            $newLevel = if (CanAdd $entry.Roles) { $levelName } else { $read.Name }
+            if ($canChange.Count -gt 0 -and @($entry.Roles | ForEach-Object Name) -notcontains $newLevel) {
+                SetAccess $entry.Member @{ AddRole = $newLevel }
+            }
+            foreach ($role in $canChange) {
+                SetAccess $entry.Member @{ RemoveRole = $role.Name }
+                $done += "'$($entry.Member.Title)': '$newLevel' instead of $($role.Name)"
+            }
+        }
+        catch {
+            $problems += "'$($entry.Member.Title)' can still change items: $(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.'))"
+        }
+    }
+
+    foreach ($inviter in $inviters) {
+        $entry = $current | Where-Object { $_.Member.Id -eq $inviter.Member.Id } | Select-Object -First 1
+        if ($entry -and (CanAdd $entry.Roles)) { continue }
+        if (-not $firstRun -and -not $nobodyHasLevel) {
+            $problems += "'$($inviter.Member.Title)' can invite guests but not remove them - give '$levelName' on the list if that is not intended"
+            continue
+        }
+        try {
+            SetAccess $inviter.Member @{ AddRole = $levelName }
+            $done += "'$($inviter.Member.Title)': '$levelName'"
+        }
+        catch {
+            $problems += "'$($inviter.Member.Title)' cannot remove guests: $(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.'))"
+        }
+    }
+
+    if ($upn) {
+        try {
+            $admins = @(Get-PnPSiteCollectionAdmin -ErrorAction Stop | ForEach-Object { ("$($_.LoginName)" -split '\|')[-1] })
+            $own = $current | Where-Object { & $isServiceAccount $_.Member } | Select-Object -First 1
+            if ($admins -notcontains $upn -and -not ($own -and @($own.Roles | Where-Object { $_.BasePermissions.Has('ManageLists') }).Count -gt 0)) {
+                $edit = $roles | Where-Object { "$($_.RoleTypeKind)" -eq 'Editor' } | Select-Object -First 1
+                if (-not $edit) { throw "the site has no Edit permission level" }
+                Set-PnPListPermission -Identity $guestRemovalsListName -User $upn -AddRole $edit.Name -ErrorAction Stop | Out-Null
+                $done += "$($edit.Name) for the service account"
+            }
+        }
+        catch {
+            $problems += "the service account may lack write access, and then no removal gets a result: $(($_.Exception.Message -split "`r?`n")[0].TrimEnd('.')). Make $upn site collection admin"
+        }
+    }
+
+    $what = if ($done.Count -gt 0) { "Changed: $($done -join '; ')" } else { 'Already in place' }
+    if ($problems.Count -gt 0) {
+        RecordDeployStatus -Component $componentName -Status 'WARNING' -Detail "$what. Check: $($problems -join ' | ')"
+        return
+    }
+    Write-Host "Guest Removals: users add items but do not change them. $what" -ForegroundColor Green
+    RecordDeployStatus -Component $componentName -Status 'OK' -Detail $what
 }
 
 # Gives the service account its access to the requests site: OWNER and MEMBER of the
@@ -2051,7 +2222,7 @@ function CheckAzureWriteBlockers {
 # A fresh subscription has most resource providers unregistered, and the deployment
 # then fails with MissingSubscriptionRegistration - seen in the wild for
 # Microsoft.Automation, with Microsoft.Logic queued up as the next failure across
-# all ten logic apps. Registration is a SUBSCRIPTION-level action: Owner on the
+# all eleven logic apps. Registration is a SUBSCRIPTION-level action: Owner on the
 # resource group gives nothing here, so the RBAC granted for the deployment itself
 # does not cover it.
 #
@@ -2844,13 +3015,13 @@ function ConfirmDeployment {
     else {
         WritePlanLine "App roles" "Graph/SharePoint roles on '$uamiName' + Automation system-assigned MI (only missing roles are added)"
     }
-    WritePlanLine "Runbooks" "ConfigureSpace, AddGuestToSite, GetSiteTemplates (content published from Source/Runbooks/)" $SharePointOnly
+    WritePlanLine "Runbooks" "ConfigureSpace, AddGuestToSite, RemoveGuestFromSite, GetSiteTemplates (content published from Source/Runbooks/)" $SharePointOnly
     if ($global:upgrade) {
-        WritePlanLine "Logic Apps" "All ten, re-pointed at the site URL and list ids read in this run" $SkipDeployARMTemplates
+        WritePlanLine "Logic Apps" "All eleven, re-pointed at the site URL and list ids read in this run" $SkipDeployARMTemplates
     }
     else {
         WritePlanLine "API connections" "5 connections (4 require manual authorisation afterwards)" ($SkipDeployARMTemplates -or $SkipDeployAPIConnections)
-        WritePlanLine "Logic Apps" "10 logic apps" $SkipDeployARMTemplates
+        WritePlanLine "Logic Apps" "11 logic apps" $SkipDeployARMTemplates
     }
     $spfxSolutions = GetSPFxSolutions
     $spfxBuilding = @($spfxSolutions | Where-Object { SPFxBuildWanted $_ } | ForEach-Object Name)
@@ -3032,7 +3203,8 @@ function AssignUamiPermissions {
     #   SPO Sites.FullControl.All        - POST /_api/SPSiteManager/create (site creation; the
     #                                      target site doesn't exist yet, so Sites.Selected is
     #                                      not applicable) + ApplySiteDesign on the new site
-    #   Directory.Read.All               - GET /groupLifecyclePolicies (documented least privilege)
+    #   Directory.Read.All               - GET /groupLifecyclePolicies (documented least privilege),
+    #                                      GET /users/{id}/transitiveMemberOf (ProcessGuestRemoval)
     #   GroupSettings.ReadWrite.All      - POST /groups/{id}/settings (disable guest sharing per group)
     #   Group.ReadWrite.All              - create groups/teams, add/remove owners and members
     #   InformationProtectionPolicy.Read.All - sync sensitivity labels (SyncLabels)
@@ -3040,7 +3212,8 @@ function AssignUamiPermissions {
     #   TeamTemplates.Read.All          - sync Teams templates (GetTeamsTemplates)
     #   Community.ReadWrite.All          - create Viva Engage communities
     #   User.Invite.All                  - POST /invitations (guest invites)
-    #   User.ReadWrite.All               - PATCH profile fields on invited guest users
+    #   User.ReadWrite.All               - PATCH profile fields on invited guest users, DELETE a
+    #                                      guest account (ProcessGuestRemoval)
     $rolesToGrant = @(
         @{ ResourceSp = $spoResource; RoleName = 'Sites.FullControl.All' },
         @{ ResourceSp = $graphResource; RoleName = 'Directory.Read.All' },
@@ -3157,7 +3330,7 @@ function RepairAutomationConnection {
 # apps and leave GetHubSites, GetSiteTemplates, GetTeamsTemplates, SyncGroupSettings,
 # SyncLabels and CheckSiteExists as they were - fine while the site never moves, but a
 # run against a corrected requestsSiteAlias then left those six pointed at the old site
-# and its (deleted) lists, failing on their next schedule (seen 03.11.2026). Ten
+# and its (deleted) lists, failing on their next schedule (seen 03.11.2026). Eleven
 # deployments cost a minute; the alternative is remembering which apps carry which ids.
 function DeployLogicApps {
     Write-Host "Deploying logic apps..." -ForegroundColor Yellow
@@ -3181,6 +3354,17 @@ function DeployLogicApps {
 
     az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processguestrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "location=$($global:location)" "requestsSiteUrl=$requestsSiteUrl" "guestRequestsListId=$global:guestRequestsListId" "automationAccountName=$automationAccountName" "tenantName=$($parameters.spoTenantName.Value)" "uamiName=$uamiName" "guestEntraGroup=$($parameters.guestEntraGroup.Value)" --output none
     RecordAzResult "Logic App: ProcessGuestRequest" -DeploymentName "processguestrequest"
+
+    Write-Host "ProcessGuestRemoval" -ForegroundColor Yellow
+
+    if ([string]::IsNullOrEmpty($global:guestRemovalsListId)) {
+        Write-Host "The '$guestRemovalsListName' list does not exist - skipping ProcessGuestRemoval." -ForegroundColor Yellow
+        RecordDeployStatus -Component "Logic App: ProcessGuestRemoval" -Status 'WARNING' -Detail "Not deployed: the site has no '$guestRemovalsListName' list, because the PnP template was not applied. Guests cannot be removed from the web part. Run deploy.ps1 -Upgrade without -SkipSharepointSite and let it apply the template"
+    }
+    else {
+        az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processguestremoval.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "location=$($global:location)" "requestsSiteUrl=$requestsSiteUrl" "guestRemovalsListId=$global:guestRemovalsListId" "guestRequestsListId=$global:guestRequestsListId" "automationAccountName=$automationAccountName" "uamiName=$uamiName" "guestEntraGroup=$($parameters.guestEntraGroup.Value)" --output none
+        RecordAzResult "Logic App: ProcessGuestRemoval" -DeploymentName "processguestremoval"
+    }
 
     Write-Host "ProcessApprovalRequest" -ForegroundColor Yellow
 
@@ -3265,7 +3449,7 @@ function VerifyRunbookRuntimeEnvironment {
 
     # The repo-owned runbooks: deploy recreates these, so a mismatch is fixable.
     $wrong = @()
-    foreach ($runbookName in @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'CreateGroupWithLanguage')) {
+    foreach ($runbookName in @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'RemoveGuestFromSite', 'CreateGroupWithLanguage')) {
         $actual = Get-RunbookRuntime $runbookName
         if ($actual -eq $runtimeEnvironmentName) {
             Write-Host "  $runbookName : $actual" -ForegroundColor Green
@@ -3313,7 +3497,7 @@ function DeployLocalRunbooks {
     # This keeps the deployed content in sync with the repo on every run: portal-side
     # edits are overwritten on deploy/upgrade - customisations belong in the repo.
     $runbookApiBase = "https://management.azure.com/subscriptions/$($parameters.subscriptionId.Value)/resourceGroups/$($parameters.resourceGroupName.Value)/providers/Microsoft.Automation/automationAccounts/$automationAccountName/runbooks"
-    foreach ($runbookName in @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'CreateGroupWithLanguage')) {
+    foreach ($runbookName in @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'RemoveGuestFromSite', 'CreateGroupWithLanguage')) {
         $runbookScript = Join-Path $packageRootPath "Runbooks/$runbookName.ps1"
         if (-not (Test-Path $runbookScript)) {
             RecordDeployStatus -Component "Runbook content: $runbookName" -Status 'FAILED' -Detail "Source file not found: $runbookScript"
@@ -4311,6 +4495,7 @@ if (-not $SkipSharepointSite) {
     GrantServiceAccountAccess
     EnsureRequestersGroup
     EnsureGuestRequestsItemSecurity
+    EnsureGuestRemovalsPermissions
     SecureRequestsList
 }
 else {
@@ -4364,6 +4549,7 @@ else {
     $context.Load($guestRequestsList)
     $context.ExecuteQuery()
     $global:guestRequestsListId = $guestRequestsList.Id
+    ReadGuestRemovalsListId
 
     # Not part of the skipped site step: the service account's access is what the
     # approval Logic App's delegated connections run on, and a -SharePointOnly install without a service account
@@ -4371,6 +4557,9 @@ else {
     # (seen at a customer 22.10.2026). Checks before it writes, so on an installation
     # where the access is in place it only reads.
     GrantServiceAccountAccess
+    # A security setting like EnsureGuestRequestsItemSecurity above. After
+    # GrantServiceAccountAccess, because it checks that the account can write to the list.
+    EnsureGuestRemovalsPermissions
     # Not part of the skipped site step either: ProcessProvisionRequest provisions no
     # requests until content approval is on (GHSA-hqv3-3828-74v5).
     SecureRequestsList

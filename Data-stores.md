@@ -97,6 +97,26 @@ Denne listen lagrer gjesteforespørsler opprettet via `InviteGuests`-webdelen. H
 
 Listen har elementnivåtillatelser: brukere med Bidra kan lese alle elementer, men bare endre og slette sine egne (`WriteSecurity=2`). Tillatelsene på listen avgjør ikke hvem som kan invitere gjester. `AddGuestToSite` leser hvert element og kontrollerer at den som opprettet det, eier området i `SiteUrl`. Se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden).
 
+### Guest Removals
+
+Denne listen er både kø og logg for fjerning av gjester. `InviteGuests`-webdelen oppretter ett element per fjerning, også når eieren prøver igjen. Logic Appen `ProcessGuestRemoval` starter runbooken `RemoveGuestFromSite` og skriver resultatet tilbake. Elementene slettes ikke automatisk. Listen har versjonering.
+
+| Kolonnenavn | Type | Beskrivelse |
+|---|---|---|
+| Title | Single line of text | E-postadressen til gjesten, eller UPN-en når adressen mangler. Må stemme med kontoen i `GuestUserId`, ellers avvises fjerningen. |
+| GuestUserId | Text | Brukernavnet (UPN) eller objekt-ID-en til gjesten i Entra ID. |
+| GuestName | Text | Navnet på gjesten. |
+| SiteUrl | Text | URL til området gjesten fjernes fra. |
+| SiteTitle | Text | Tittel på området. |
+| RemovalScope | Choice | Hva gjesten fjernes fra: `SPGroup` (én SharePoint-gruppe), `M365Group` (områdets Microsoft 365-gruppe), `Site` (hele området) eller `Account` (alle kjente områder, og kontoen slettes). |
+| SPGroupName | Text | Navnet på SharePoint-gruppen når `RemovalScope = SPGroup`. |
+| Status | Choice | `Pending` (under behandling), `Removed` (fjernet), `PartiallyRemoved` (noe gjenstår) eller `Failed` (avvist eller stoppet). |
+| ResultMessage | Note | Hva som skjedde, og hva som gjenstår. Vises i webdelen. |
+
+`Created By` viser hvem som ba om fjerningen, og `Created` når. Runbooken kontrollerer at den som opprettet elementet, eier området i `SiteUrl`. Se [Fjerning av gjester](./App-teknisk-referanse.md#fjerning-av-gjester).
+
+Listen har egne tillatelser. Sluttbrukerne har nivået **Legg til uten å endre**, så de ikke kan endre eller slette loggen. Se [Tillatelsene på Guest Removals](./Configuration-guide.md#tillatelsene-på-guest-removals).
+
 ### Provisioning Request Settings
 
 Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par. Versjon 1.3.0 fjernet rader og kolonner som ingen del av løsningen brukte, se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130).

@@ -20,6 +20,7 @@ import styles from './InviteGuests.module.scss'
 import { InviteGuestsContext } from './context'
 import { useInviteGuests } from './useInviteGuests'
 import { getInviteGuestsView, type InviteAccess } from './inviteAccess'
+import { GuestAccess } from './GuestAccess'
 import { InviteDrawer } from './InviteDrawer'
 import { InviteStatus } from './InviteStatus'
 import { WebPartTitle } from '../WebPartTitle'
@@ -60,9 +61,12 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
     hiddenSpGroups,
     allowedSpGroups,
     fixedRoleGroups,
+    showGuestAccess,
     service,
     siteService,
     graphService,
+    guestAccessService,
+    guestRemovalService,
     siteUrl,
     siteTitle
   } = props
@@ -174,6 +178,8 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       service,
       siteService,
       graphService,
+      guestAccessService,
+      guestRemovalService,
       requests: state.requests,
       loading: state.loading,
       error: state.error,
@@ -216,6 +222,8 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       service,
       siteService,
       graphService,
+      guestAccessService,
+      guestRemovalService,
       state,
       onInvite
     ]
@@ -274,6 +282,8 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
 
             <InviteStatus mode={displayMode} />
 
+            {showGuestAccess && <GuestAccess />}
+
             <InviteDrawer
               open={drawerOpen}
               onOpenChange={onDrawerOpenChange}
@@ -323,5 +333,6 @@ InviteGuests.defaultProps = {
   showSPGroupSection: true,
   hiddenSpGroups: '',
   allowedSpGroups: '',
-  fixedRoleGroups: ''
+  fixedRoleGroups: '',
+  showGuestAccess: true
 } satisfies Partial<IInviteGuestsProps>

@@ -29,9 +29,11 @@ const SELECT = [
   'Modified',
   'RequestedBy/Id',
   'RequestedBy/Title',
-  'RequestedBy/EMail'
+  'RequestedBy/EMail',
+  'Author/Id',
+  'Editor/Id'
 ]
-const EXPAND = ['RequestedBy']
+const EXPAND = ['RequestedBy', 'Author', 'Editor']
 
 /**
  * Clamps a stored role down to what may be re-submitted. 'Owner' (pre-lock
@@ -56,14 +58,36 @@ export class GuestRequestService {
     private readonly listTitle: string
   ) {}
 
-  public async getForSite(siteUrl: string): Promise<IGuestRequest[]> {
-    return (await this.sp.web.lists
+  public getForSite(siteUrl: string): Promise<IGuestRequest[]> {
+    return this.getItems(`SiteUrl eq '${siteUrl.replace(/'/g, "''")}'`)
+  }
+
+  /** Requests for one address on every site. */
+  public getForGuest(email: string): Promise<IGuestRequest[]> {
+    // Without an e-mail address there is nothing to search for.
+    if (!email) return Promise.resolve([])
+    return this.getItems(`Title eq '${email.replace(/'/g, "''")}'`)
+  }
+
+  /** Requests for one account on every site, whatever address it was invited with. */
+  public getForGuestId(guestId: string): Promise<IGuestRequest[]> {
+    return this.getItems(`GuestId eq '${guestId.replace(/'/g, "''")}'`)
+  }
+
+  // Every page: a guest known only from an old invitation must not be missing.
+  private async getItems(filter: string): Promise<IGuestRequest[]> {
+    const pages = this.sp.web.lists
       .getByTitle(this.listTitle)
       .items.select(...SELECT)
       .expand(...EXPAND)
-      .filter(`SiteUrl eq '${siteUrl.replace(/'/g, "''")}'`)
+      .filter(filter)
       .orderBy('Created', false)
-      .top(500)()) as IGuestRequest[]
+      .top(2000)
+    const requests: IGuestRequest[] = []
+    for await (const page of pages) {
+      requests.push(...(page as IGuestRequest[]))
+    }
+    return requests
   }
 
   public async createMany(
@@ -135,7 +159,10 @@ export class GuestRequestService {
       SPGroupAction: existing.SPGroupAction ?? 'None',
       SPGroupName: existing.SPGroupName,
       SPPermissionLevel: clampPermissionLevel(existing.SPPermissionLevel),
-      RequestedById: currentUserId
+      RequestedById: currentUserId,
+      // The guest can have got access before the request failed. The old item goes
+      // away, so without the id nobody would know that when the guest is removed.
+      GuestId: existing.GuestId || undefined
     }
 
     await list.items.add(payload)

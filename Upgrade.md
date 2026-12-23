@@ -151,22 +151,23 @@ Bruk oppgraderingsmodus når du vil:
 
 1. **Anvendelse av PnP-mal** (valgfritt — se prompt-beskrivelsen lenger ned)
    - Site columns og content types
-   - Liste-skjema og feltdefinisjoner (legger til nye lister som `Guest Requests`, nye felter osv.)
+   - Liste-skjema og feltdefinisjoner (legger til nye lister som `Guest Removals`, nye felter osv.)
    - Views og forms. Standardvisningen i hver liste lages på nytt, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
    - Web parts og side-layouts
    - **Venstremenyen beholdes:** I oppgraderingsmodus brukes ikke `-ClearNavigation`, så egne lenker i venstremenyen blir stående
    - **Toppmenyen tømmes:** Bestillingsområdet har ingen toppmeny fra 1.3.0. Malen fjerner alle lenker i toppmenyen hver gang den anvendes, også lenker dere har lagt inn selv. Legg egne lenker i venstremenyen
 
-2. **Logic Apps** — alle ti deployes på nytt, ikke bare de som behandler bestillinger
+2. **Logic Apps** — alle elleve deployes på nytt, ikke bare de som behandler bestillinger. Unntaket er `ProcessGuestRemoval`, som hoppes over til listen `Guest Removals` finnes
    - `ProcessProvisionRequest` — hovedflyten for områdeprovisjonering
    - `ProcessGuestRequest` — wrapper-flyten som lytter på `Guest Requests`-listen, lar `AddGuestToSite` kontrollere forespørselen og kaller `ProcessGuests`. Oppgraderes sammen med runbooken `AddGuestToSite`, se [Oppgradere til 1.3.0](#oppgradere-til-130-bare-eiere-kan-invitere-gjester)
    - `ProcessGuests` — selve invitasjonsflyten mot Graph. Oppgraderes sammen med kalleren, siden de to utveksler felter (f.eks. bestilleren som skal registreres som gjestens sponsor)
+   - `ProcessGuestRemoval` — fjerner gjester via runbooken `RemoveGuestFromSite`, se [Fjerning av gjester](#fjerning-av-gjester-ny-liste-og-logic-app)
    - `ProcessApprovalRequest` — godkjenningen av bestillinger. Erstatter Power Automate-flyten fra 1.2.0, se [Oppgradere til 1.2.0](#oppgradere-til-120-godkjenningsflyten-erstattes)
    - `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings`, `SyncLabels` og `CheckSiteExists` — ARM-malene tar områdets URL og liste-ID-ene som parametere, så hver deploy peker dem på det området og de listene kjøringen leste. Tidligere lot oppgraderingen disse stå; etter en rettet `requestsSiteAlias` pekte de da fortsatt på det gamle området
    - Komplett erstatning av arbeidsflytene med nyeste versjon, oppdatert feilhåndtering
 
 3. **Runbooks** — `runbooks.bicep` deployes ALLTID, også med `-SkipBicepDeploy`
-   - De repo-eide runbookene (`ConfigureSpace`, `GetSiteTemplates`, `AddGuestToSite`, `CreateGroupWithLanguage`) + PowerShell 7.4-runtime-miljøet opprettes/oppdateres
+   - De repo-eide runbookene (`ConfigureSpace`, `GetSiteTemplates`, `AddGuestToSite`, `RemoveGuestFromSite`, `CreateGroupWithLanguage`) + PowerShell 7.4-runtime-miljøet opprettes/oppdateres
    - **Runbook-innholdet lastes opp direkte fra `Source/Runbooks/` og publiseres** — alltid i sync med repoet. Merk: endringer gjort direkte i Azure Portal overskrives ved hver deploy/upgrade; tilpasninger skal gjøres i repoet.
    - `CustomerSpecific` opprettes hvis den mangler, men **overskrives aldri** (organisasjonens eget innhold — tilpasninger legges der)
 
@@ -197,7 +198,7 @@ Bruk oppgraderingsmodus når du vil:
 
 3. **Andre Azure-ressurser:**
    - Azure Automation Account
-   - Innholdet i `CustomerSpecific`-runbooken (organisasjonens eget utvidelsespunkt — overskrives aldri; de tre repo-eide runbookene oppdateres derimot alltid fra `Source/Runbooks/`)
+   - Innholdet i `CustomerSpecific`-runbooken (organisasjonens eget utvidelsespunkt — overskrives aldri; de repo-eide runbookene oppdateres derimot alltid fra `Source/Runbooks/`)
    - User-assigned managed identity (app-rollene synkroniseres likevel – `AssignUamiPermissions` kjøres også i oppgraderingsmodus)
    - API Connections
 
@@ -270,6 +271,24 @@ Fra 1.3.0 lager `deploy.ps1` SharePoint-gruppen `Bestillingsportalen-bestillere`
 Tilgangene dere har gitt brukerne fra før, blir stående. Skriptet legger ingen inn i gruppen. Etter oppgraderingen kan dere legge brukerne inn i gruppen og fjerne de gamle tilgangene. Se [Steg 2](./Configuration-guide.md#steg-2-gi-brukerne-tilgang-til-å-bestille).
 
 Gruppen lages bare når du svarer `y` på spørsmålet om å anvende malen. Resultatet står på linjen `Requesters group` i oppsummeringen.
+
+## Fjerning av gjester: ny liste og Logic App
+
+Versjonen etter 1.3.1 kan fjerne gjester fra webdelen Gjesteinvitasjon. **Funksjonen er slått av etter oppgraderingen**, og webdelen ser ut som før.
+
+Listen `Guest Removals` og de to innstillingene kommer med PnP-malen. Kjør derfor en vanlig `./deploy.ps1 -Upgrade`, og svar `y` på spørsmålet om å anvende malen. Svarer du `n`, eller bruker du `-Force` eller `-SkipSharepointSite` før listen finnes, skjer dette:
+
+- Listen og innstillingene mangler, og webdelen viser ikke «Gjester med tilgang».
+- `ProcessGuestRemoval` blir ikke deployet. Oppsummeringen viser `WARNING` på linjen `Logic App: ProcessGuestRemoval`.
+
+Finnes listen, blir Logic Appen og tillatelsene på listen oppdatert også uten malen.
+
+Gjør dette etter oppgraderingen:
+
+1. Se etter linjene `Logic App: ProcessGuestRemoval` og `Guest Removals: users add items but do not change them` i oppsummeringen. Står en av dem som `WARNING`, se [Tillatelsene på Guest Removals](./Configuration-guide.md#tillatelsene-på-guest-removals) eller punktene over.
+2. Vil dere ta funksjonen i bruk, følg [Fjerning av gjester](./Configuration-guide.md#merknad-fjerning-av-gjester). Prøv den i en testtenant først.
+
+Oppgraderingen trenger ingen nye app-roller og ingen ny autorisering av API-tilkoblingene.
 
 ## Manuell opprydding etter oppgradering: Key Vault og Entra ID-appen
 
@@ -444,9 +463,9 @@ Skriptet vil:
 2. **Koble til tjenester** – Logge inn på Azure, Azure CLI og PnP PowerShell
 3. **Prompt om PnP-mal** – Hvis området finnes, spør om template skal anvendes (se «Den interaktive prompten» over)
 4. **Anvende PnP-mal** – (Hvis valgt) Oppdatere områdestrukturen uten å endre eksisterende listeelementer (manglende standardelementer legges til). Rett før og rett etter malen ordner `ListViews.ps1` visningene i listene, se [Listevisninger](#listevisninger-én-standardvisning-per-liste)
-5. **Hente liste-ID-er** – Hente nødvendige liste-identifikatorer for Logic App-konfigurasjon (inkl. nye `Guest Requests`-listen)
+5. **Hente liste-ID-er** – Hente nødvendige liste-identifikatorer for Logic App-konfigurasjon (inkl. `Guest Requests` og den nye listen `Guest Removals`)
 6. **Oppdatere runbooks og runtime environment** – `runbooks.bicep` oppretter/oppdaterer PowerShell 7.4-runtime-miljøet (`bestillingsportalen-ps74` med PnP.PowerShell 3.2), og runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres automatisk.
-7. **Installere Logic Apps** – Erstatte alle ti Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
+7. **Installere Logic Apps** – Erstatte alle elleve Logic App-ene med nyeste versjon, pekt på områdets URL og liste-ID-ene fra steg 5
 8. **Publisere SPFx-pakker** – (Med mindre `-SkipSPFxDeploy`) Last opp den ferdig bygde `.sppkg` til tenant app-katalog. Bygges først (`npm install`/`npm run build`) bare når pakka mangler, som i en klone, eller med `-BuildSPFx`
    - **Forsiden** – `FrontPage.ps1` lager `SitePages/Bestillingsportalen.aspx` hvis den mangler, se [Forsiden](#forsiden-ny-side-og-homeaspx-blir-stående)
 9. **Kjøre post-deploy-skript** – Kjøre skriptene i `Source/Scripts/PostDeploy/` som er nyere enn den installerte versjonen. Fra før 1.3.0 er det `1.3.0.ps1`, se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes)
@@ -522,7 +541,7 @@ Med `-Upgrade -SkipSharepointSite -SkipSPFxDeploy` leser skriptet bare liste-ID-
 
 Dette blir ikke gjort i en slik kjøring:
 
-- PnP-malen anvendes ikke, så nye lister og felt kommer ikke med.
+- PnP-malen anvendes ikke, så nye lister og felt kommer ikke med. Uten listen `Guest Removals` blir heller ikke `ProcessGuestRemoval` deployet.
 - SPFx-pakken og Teams-appen publiseres ikke.
 - Instansregisteret `bp_ProvisionUrls` røres ikke.
 - App-roller tildeles ikke med `-SkipAppRoles`. Skriptet skriver ut kommandoen en Global Administrator kan kjøre.
@@ -640,12 +659,13 @@ Bruk denne sjekklisten ved oppgradering:
 - [ ] Fra før 1.2.0: skru AV Power Automate-flyten straks oppgraderingen er ferdig
 - [ ] Fra før 1.3.0: sjekk at `Post-deploy 1.3.0` gikk OK, og legg eventuelle godkjennere fra `Business Units` inn i `ApproverEmail` (se [Oppgradere til 1.3.0](#oppgradere-til-130-det-som-ikke-brukes-fjernes))
 - [ ] Verifiser at området lastes korrekt
-- [ ] Sjekk at alle lister og data er intakte (inkl. ny `Guest Requests`-liste)
+- [ ] Sjekk at alle lister og data er intakte (inkl. de nye listene, som `Guest Removals`)
 - [ ] Fra før 1.2.0: sett bestillinger som sto i `Pending Approval` tilbake til `Submitted`
 - [ ] Fra før 1.3.0: se på bestillinger som sto i `Submitted` eller `Pending Approval` under oppgraderingen, og kjør `Test-Installation.ps1` (se [Oppgradere til 1.3.0](#oppgradere-til-130-bare-godkjente-bestillinger-provisjoneres))
 - [ ] Test `ProcessApprovalRequest` og `ProcessProvisionRequest` med en eksempel-bestilling (send inn, godkjenn, verifiser provisjonering)
 - [ ] Fra før 1.2.0: slett Power Automate-flyten og løsningen `BestillingsportalenFlows` når godkjenningen er verifisert
 - [ ] Test `ProcessGuestRequest` ved å invitere en gjest via webdelen
+- [ ] Sjekk linjene for `Guest Removals` og `ProcessGuestRemoval` i oppsummeringen (se [Fjerning av gjester](#fjerning-av-gjester-ny-liste-og-logic-app))
 - [ ] Gjennomgå Logic Apps-kjørehistorikk for alle tre
 - [ ] Re-autoriser API Connections i Azure Portal hvis nødvendig
 - [ ] Verifiser at SPFx-pakken vises som «Deployed» i app-katalog

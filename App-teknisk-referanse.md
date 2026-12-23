@@ -48,6 +48,7 @@ flowchart LR
     SPFX -->|Brukerens SharePoint-kontekst| CFG[(Konfigurasjonslister)]
     SPFX -->|Ny bestilling| PR[(Provisioning Requests)]
     SPFX -->|Ny gjesteforespørsel| GR[(Guest Requests)]
+    SPFX -->|Fjerning av gjest| GREM[(Guest Removals)]
     SPFX -->|Delegert User.ReadBasic.All| GRAPHLOOKUP[Microsoft Graph brukeroppslag]
 
     PR --> PA[ProcessApprovalRequest]
@@ -62,6 +63,11 @@ flowchart LR
     PG -->|User-assigned managed identity| GRAPH
     PGR --> ADDGUEST[AddGuestToSite]
     ADDGUEST -->|System-assigned managed identity| TARGET[Målområde og grupper]
+
+    GREM --> PGREM[ProcessGuestRemoval]
+    PGREM -->|User-assigned managed identity| GRAPH
+    PGREM --> REMOVEGUEST[RemoveGuestFromSite]
+    REMOVEGUEST -->|System-assigned managed identity| TARGET
 ```
 
 ### Kjørekontekster
@@ -107,7 +113,7 @@ Startpunktet er [`src/webparts/inviteGuests/index.ts`](./Source/SharePointFramew
 Webdelen arbeider mot to områder:
 
 - **gjeldende område**, der grupper, gruppetilknytning og brukerens tilgang leses
-- **Bestillingsportalen-området**, der `Guest Requests` lagres
+- **Bestillingsportalen-området**, der `Guest Requests` og `Guest Removals` lagres
 
 `guestRequestSiteUrl` vinner dersom egenskapen er satt. Ellers brukes standardinstansen i `bp_ProvisionUrls`, med `/sites/bestillingsportalen` som siste fallback.
 
@@ -309,11 +315,12 @@ Klienten kjører som innlogget bruker, så bestilleren trenger SharePoint-tillat
 | Bestillingsportalen-området                              | Lese              | Tilgangskontrollen ved oppstart krever `ViewListItems`, og Teams-appen viser bare instanser brukeren kan lese. Innstillings-, type-, mal- og merkelistene leses.                                                                     |
 | `Provisioning Requests`                                  | Bidra             | `items.add` oppretter bestillingen, `validateUpdateListItem` setter personfeltene på det nye elementet (krever redigering), og elementet slettes ved brukeroppløsningsfeil og når brukeren sletter en bestilling i statusflaten. Bare den som opprettet bestillingen, kan redigere og slette den. |
 | `Guest Requests` (kun `InviteGuests`)                    | Bidra             | Nye forespørsler legges til, og **Prøv på nytt** oppretter et nytt element og sender det gamle til papirkurven. Listen har elementnivåtillatelser, så brukerne kan bare endre og slette sine egne elementer.                           |
+| `Guest Removals` (kun `InviteGuests`)                    | Legg til uten å endre | Webdelen legger til og leser elementer, men endrer dem aldri. Nivået er Lese pluss Legg til elementer, og `deploy.ps1` lager det. Se [Tillatelsene på Guest Removals](./Configuration-guide.md#tillatelsene-på-guest-removals). |
 | `Prosjektdata` på hub-/forelderområdet (kun ved metadata) | Bidra             | Skrives når typen har `DefaultMetadata` eller `parentMode` er aktivert. Personfelt løses med `web.ensureUser` mot hub-området, som krever mer enn lesetilgang der.                                                               |
 
 `Legg til` alene er ikke tilstrekkelig på `Provisioning Requests`: opprettelsen lykkes, men oppdateringen av personfeltene feiler, og et element uten eiere blir liggende igjen fordi oppryddingen heller ikke har rettighet til å slette. Gi ikke `Rediger`: det gir også rett til å administrere listen, og da gjelder ikke elementnivåtillatelsene.
 
-Listene arver tillatelser fra området, med unntak av `PnP Templates`, `Provisioning Requests` og `Guest Requests`. `deploy.ps1` bryter arven på de to siste med en kopi av områdets tillatelser, og gir bestillergruppen Bidra der. Navnet på gruppen står i `RequestersGroup` i `Source/Scripts/FrontPage.psd1`, og funksjonen er `EnsureRequestersGroup` i `deploy.ps1`. `Provisioning Requests` har elementnivåtillatelser og innholdsgodkjenning fra 1.3.0:
+Listene arver tillatelser fra området, med unntak av `PnP Templates`, `Provisioning Requests`, `Guest Requests` og `Guest Removals`. `deploy.ps1` bryter arven på de tre siste med en kopi av områdets tillatelser. Bestillergruppen får Bidra på `Provisioning Requests` og `Guest Requests`, og **Legg til uten å endre** på `Guest Removals`. Navnet på gruppen står i `RequestersGroup` i `Source/Scripts/FrontPage.psd1`, og funksjonene er `EnsureRequestersGroup` og `EnsureGuestRemovalsPermissions` i `deploy.ps1`. `Provisioning Requests` har elementnivåtillatelser og innholdsgodkjenning fra 1.3.0:
 
 - Alle med lesetilgang kan lese alle bestillinger. Statusflaten filtrerer på bestiller i klienten, og duplikatkontrollen leser bestillinger fra alle brukere.
 - Brukere med Bidra kan bare redigere og slette bestillinger de har opprettet selv. En bestilling som er registrert på vegne av en annen (`RequestedBy`), kan derfor bare slettes av den som opprettet den.
@@ -421,7 +428,11 @@ Teams-editoren validerer at konfigurasjonen er gyldig JSON, men validerer ikke e
 | [`InviteGuests.tsx`](./Source/SharePointFramework/ProvisionWebParts/src/components/InviteGuests/InviteGuests.tsx) | Rotkomponent, tilgangsgating, context og statusflate.                                   |
 | [`InviteDrawer`](./Source/SharePointFramework/ProvisionWebParts/src/components/InviteGuests/InviteDrawer)         | E-post, profil, rolle, SharePoint-gruppe, validering og sammendrag.                     |
 | [`InviteStatus`](./Source/SharePointFramework/ProvisionWebParts/src/components/InviteGuests/InviteStatus)         | Status, søk, retry og kopiering av innløsningslenke.                                    |
+| [`GuestAccess`](./Source/SharePointFramework/ProvisionWebParts/src/components/InviteGuests/GuestAccess)           | «Gjester med tilgang», dialogen for fjerning og «Fjernede gjester».                     |
 | [`GuestRequestService.ts`](./Source/SharePointFramework/ProvisionWebParts/src/services/GuestRequestService.ts)    | Leser, oppretter og prøver gjesteforespørsler på nytt.                                  |
+| [`GuestAccessService.ts`](./Source/SharePointFramework/ProvisionWebParts/src/services/GuestAccessService.ts)      | Leser gjestene i brukerlisten på området.                                               |
+| [`GuestRemovalService.ts`](./Source/SharePointFramework/ProvisionWebParts/src/services/GuestRemovalService.ts)    | Leser innstillingene og `Guest Removals`, og oppretter fjerninger.                      |
+| [`guestRows.ts`](./Source/SharePointFramework/ProvisionWebParts/src/services/guestRows.ts)                        | Setter sammen radene i «Gjester med tilgang».                                           |
 | [`SiteService.ts`](./Source/SharePointFramework/ProvisionWebParts/src/services/SiteService.ts)                    | Leser gruppetilknytning, SharePoint-grupper, tillatelsesnivåer og brukerens områdenivå. |
 | [`GraphService.ts`](./Source/SharePointFramework/ProvisionWebParts/src/services/GraphService.ts)                  | Slår opp eksisterende brukere via Microsoft Graph.                                      |
 
@@ -555,7 +566,141 @@ I e-posten med biblioteklenker brukes ikke innløsningslenken, fordi den sender 
 
 Finner ikke Logic Appen `##RESULT##` i utdataene, for eksempel fordi runbooken er eldre enn Logic Appen, lenker e-posten til området som før.
 
-Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoint-papirkurven. Dette er nødvendig fordi Logic App-triggeren reagerer på nye elementer, men betyr at den opprinnelige raden ikke blir liggende i aktiv listehistorikk.
+Retry oppretter en ny `Pending`-rad med `GuestId` fra den gamle, og flytter den mislykkede raden til SharePoint-papirkurven. Dette er nødvendig fordi Logic App-triggeren reagerer på nye elementer, men betyr at den opprinnelige raden ikke blir liggende i aktiv listehistorikk.
+
+### Fjerning av gjester
+
+«Gjester med tilgang» lar eieren se og fjerne gjester. Fjerningen følger samme mønster som invitasjonen: webdelen skriver et element, og en Logic App og en runbook gjør arbeidet. Oppsettet står i [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester), og kolonnene i [Datalagre](./Data-stores.md#guest-removals).
+
+#### Når listen vises
+
+Webdelen viser listen når alt dette stemmer:
+
+- Brukeren eier området.
+- Egenskapen `showGuestAccess` er på, og siden ligger ikke på et underområde.
+- `EnableGuestRemoval` er `true` i `Provisioning Request Settings`.
+- Brukeren kan lese `Guest Removals`.
+
+Ellers er webdelen som før, uten feilmelding. Innstillingene leses uten cache, så en endring gjelder neste gang siden lastes.
+
+#### Hvor gjestene kommer fra
+
+- **Brukerlisten på området** (`siteusers`) er hovedkilden. En bruker med `#ext#` i brukernavnet er en gjest. Brukerlisten gir også SharePoint-gruppene.
+- **`Guest Requests`** gir firma, «Invitert» og «Invitert av», og hvem som er invitert til Microsoft 365-gruppen. Inviterte gjester som ikke står i brukerlisten ennå, vises også.
+- **`Guest Removals`** gir resultatet av fjerningene. En gjest som er borte fra området, men der den siste fjerningen ikke er fullført, har en rad i 30 dager.
+
+Alle som kan bestille, kan skrive elementer i begge listene, også om områder og gjester de ikke har noe med å gjøre. Radene, resultatet og **Prøv igjen** bygger derfor bare på elementer som sist er endret av en annen enn den som opprettet dem, eller som brukeren selv har opprettet. På et element som er behandlet, er det Logic Appen som har endret det sist. En fjerning en annen eier har bedt om, vises derfor på raden først når den er ferdig. «Fjernede gjester» viser alle elementene.
+
+Webdelen leser ikke medlemmene i Microsoft 365-gruppen, fordi det krever en ny Graph-tillatelse. En gjest som er lagt til i Teams og aldri har åpnet området, vises derfor ikke.
+
+#### Flyten ved fjerning
+
+```mermaid
+sequenceDiagram
+    participant User as Eier
+    participant App as InviteGuests
+    participant List as Guest Removals
+    participant Logic as ProcessGuestRemoval
+    participant Runbook as RemoveGuestFromSite
+    participant Graph as Microsoft Graph
+
+    User->>App: Velger gjest og omfang
+    App->>List: Opprett Pending
+    List->>Logic: Ny Pending-rad oppdages
+    Logic->>Graph: Hent gruppene til gjesten
+    Logic->>Runbook: Start med element-ID og grupper
+    Runbook->>Runbook: Kontroller, fjern og les tilgangen tilbake
+    Runbook-->>Logic: Resultat og deleteAccount
+    opt deleteAccount er true
+        Logic->>Graph: Slett kontoen
+    end
+    Logic->>List: Removed, PartiallyRemoved eller Failed
+```
+
+[`ProcessGuestRemoval`](./Source/ARMTemplates/LogicApps/processguestremoval.json) poller nye elementer hvert minutt. Den henter gruppene med `transitiveMemberOf`, så grupper gjesten er i via en annen gruppe, kommer med. Feiler oppslaget, fortsetter fjerningen med gruppene som ukjente. Da beholder runbooken den felles gjestegruppen og kontoen.
+
+Webdelen leser listen på nytt hvert 30. sekund mens en fjerning venter på svar. Etter en time uten svar viser webdelen fjerningen som mislykket, og eieren kan prøve igjen. Statusen i `Guest Removals` er da fortsatt `Pending`.
+
+#### Hva som fjernes
+
+| `RemovalScope` | Valg i webdelen | Hva [`RemoveGuestFromSite.ps1`](./Source/Runbooks/RemoveGuestFromSite.ps1) fjerner |
+| --- | --- | --- |
+| `SPGroup` | Fra gruppen «…» | Medlemskapet i SharePoint-gruppen i `SPGroupName`. |
+| `M365Group` | Fra Microsoft 365-gruppen | Medlemskapet i områdets Microsoft 365-gruppe, både som medlem og eier. |
+| `Site` | Fra hele området | Medlemskapet i Microsoft 365-gruppen, medlemskapet i gruppene for delingslenker (`SharingLinks.*`) og brukeren på området med alle grupper og direkte tillatelser. Deretter den felles gjestegruppen, se [under](#den-felles-gjestegruppen). |
+| `Account` | Fra hele virksomheten | Som `Site`, på alle kjente områder. Deretter resten av gruppene, og til slutt kontoen. Stemmer ikke [vilkårene](#når-kontoen-kan-slettes), er dette det samme som `Site`. |
+
+Har ikke gjesten tilgangen fra før, blir resultatet `Removed`. En fjerning kan derfor kjøres flere ganger.
+
+Det er ikke prøvd i en tenant at personlige delingslenker slutter å virke. Se [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
+
+#### Kontroll før fjerningen
+
+Runbooken stoler ikke på elementet, av samme grunn som `AddGuestToSite`. Den leser det selv og avviser fjerningen når ett av disse punktene ikke stemmer:
+
+| Kontroll | Hva runbooken krever |
+| --- | --- |
+| Funksjonen er slått på | `EnableGuestRemoval` er `true`. For `Account` må også `EnableGuestAccountDeletion` være `true`. Mangler raden, eller finnes den to ganger med ulik verdi, er funksjonen av. |
+| Elementet er uendret | Område, gjest, omfang og gruppe er de samme som Logic Appen leste. |
+| Den som opprettet elementet, eier området | Samme eierkontroll som i `AddGuestToSite`, se [Kontroll på serversiden](#kontroll-på-serversiden). |
+| Målområdet er et vanlig område | Ikke OneDrive, SharePoint-administrasjonssenteret, en app-katalog, Bestillingsportalen-området eller et underområde. |
+| Brukeren er gjest | `userType` er `Guest` i Entra ID. Interne brukere kan aldri fjernes. |
+| Tittelen er gjesten | `Title` er en adresse til kontoen: `mail`, en av `otherMails`, UPN-en eller adressen UPN-en er laget av. En gjest som er invitert med et alias, godtas også når aliaset er `Title` på et element i `Guest Requests` med status `Invited`, riktig `GuestId` og en annen `Editor` enn `Author`. Ellers avvises fjerningen med `does not match the guest account`. Uten denne kontrollen kunne et forfalsket element vise én gjest og få eieren til å fjerne en annen. |
+| Gruppen kan velges | Gruppen i `SPGroupName` finnes på området. Gruppene SharePoint selv lager for delingslenker og begrenset tilgang, avvises. |
+
+En avvist fjerning får status `Failed` med årsaken i `ResultMessage`. Da er ingenting fjernet.
+
+Finnes ikke kontoen lenger i Entra ID, kan ikke gjesten kontrolleres. Runbooken fjerner da ingenting. Den svarer `Removed` når området ikke har noen bruker med innloggingen eller adressen til gjesten, og ellers `PartiallyRemoved` med henvisning til administrator. Det gjelder bare når Graph svarer at brukeren ikke finnes. Andre feil i oppslaget gir `Failed`.
+
+#### Den felles gjestegruppen
+
+Er `guestEntraGroup` satt, legges alle inviterte gjester i en felles gruppe. Med omfanget `Site` tar runbooken gjesten ut av den bare når den ikke finner annen tilgang. Gjesten blir værende i gruppen når ett av disse punktene stemmer:
+
+- Gjesten har tilgang til et annet område i `Guest Requests` med status `Invited`, eller `Failed` med ID-en til gjesten. En forespørsel kan feile etter at gjesten har fått tilgang. Runbooken sjekker tilgangen på området, ikke bare i listen.
+- Gjesten er med i en annen Microsoft 365-gruppe.
+- Et av områdene, eller gruppene til gjesten, kunne ikke leses.
+- En invitasjon til gjesten er under behandling, til dette området eller et annet. Det er elementer i `Guest Requests` med status `Pending` og `GuestId` eller en adresse til gjesten. Et element som har vært `Pending` i mer enn et døgn, regnes som forlatt.
+- Gjesten har fått en ny invitasjon mens fjerningen pågikk. Runbooken leser `Guest Requests` på nytt etter fjerningen.
+- Noe av tilgangen til området er ikke fjernet.
+
+Resultatet sier da at gjesten fortsatt har fellestilgang, og hvorfor. Det hindrer ikke status `Removed`. Med omfangene `SPGroup` og `M365Group` vurderer ikke runbooken gruppen. Er gjesten i gruppen bare via en annen gruppe, kan ikke runbooken gjøre noe med det, og resultatet henviser til administrator. Ett unntak: er `guestEntraGroup` områdets egen Microsoft 365-gruppe, fjernes gjesten fra den når eieren velger `M365Group` eller `Site` der.
+
+#### Når kontoen kan slettes
+
+Runbooken gjør alle kontrollene før den fjerner noe, og ser etter nye invitasjoner på nytt etterpå. Kontoen slettes bare når alt dette stemmer:
+
+- Eieren eier alle de kjente områdene gjesten har tilgang til, også dem gjesten bare når via Microsoft 365-gruppen på området eieren står på. Kjente områder er de som står i `Guest Requests` med status `Invited`, eller `Failed` med ID-en til gjesten. Alle må kunne kontrolleres, og ingen av dem kan være et område runbooken aldri behandler, for eksempel OneDrive eller Bestillingsportalen-området.
+- Gruppene til gjesten kunne leses, og `guestEntraGroup` viser til nøyaktig én gruppe når den er satt.
+- Ingen invitasjon til gjesten er under behandling, og ingen ny er kommet mens fjerningen pågikk, se [over](#den-felles-gjestegruppen).
+- Eieren eier alle Microsoft 365-gruppene gjesten er med i, eller områdene de hører til.
+- Gjesten er ikke med i noen annen gruppe i Entra ID enn den felles gjestegruppen. Medlemskap via en annen gruppe teller. En dynamisk gruppe, for eksempel «alle gjester», stopper derfor også slettingen.
+- Ingen annen gjestebruker på områdene har samme e-postadresse.
+- Bestillingsportalen opprettet kontoen. En konto som fantes fra før, slettes aldri. Beviset er et element i `Guest Requests` der alt dette stemmer:
+  - `Status` er `Invited`, og `GuestId` er ID-en til gjesten.
+  - `InviteRedeemUrl` har en verdi.
+  - Elementet er sist endret av en annen enn den som opprettet det. På et ekte element er det Logic Appen.
+  - Kontoen ble opprettet etter elementet, og innen ett døgn.
+
+Stemmer ikke alt, fjernes gjesten bare fra området eieren står på. Status blir `PartiallyRemoved`. `ResultMessage` sier hvorfor kontoen ikke er slettet, og ber eieren kontakte administrator. Begrunnelsen nevner ikke navn på områder eller grupper, fordi eieren kanskje ikke kjenner til dem.
+
+Stemmer alt, fjerner runbooken gjesten fra områdene og gruppene, og leser tilgangen tilbake. Bare når ingenting er igjen, svarer den `deleteAccount: true`. Logic Appen sletter da kontoen med ID-en runbooken kontrollerte, aldri med en verdi fra elementet.
+
+#### Resultatet av fjerningen
+
+Runbooken skriver resultatet som JSON etter `##RESULT##` på siste utdatalinje. Logic Appen leser bare den siste linjen, og bare når jobben har status `Completed`.
+
+| Status | Når |
+| --- | --- |
+| `Removed` | Tilgangen er lest tilbake og er borte. |
+| `PartiallyRemoved` | Noe er igjen eller kunne ikke kontrolleres, eller kontoen ble ikke slettet. |
+| `Failed` | Fjerningen ble avvist, jobben stoppet, eller den ga ikke noe resultat. |
+
+Meldingen starter med adressen til kontoen som ble behandlet, så eieren ser hvem det gjelder. Den sier også fra om dette, uten at det endrer statusen:
+
+- En invitasjon til området er under behandling og kan gi tilgangen tilbake.
+- Området er delt med «Alle» (`c:0(.s|true`). Det gjelder omfangene `Site` og `Account`. «Alle unntatt eksterne brukere» omfatter ikke gjester og gir ingen melding.
+
+Slutter `ResultMessage` med «Kontakt administrator.», kan ikke et nytt forsøk hjelpe. Webdelen viser da ikke **Prøv igjen**. Knappen lager et nytt element, og det gamle blir stående som logg.
 
 ## 10. `InviteGuests`-egenskaper
 
@@ -568,6 +713,7 @@ Retry oppretter en ny `Pending`-rad og flytter den mislykkede raden til SharePoi
 | `inviteMode`            | Én eller flere gjester.                  |
 | `guestRequestSiteUrl`   | Området som inneholder `Guest Requests`. |
 | `guestRequestListTitle` | Listenavn; standard er `Guest Requests`. |
+| `showGuestAccess`       | Viser «Gjester med tilgang». Standard er på, men listen vises bare når `EnableGuestRemoval` er `true`. |
 
 Egenskapen `inviteAccessLevel` er fjernet i 1.3.0. Bare eiere av området kan invitere gjester. Andre brukere av området ser en melding om det i stedet for skjemaet. Feiler tilgangssjekken, for eksempel for en gjest, viser webdelen ingenting. Sider som har lagret en annen verdi for `inviteAccessLevel`, oppfører seg på samme måte.
 
@@ -717,7 +863,7 @@ Standardverdiene er nøytrale, så webdelen virker på alle områder. En egenska
 | `sessionStorage`    | `bp_ProvisionUrls`                                       | Nettleserøkt                           |
 | `localStorage`      | Valgt Teams-instans                                      | Til brukeren bytter eller data slettes |
 
-Bestillinger og gjesteforespørsler session-caches ikke. De hentes på nytt ved eksplisitt oppdatering eller refetch. `TeamsAppConfig.json` lastes separat fra SharePoint og omfattes heller ikke av tabellen.
+Bestillinger, gjesteforespørsler og fjerninger av gjester session-caches ikke. De hentes på nytt ved eksplisitt oppdatering eller refetch. Fjerninger som venter på svar, hentes også hvert 30. sekund. `TeamsAppConfig.json` lastes separat fra SharePoint og omfattes heller ikke av tabellen.
 
 Backend bruker polling, normalt med ett minutts intervall. UI og backend er derfor eventual consistent: en ny eller endret rad kan bruke tid før neste prosess starter.
 
@@ -725,7 +871,7 @@ Backend bruker polling, normalt med ett minutts intervall. UI og backend er derf
 
 Klienten bruker lokaliserte feiltekster og toast-varsler for tilgangsfeil, navnekonflikt, brukeroppløsning og generell lagringsfeil. Ufullstendige bestillingsrader forsøkes ryddet bort når personfelt ikke kan løses.
 
-Logic Apps skriver terminale feilstatuser og `StatusReason` eller `ErrorMessage` tilbake til SharePoint. `ConfigureSpace` registrerer `Succeeded`, `Skipped` eller `Failed` for hvert konfigurasjonssteg og samler feil før jobben avsluttes.
+Logic Apps skriver terminale feilstatuser og `StatusReason`, `ErrorMessage` eller `ResultMessage` tilbake til SharePoint. `ConfigureSpace` registrerer `Succeeded`, `Skipped` eller `Failed` for hvert konfigurasjonssteg og samler feil før jobben avsluttes.
 
 Det finnes ingen Application Insights-integrasjon eller strukturert klienttelemetri. Klientdiagnostikk er i hovedsak `console.log`, `console.warn` og `console.error`. `RequestKey` opprettes, men eksponeres ikke som en samlet korrelasjons-ID i brukergrensesnittet.
 
@@ -813,6 +959,7 @@ Følgende punkter beskriver dagens implementasjon, ikke bare planlagt funksjon:
 11. **Automatisert testdekning er smal.** De viktigste integrasjonsgrensene verifiseres primært gjennom reelle tenanttester.
 12. **Statuskolonnenes wrapper-defaults avviker fra komponent-defaults.** Manglende lagrede egenskaper for enkelte gjestekolonner tolkes som `false` av webpart-wrapperen.
 13. **`InviteGuests` leveres ikke som egen Teams-appfane.** SPFx-manifestet støtter Teams-hosting, men den pakkede personlige Teams-appen eksponerer bare `ProjectProvision`.
+14. **Fjerning av gjester ser ikke all tilgang.** Den bygger på kjente områder og grupper. Se [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
 
 Tekniske feil bør vurderes opp mot [Feilhåndtering](./Error-handling.md), mens sikkerhetsendringer alltid må vurderes mot [Datatilgang og sikkerhet](./Data-access-security.md).
 

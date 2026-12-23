@@ -266,7 +266,8 @@
                                                 "properties": {
                                                     "GuestEmail": { "type": "string" },
                                                     "GuestId": { "type": "string" },
-                                                    "InviteRedeemUrl": { "type": "string" }
+                                                    "InviteRedeemUrl": { "type": "string" },
+                                                    "Error": { "type": "string" }
                                                 },
                                                 "type": "object"
                                             },
@@ -283,9 +284,72 @@
                                     "type": "Compose",
                                     "inputs": "@first(body('Parse_Guests_JSON'))"
                                 },
-                                "Store_guest_info": {
+                                "Check_guest_account": {
                                     "runAfter": {
                                         "Set_first_guest_result": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "If",
+                                    "description": "Without a guest account there is nobody to give access. ProcessGuests says why Entra ID refused the invitation.",
+                                    "expression": {
+                                        "equals": [
+                                            "@empty(outputs('Set_first_guest_result')?['GuestId'])",
+                                            true
+                                        ]
+                                    },
+                                    "actions": {
+                                        "Compose_invitation_error": {
+                                            "runAfter": {},
+                                            "type": "Compose",
+                                            "inputs": "@{concat('The guest could not be invited: ', coalesce(outputs('Set_first_guest_result')?['Error'], 'ProcessGuests returned no guest account'))}"
+                                        },
+                                        "Update_item_as_Not_Invited": {
+                                            "runAfter": {
+                                                "Compose_invitation_error": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "ApiConnection",
+                                            "inputs": {
+                                                "host": {
+                                                    "connection": {
+                                                        "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                    }
+                                                },
+                                                "method": "PATCH",
+                                                "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRequestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                "body": {
+                                                    "Title": "@triggerBody()?['Title']",
+                                                    "Status": { "Value": "Failed" },
+                                                    "GuestId": "",
+                                                    "ErrorMessage": "@{outputs('Compose_invitation_error')}"
+                                                }
+                                            }
+                                        },
+                                        "Stop_failed_invitation": {
+                                            "runAfter": {
+                                                "Update_item_as_Not_Invited": [
+                                                    "Succeeded"
+                                                ]
+                                            },
+                                            "type": "Terminate",
+                                            "inputs": {
+                                                "runStatus": "Failed",
+                                                "runError": {
+                                                    "code": "GuestNotInvited",
+                                                    "message": "@{outputs('Compose_invitation_error')}"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "else": {
+                                        "actions": {}
+                                    }
+                                },
+                                "Store_guest_info": {
+                                    "runAfter": {
+                                        "Check_guest_account": [
                                             "Succeeded"
                                         ]
                                     },
@@ -385,6 +449,7 @@
                                                 "body": {
                                                     "Title": "@triggerBody()?['Title']",
                                                     "Status": { "Value": "Failed" },
+                                                    "GuestId": "@{outputs('Set_first_guest_result')?['GuestId']}",
                                                     "ErrorMessage": "@{outputs('Compose_runbook_error')}"
                                                 }
                                             }
@@ -405,7 +470,9 @@
                                                     "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('guestRequestsListId'),variables('singlequote'),'))}/items/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
                                                     "body": {
                                                         "Title": "@triggerBody()?['Title']",
-                                                        "Status": { "Value": "Invited" }
+                                                        "Status": { "Value": "Invited" },
+                                                        "GuestId": "@{outputs('Set_first_guest_result')?['GuestId']}",
+                                                        "InviteRedeemUrl": "@{outputs('Set_first_guest_result')?['InviteRedeemUrl']}"
                                                     }
                                                 }
                                             },
@@ -630,6 +697,7 @@
                                         "body": {
                                             "Title": "@triggerBody()?['Title']",
                                             "Status": { "Value": "Failed" },
+                                            "GuestId": "@{if(empty(outputs('Set_first_guest_result')?['GuestId']), triggerBody()?['GuestId'], outputs('Set_first_guest_result')?['GuestId'])}",
                                             "ErrorMessage": "@{outputs('Compose_error_message')}"
                                         }
                                     }

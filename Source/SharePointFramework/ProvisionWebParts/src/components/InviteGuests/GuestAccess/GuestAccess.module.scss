@@ -1,0 +1,208 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  // The web part can stand in a narrow column on a wide screen, so the table
+  // follows the width of the web part and not of the window.
+  container-type: inline-size;
+}
+
+.heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.description {
+  font-size: 14px;
+  color: var(--colorNeutralForeground2, #424242);
+  line-height: 1.4;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &:empty {
+    // Kept in the page for screen readers, without taking a gap of its own.
+    margin-bottom: -12px;
+  }
+}
+
+.spinner {
+  justify-content: flex-start;
+  padding: 8px 0;
+}
+
+.message {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--colorNeutralForeground3, #707070);
+  font-size: 14px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.table {
+  .row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+
+  // Fluent gives the cells a fixed height, which leaves gaps in rows that wrap.
+  .row .cell,
+  .row .nameCell,
+  .row .actionsCell,
+  .row .resultCell {
+    height: auto;
+    min-height: 0;
+  }
+
+  .cell,
+  .nameCell {
+    align-items: flex-start;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .nameCell {
+    flex-direction: column;
+    font-weight: 600;
+  }
+
+  .wide {
+    flex-grow: 1.6;
+  }
+
+  .actionsCell {
+    display: flex;
+    flex: 0 0 164px;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 6px;
+  }
+
+  // On its own line under the guest, so a long result does not squeeze the columns.
+  .resultCell {
+    flex: 1 0 100%;
+    padding-bottom: 8px;
+  }
+}
+
+.email {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--colorNeutralForeground3, #707070);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.resultMessage {
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.historyPanel {
+  margin: 0;
+  // Its own container: the panel is what the history has to fit in.
+  container-type: inline-size;
+}
+
+.dialogSurface {
+  max-width: min(560px, 95vw);
+}
+
+.dialogContent {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.consequence {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.listHeading {
+  font-weight: 600;
+}
+
+.siteList {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+// Narrow: each guest becomes a card, so the buttons are not scrolled out of sight.
+@container (max-width: 640px) {
+  .table {
+    .header {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .row {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      padding: 8px 0;
+    }
+
+    .cell,
+    .nameCell,
+    .actionsCell,
+    .resultCell {
+      flex: none;
+      padding: 4px 0;
+    }
+
+    .cell {
+      display: grid;
+      grid-template-columns: 104px 1fr;
+      gap: 8px;
+
+      &::before {
+        content: attr(data-label);
+        color: var(--colorNeutralForeground3, #707070);
+      }
+    }
+
+    .actionsCell {
+      justify-content: flex-start;
+    }
+  }
+}
+
+@media (max-width: 600px) {
+  .message {
+    padding: 16px 8px;
+    font-size: 13px;
+  }
+}

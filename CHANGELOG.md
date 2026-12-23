@@ -4,8 +4,29 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 ## Uutgitt
 
+### Ny funksjonalitet
+
+- **Eiere kan se og fjerne gjester ([#67](https://github.com/Puzzlepart/bestillingsportalen/issues/67))**: Webdelen Gjesteinvitasjon har fått listen «Gjester med tilgang». Eieren kan fjerne en gjest fra en gruppe, fra hele området eller fra hele virksomheten med kontoen. Funksjonen er slått av som standard.
+  - **To innstillinger:** `EnableGuestRemoval` slår på fjerning. `EnableGuestAccountDeletion` slår på sletting av kontoer, og virker bare når begge er `true`. Avklar sletting med dem som drifter Entra ID først.
+  - **Prøv i en testtenant først:** Det er ikke bekreftet at personlige delingslenker slutter å virke når gjesten fjernes, særlig lenker gjesten ikke har åpnet. Det nye skriptet `Source/Diagnostics/Test-GuestRemoval.ps1` prøver det.
+  - **Kontroll på serversiden:** Den nye runbooken `RemoveGuestFromSite` fjerner bare gjester, og bare når den som ba om det, eier området. Tittelen på elementet må være en adresse til gjesten, så ingen kan lure en eier til å fjerne en annen. Etterpå leser den tilgangen tilbake.
+  - **Gjesteinvitasjonen:** `ProcessGuestRequest` skriver `GuestId` og `InviteRedeemUrl` på nytt når statusen blir `Invited`, og `GuestId` når den blir `Failed`. Endrer bestilleren feltene mens invitasjonen behandles, blir endringen skrevet over.
+  - **Sletting av konto:** Kontoen slettes bare når eieren eier alle kjente områder gjesten har tilgang til, ingen invitasjon er under behandling, og Bestillingsportalen opprettet kontoen. Ellers fjernes gjesten bare fra området, og eieren blir bedt om å kontakte administrator.
+  - **Den felles gjestegruppen** (`guestEntraGroup`) beholdes så lenge gjesten har et annet kjent område eller en invitasjon under behandling, og når det er usikkert.
+  - **Logg:** Den nye listen `Guest Removals` viser hvem som fjernet hvem, når og med hvilket resultat. Sluttbrukerne får det nye tillatelsesnivået **Legg til uten å endre**, så de ikke kan endre loggen.
+  - **Resultatet** navngir alltid kontoen. Det sier fra når området er delt med alle, når en invitasjon kan gi tilgangen tilbake, og når kontoen ikke lenger finnes i Entra ID.
+  - **Lange lister:** Kolonnene webdelen søker i, har fått indeks i `Guest Requests` og `Guest Removals`, så søkene virker også når listene har over 5000 elementer. Lister som finnes fra før, får indeksene når malen anvendes.
+  - **Webdelen:** Den nye egenskapen `showGuestAccess` («Vis gjester med tilgang») skjuler listen på ett område.
+  - **Tillatelser:** Ingen nye Graph- eller SharePoint-tillatelser.
+  - **`Test-Installation.ps1`** sjekker listen, runbooken, Logic Appen og tillatelsene på `Guest Removals`.
+  - **Oppgradering:** Listen, innstillingene og den nye Logic Appen `ProcessGuestRemoval` kommer bare når PnP-malen anvendes, det vil si når du svarer `y` på spørsmålet om å anvende malen. Se [Oppgradere: Fjerning av gjester](./Upgrade.md#fjerning-av-gjester-ny-liste-og-logic-app).
+  - **Mer informasjon:** Se [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester) og [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
+
 ### Feilrettinger
 
+- **Nye gjester uten fornavn, etternavn eller firma fikk ikke invitasjonslenken**: Var minst ett av feltene fylt ut og et annet tomt, avviste Entra ID profilen, og `ProcessGuests` stoppet etter at kontoen var laget. Neste forsøk behandlet gjesten som en som fantes fra før. Gjesten fikk tilgang, men ikke lenken for å godta invitasjonen, og Bestillingsportalen kunne ikke se at den selv hadde laget kontoen. Nå hoppes tomme felt over, og en feil i profilen stopper ikke invitasjonen.
+- **Avviste gjesteinvitasjoner sa ikke hvorfor**: Når Entra ID avviste invitasjonen, fikk bestilleren bare beskjed om at brukeren ikke ble funnet. Nå står årsaken fra Entra ID i `ErrorMessage`, og `ProcessGuestRequest` stopper før gjesten skal få tilgang.
+- **Gjesteinvitasjon og fjerning av gjester feilet når SharePoint ikke svarte**: `AddGuestToSite` og `RemoveGuestFromSite` prøver nå et lesekall opptil tre ganger før de gir opp.
 - **Bestillingen ble meldt ferdig før hubens områdemal var lagt på**: Den som åpnet et nytt prosjektområde med en gang, kunne få SharePoints vanlige malvelger i stedet for oppsettsveiviseren i Prosjektportalen. SharePoint legger hubens områdemal i en kø når området kobles til huben, og ingenting ventet på køen. `ConfigureSpace` har nå steget `WaitForHubSiteDesign` rett etter `JoinOrRegisterHubSite`. Bestillingen får `Space Created`, og bestilleren får e-post, først når malen er kjørt. Se [Steg som kjøres](./Error-handling.md#steg-som-kjøres).
   - **Køen henger:** Er malen ikke kjørt etter to minutter, fjerner steget køoppgaven for området og kjører malen direkte.
   - **Oppsettsveiviseren:** Er malen Prosjektportalens «Prosjektområde», kontrollerer steget at veiviseren ligger på området nøyaktig én gang.

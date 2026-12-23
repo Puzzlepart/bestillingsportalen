@@ -34,7 +34,7 @@ $script:GroupUnifiedTemplateId = '62375ab9-6b52-47ed-826b-58e47e0e304b'
 # The lists whose rows the snapshot keeps, and the lists the installation must have
 $script:SnapshotRowLists = @('Provisioning Types', 'Site Templates', 'Teams Templates')
 $script:SnapshotColumnLists = @('Provisioning Requests', 'Provisioning Types', 'Teams Templates', 'Provisioning Request Settings', 'Site Templates', 'Hub Sites')
-$script:ExpectedLists = @('Provisioning Requests', 'Provisioning Request Settings', 'Provisioning Types', 'Site Templates', 'Hub Sites', 'Teams Templates', 'Time Zones', 'Locales')
+$script:ExpectedLists = @('Provisioning Requests', 'Provisioning Request Settings', 'Provisioning Types', 'Site Templates', 'Hub Sites', 'Teams Templates', 'Time Zones', 'Locales', 'Guest Removals')
 
 $script:GuidPattern = '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$'
 
@@ -54,6 +54,10 @@ $script:ConfigDefaults = [ordered]@{
     Classifications           = @('Åpen', 'Intern', 'Fortrolig')
     TestInstallationArguments = @()
     OrderTimeoutMinutes       = 40
+    Owner1                    = ''
+    Owner2                    = ''
+    GuestAddressPattern       = ''
+    ExistingGuestAddress      = ''
 }
 
 function Resolve-BpConfigPath {
@@ -336,6 +340,7 @@ function Restore-BpChanges {
             switch ($c.Kind) {
                 'ListItem' { Set-PnPListItem -List $c.List -Identity $c.ItemId -Values @{ ($c.Field) = $c.Original } -Connection (Get-BpConnection) | Out-Null }
                 'GroupSetting' { Set-BpGroupSettingValue -SettingId $c.SettingId -Name $c.Name -Value "$($c.Original)" }
+                'Workflow' { Restore-BpWorkflow -Name $c.Name -Path $c.Original }
                 default { throw "ukjent type '$($c.Kind)'" }
             }
             $c.Restored = $true
@@ -353,7 +358,7 @@ function Restore-BpChanges {
 # ---------------------------------------------------------------------------
 function Add-BpLedgerEntry {
     param(
-        [Parameter(Mandatory)][ValidateSet('Request', 'Group', 'Site', 'ListItem', 'Page')][string]$Kind,
+        [Parameter(Mandatory)][ValidateSet('Request', 'Group', 'Site', 'ListItem', 'Page', 'User')][string]$Kind,
         [string]$CaseId = '',
         [string]$Id = '',
         [string]$Url = '',
@@ -382,7 +387,8 @@ function Get-BpCleanupPlan {
             Group-Object { "$($_.Url)".TrimEnd('/').ToLowerInvariant() } | ForEach-Object { $_.Group[0] })
     $items = @($all | Where-Object { $_.Kind -eq 'ListItem' -and $_.List -and $_.Id } | Group-Object { "$($_.List)|$($_.Id)" } | ForEach-Object { $_.Group[0] })
     $pages = @($all | Where-Object { $_.Kind -eq 'Page' -and $_.Url } | Group-Object { "$($_.Url)".ToLowerInvariant() } | ForEach-Object { $_.Group[0] })
-    return [pscustomobject]@{ Groups = $groups; Sites = $sites; ListItems = $items; Pages = $pages }
+    $users = @($all | Where-Object { $_.Kind -eq 'User' -and $_.Id } | Group-Object { "$($_.Id)".ToLowerInvariant() } | ForEach-Object { $_.Group[0] })
+    return [pscustomobject]@{ Groups = $groups; Sites = $sites; ListItems = $items; Pages = $pages; Users = $users }
 }
 
 function Format-BpCleanupPlan {
@@ -392,6 +398,7 @@ function Format-BpCleanupPlan {
     foreach ($s in $Plan.Sites) { $lines += "  Område     $($s.Url)  $($s.Title)" }
     foreach ($i in $Plan.ListItems) { $lines += "  Listerad   $($i.List) #$($i.Id)  $($i.Title)" }
     foreach ($p in $Plan.Pages) { $lines += "  Side       $($p.Url)" }
+    foreach ($u in $Plan.Users) { $lines += "  Gjest      $($u.Title)  $($u.Id)" }
     return $lines
 }
 
@@ -410,7 +417,7 @@ function Find-BpTestLeftovers {
 }
 
 # Shows what the run created, asks for 'ja', and only then moves it to a recycle bin:
-# a group is deleted softly (Entra ID keeps it for 30 days, and its site goes with it), a
+# a group and a guest are deleted softly (Entra ID keeps them for 30 days, and the group's site goes with it), a
 # site without a group goes to the SharePoint recycle bin, list items and pages to the
 # site's recycle bin. Nothing is deleted permanently.
 function Invoke-BpTestCleanup {
@@ -448,6 +455,14 @@ function Invoke-BpTestCleanup {
     foreach ($s in $plan.Sites) { & $try "Område $($s.Url)" { Remove-PnPTenantSite -Url $s.Url -Force -Connection $conn | Out-Null } }
     foreach ($i in $plan.ListItems) { & $try "Listerad $($i.List) #$($i.Id)" { Remove-PnPListItem -List $i.List -Identity ([int]$i.Id) -Recycle -Force -Connection $conn | Out-Null } }
     foreach ($p in $plan.Pages) { & $try "Side $($p.Url)" { Remove-PnPPage -Identity $p.Url -Recycle -Force -Connection $conn | Out-Null } }
+    foreach ($u in $plan.Users) {
+        & $try "Gjest $($u.Title)" {
+            # Only a guest with this run's id in the address, whatever the ledger says
+            $user = Invoke-BpEntraGraph -Path "users/$($u.Id)?`$select=mail,userType"
+            if ("$($user.userType)" -ne 'Guest' -or "$($user.mail)" -notmatch "bp$($run.RunId)") { throw 'er ikke en gjest fra denne kjøringen' }
+            Invoke-BpEntraGraph -Path "users/$($u.Id)" -Method Delete | Out-Null
+        }
+    }
     @($result.Removed | ForEach-Object { "OK    $_" }) + @($result.Failed | ForEach-Object { "FEIL  $_" }) |
         Set-Content -LiteralPath (Join-Path $run.Folder 'cleanup.log') -Encoding utf8
     return $result
@@ -471,6 +486,14 @@ function Get-BpCaseId {
 function ConvertTo-BpMarkdownCell {
     param([AllowNull()]$Text)
     return ("$Text" -replace '\|', '\|' -replace "\r?\n", ' ').Trim()
+}
+
+# The errors outside the tests in a Pester result, as notes for the report: a BeforeAll or a
+# file that failed. The tests in it only say that they did not run.
+function Get-BpSetupErrors {
+    param([Parameter(Mandatory)]$Result)
+    foreach ($b in @($Result.FailedBlocks)) { foreach ($e in @($b.ErrorRecord)) { if ($e) { "**Oppsettet feilet i «$($b.ExpandedPath)»:** $($e.Exception.Message -replace '\r?\n', ' ')" } } }
+    foreach ($c in @($Result.FailedContainers)) { foreach ($e in @($c.ErrorRecord)) { if ($e) { "**Testfilen feilet:** $($e.Exception.Message -replace '\r?\n', ' ')" } } }
 }
 
 # The results as markdown, in the form of the test notes from earlier releases: one row per
@@ -816,7 +839,7 @@ function Get-BpAzToken {
 # A call to Azure Resource Manager in the configuration's resource group - nowhere else.
 # $Path is relative to the resource group: 'providers/Microsoft.Logic/workflows/X/runs?...'.
 function Invoke-BpArm {
-    param([Parameter(Mandatory)][string]$Path, [string]$Method = 'Get', $Body)
+    param([Parameter(Mandatory)][string]$Path, [string]$Method = 'Get', $Body, [switch]$Raw)
     $config = (Get-BpTestRun).Config
     $base = "https://management.azure.com/subscriptions/$($config.SubscriptionId)/resourceGroups/$($config.ResourceGroup)"
     $uri = if ($Path -match '^https://') {
@@ -825,7 +848,11 @@ function Invoke-BpArm {
     }
     else { "$base/$($Path.TrimStart('/'))" }
     $p = @{ Uri = $uri; Method = $Method; Headers = @{ Authorization = "Bearer $(Get-BpAzToken -For Arm)" } }
-    if ($null -ne $Body) { $p.Body = ($Body | ConvertTo-Json -Depth 10); $p.ContentType = 'application/json' }
+    if ($null -ne $Body) {
+        $json = if ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 10 }
+        $p.Body = [Text.Encoding]::UTF8.GetBytes($json); $p.ContentType = 'application/json; charset=utf-8'
+    }
+    if ($Raw) { return (Invoke-WebRequest @p).Content }
     return Invoke-RestMethod @p
 }
 
@@ -874,6 +901,50 @@ function Set-BpClassificationList {
 # Logic Apps and runbooks
 # ---------------------------------------------------------------------------
 function Get-BpWorkflowPath { param([Parameter(Mandatory)][string]$Name) "providers/Microsoft.Logic/workflows/$Name" }
+
+# Points one action in a Logic App somewhere else, so it fails. The whole Logic App is saved in
+# the run folder first, and Restore-BpChanges puts it back.
+function Set-BpWorkflowInput {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Action, [Parameter(Mandatory)][ValidateSet('uri', 'path')][string]$Property, [Parameter(Mandatory)][string]$Value)
+    $json = Invoke-BpArm -Path "$(Get-BpWorkflowPath $Name)?api-version=2019-05-01" -Raw
+    $file = Join-Path (Get-BpTestRun).Folder "logicapp-$Name.json"
+    # A second change in the same run must not replace the original
+    if (-not (Test-Path -LiteralPath $file)) { Set-Content -LiteralPath $file -Value $json -Encoding utf8 }
+    $workflow = $json | ConvertFrom-Json -AsHashtable
+    $find = {
+        param($actions)
+        foreach ($k in @($actions.Keys)) {
+            if ($k -eq $Action) { return $actions[$k] }
+            foreach ($inner in $actions[$k]['actions'], $actions[$k]['else']?['actions']) { if ($inner) { $r = & $find $inner; if ($r) { return $r } } }
+        }
+    }
+    $target = & $find $workflow.properties.definition.actions
+    if (-not $target) { throw "$Name har ingen handling med navnet $Action" }
+    if (-not $target.inputs.Contains($Property)) { throw "$Action har ingen '$Property'" }
+    Save-BpOriginal -Entry @{ Key = "Workflow|$Name"; Kind = 'Workflow'; Name = $Name; Original = $file }
+    $target.inputs[$Property] = $Value
+    Write-BpWorkflow -Name $Name -Workflow $workflow
+}
+
+function Restore-BpWorkflow {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Path)
+    Write-BpWorkflow -Name $Name -Workflow (Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable)
+}
+
+function Write-BpWorkflow {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][hashtable]$Workflow)
+    # Only what a Logic App is made from: the rest of what Azure returns is read-only
+    $body = @{ location = $Workflow.location; properties = @{ definition = $Workflow.properties.definition; parameters = $Workflow.properties.parameters; state = $Workflow.properties.state } }
+    if ($Workflow.tags) { $body.tags = $Workflow.tags }
+    if ($Workflow.identity) {
+        $body.identity = @{ type = $Workflow.identity.type }
+        if ($Workflow.identity['userAssignedIdentities']) {
+            $body.identity.userAssignedIdentities = @{}
+            foreach ($id in $Workflow.identity.userAssignedIdentities.Keys) { $body.identity.userAssignedIdentities[$id] = @{} }
+        }
+    }
+    $null = Invoke-BpArm -Path "$(Get-BpWorkflowPath $Name)?api-version=2019-05-01" -Method Put -Body (ConvertTo-Json -InputObject $body -Depth 100 -Compress)
+}
 
 # Runs a Logic App's trigger now and waits for the run it started.
 function Start-BpLogicAppRun {
@@ -1155,12 +1226,12 @@ Export-ModuleMember -Function @(
     'Write-BpTestFact', 'Get-BpTestFacts',
     'Read-BpChanges', 'Set-BpListValue', 'Get-BpSetting', 'Set-BpSetting', 'Use-BpSettings', 'Restore-BpChanges',
     'Add-BpLedgerEntry', 'Get-BpLedger', 'Get-BpCleanupPlan', 'Format-BpCleanupPlan', 'Find-BpTestLeftovers', 'Invoke-BpTestCleanup',
-    'Import-BpCatalog', 'Get-BpCaseId', 'Export-BpTestReport',
+    'Import-BpCatalog', 'Get-BpCaseId', 'Get-BpSetupErrors', 'Export-BpTestReport',
     'Get-BpSnapshot', 'Save-BpSnapshot', 'Read-BpSnapshot', 'Compare-BpSnapshot',
     'Get-BpScriptText', 'Get-BpLogicAppActions',
     'ConvertFrom-BpChecklist', 'Invoke-BpTestInstallation',
-    'Connect-BpTestSite', 'Get-BpConnection', 'Connect-BpSpace', 'Invoke-BpGraph', 'Invoke-BpAzCli', 'Get-BpAzAccount', 'Get-BpAzToken', 'Invoke-BpArm',
+    'Connect-BpTestSite', 'Get-BpConnection', 'Connect-BpSpace', 'Invoke-BpGraph', 'Invoke-BpEntraGraph', 'Invoke-BpAzCli', 'Get-BpAzAccount', 'Get-BpAzToken', 'Invoke-BpArm',
     'Get-BpClassificationList', 'Set-BpClassificationList', 'Set-BpGroupSettingValue',
-    'Start-BpLogicAppRun', 'Get-BpLogicAppAction', 'Get-BpLogicAppRunsForItem', 'Wait-BpLogicAppRunsForItem', 'Get-BpRunbookJobLines',
+    'Set-BpWorkflowInput', 'Start-BpLogicAppRun', 'Get-BpLogicAppAction', 'Get-BpLogicAppRunsForItem', 'Wait-BpLogicAppRunsForItem', 'Get-BpRunbookJobLines',
     'Get-BpProvisioningType', 'Get-BpRegionalDefaults', 'New-BpTestOrder', 'Test-BpContentApproval', 'Get-BpModerationStatus', 'Approve-BpListItem', 'Get-BpTestOrder', 'Wait-BpTestOrder', 'Get-BpGroupsByAlias', 'Get-BpSpaceFacts'
 )

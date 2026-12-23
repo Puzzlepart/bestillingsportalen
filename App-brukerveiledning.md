@@ -194,6 +194,68 @@ Avhengig av konfigurasjonen kan du:
 
 Når du prøver på nytt, opprettes en ny forespørsel. Den gamle mislykkede forespørselen flyttes til papirkurven.
 
+## Fjerne gjester fra et område
+
+Har organisasjonen slått på fjerning av gjester, viser webdelen **Gjesteinvitasjon** også listen «Gjester med tilgang». Bare eiere av området ser listen og kan fjerne gjester. Listen kan også være skjult på siden du står på.
+
+### Se gjestene på området
+
+Listen viser gjestene på området, også de som ikke er invitert med webdelen. Firma, «Invitert» og «Invitert av» er bare fylt ut for gjester som er invitert med webdelen. «Tilgang via» viser gruppene gjesten er i. I tillegg kan det stå:
+
+| Tilgang via                                                | Betydning                                                                                                    |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Microsoft 365-gruppen                                      | Gjesten er invitert til gruppen med webdelen.                                                                |
+| Delt innhold                                               | Gjesten har også en delingslenke til en fil eller mappe.                                                     |
+| Delt innhold eller tidligere tilgang                       | Gjesten er kjent på området, men webdelen finner ingen gruppe.                                               |
+| Microsoft 365-gruppe, delt innhold eller tidligere tilgang | Som over, på et område med Microsoft 365-gruppe. Webdelen kan ikke se hvem som er medlem av gruppen.         |
+| Se resultatet                                              | Den siste fjerningen ble ikke fullført. Resultatet på raden sier hva som gjenstår.                           |
+
+Gjester som er lagt til i Teams, vises først når de har åpnet området. Listen vises ikke på underområder.
+
+### Fjern en gjest
+
+1. Velg **Fjern** på raden til gjesten.
+2. Velg hvor gjesten skal fjernes fra. Valgene står i tabellen under.
+3. Skal kontoen slettes, må du også krysse av for «Jeg forstår at kontoen slettes».
+4. Velg **Fjern**.
+
+| Valg                                                    | Hva som skjer                                                                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Fra gruppen «…»** eller **Fra Microsoft 365-gruppen** | Gjesten tas ut av den ene gruppen og beholder annen tilgang til området.                                                     |
+| **Fra hele området**                                    | Gjesten fjernes fra alle grupper på området og mister direkte tillatelser. Delingslenker kan være unntatt, se [under](#dette-kan-være-igjen-når-gjesten-er-fjernet). Kontoen slettes ikke. |
+| **Fra hele virksomheten**                               | Gjesten fjernes fra alle kjente områder, og kontoen slettes. Valget vises bare når organisasjonen har slått det på.          |
+
+*Kjente områder* er områdene Bestillingsportalen har invitert gjesten til. Slettes kontoen, slutter den å virke overalt, også på områder og i apper Bestillingsportalen ikke kjenner til.
+
+Dialogen viser adressen til gjesten. Se at det er riktig person før du fjerner.
+
+Raden viser «Fjernes …» til resultatet er klart. Det kan ta noen minutter. Du kan lukke siden imens.
+
+### Slik leser du resultatet
+
+| Resultat             | Betydning og hva du gjør                                                                                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fjernet              | Tilgangen du valgte, er borte. Teksten sier fra om annen tilgang vi vet at gjesten fortsatt har.                                                                                                                                  |
+| Delvis fjernet       | Noe av tilgangen er igjen eller kunne ikke kontrolleres, eller kontoen ble ikke slettet. Teksten sier hva. Velg **Prøv igjen** hvis knappen vises. Står det «Kontakt administrator.» til slutt, må en administrator gjøre resten. |
+| Fjerningen mislyktes | Fjerningen ble avvist eller stoppet, eller fikk ikke svar innen en time. Gjesten kan fortsatt ha tilgang. Les teksten, og velg **Prøv igjen** eller kontakt administrator. Står det `does not match the guest account`, stemte ikke adressen med kontoen, og ingenting er fjernet. Kontakt da administrator.                                                        |
+
+Er gjesten borte fra området, men fjerningen ikke fullført, blir raden stående i 30 dager. **Fjernede gjester** under listen viser alle fjerninger på området: hvem som ble fjernet, av hvem, når og med hvilket resultat.
+
+### Dette kan være igjen når gjesten er fjernet
+
+- **«Alle med lenken»-lenker.** De er ikke knyttet til en person. Slett lenken på filen eller mappen.
+- **Personlige delingslenker.** Det er ikke bekreftet at de slutter å virke, særlig lenker gjesten ikke har åpnet. Er innholdet følsomt, slett lenken på filen eller mappen også.
+- **Tilgang via en annen gruppe i Entra ID.** Resultatet sier hvilken gruppe det gjelder.
+- **Områder som er delt med alle.** Er området delt med «Alle», kan gjesten fortsatt ha tilgang. Resultatet sier fra.
+- **Invitasjoner under behandling.** Er gjesten nettopp invitert til området, kan invitasjonen gi tilgangen tilbake. Resultatet sier fra. Fjern gjesten på nytt når invitasjonen er ferdig.
+- **Fellestilgang for gjester.** Noen organisasjoner gir alle gjester tilgang til et fellesområde. Den beholdes så lenge gjesten kan ha eller få tilgang til andre områder.
+
+### Når blir kontoen slettet?
+
+Bestillingsportalen sletter bare kontoer den selv har opprettet. Du må også eie alle de kjente områdene gjesten har tilgang til. Stemmer ikke alle vilkårene, blir gjesten bare fjernet fra området du står på. Resultatet sier da hvorfor kontoen ikke ble slettet, og ber deg kontakte administrator. Alle vilkårene står i [Teknisk referanse](./App-teknisk-referanse.md#når-kontoen-kan-slettes).
+
+En administrator kan gjenopprette en slettet konto i 30 dager.
+
 ## Styre tilgangen for eksterne parter
 
 Med webdelen **Samarbeidsparter** ser du hvilke eksterne parter som har tilgang til prosjektområdet, og hva de har tilgang til. Du kan også opprette nye parter og gi, endre eller fjerne tilgang. Webdelen er bare for eiere av området.
@@ -276,11 +338,14 @@ Lukker du panelet før alle stegene er ferdige, kan du opprette parten på nytt 
 | Bestillingen har status Space Creation Failed | Hold musepekeren over statusen for å se årsaken. Oppgi bestillingens navn, tidspunkt og årsaken til administrator. |
 | Gjesteinvitasjonen står på Pending            | Oppdater status etter noen minutter. Ved langvarig venting må administrator kontrollere `ProcessGuestRequest`.      |
 | Gjesteinvitasjonen har status Failed          | Les feilmeldingen i statusvisningen og prøv på nytt dersom knappen er tilgjengelig.                                 |
+| Jeg ser ikke «Gjester med tilgang»            | Du må eie området, og administrator må ha slått på fjerning av gjester. Listen vises ikke på underområder.          |
+| En gjest mangler i «Gjester med tilgang»      | En gjest som er lagt til i Teams, vises først når gjesten har åpnet området. Fjern gjesten fra teamet i Teams.      |
+| Fjerningen av en gjest mislyktes              | Les teksten i raden, og velg **Prøv igjen**. Fikk den ikke svar, må administrator kontrollere `ProcessGuestRemoval`. |
 | Jeg får ikke åpnet appen                      | Kontroller at du har tilgang til Bestillingsportalen-området og siden eller Teams-appen.                            |
 
 ## Personvern og ansvar
 
-Bestillinger og gjesteforespørsler lagres i organisasjonens SharePoint-miljø. Appen bruker din innloggede Microsoft 365-identitet når den leser og skriver data. Bakgrunnsprosessene bruker organisasjonens administrerte identiteter og tjenestekonto.
+Bestillinger, gjesteforespørsler og fjerninger av gjester lagres i organisasjonens SharePoint-miljø. Appen bruker din innloggede Microsoft 365-identitet når den leser og skriver data. Bakgrunnsprosessene bruker organisasjonens administrerte identiteter og tjenestekonto.
 
 Ved gjesteinvitasjon registreres bestilleren som sponsor for gjesten i Entra ID. Sponsoropplysningen dokumenterer hvem som står bak invitasjonen, men gir ikke sponsoren ekstra tilgang.
 
