@@ -5,6 +5,7 @@ Describe 'BP.TestKit' -Tag Static {
     BeforeAll {
         $root = Split-Path -Parent $PSScriptRoot
         Import-Module (Join-Path $root 'BP.TestKit.psm1') -Force
+        Import-Module (Join-Path $root 'BP.GuestKit.psm1') -Force
 
         $tenant = '11111111-1111-1111-1111-111111111111'
         $validConfig = {
@@ -329,5 +330,96 @@ throw 'skal ikke kjøres'
             }
         }
         $found | Should -BeNullOrEmpty
+    }
+
+    It 'STAT-KIT-12: gjestetestene avviser oppsett, gjester og områder de ikke skal røre' {
+        $good = @{ Owner1 = 'eier1@contoso.com'; Owner2 = 'eier2@contoso.com'; GuestAddressPattern = 'navn+{0}@example.com'; ExistingGuestAddress = 'fast@example.com' }
+        Test-BpGuestConfig -Config $good | Should -BeNullOrEmpty
+        $cases = @(
+            @{ Change = @{ Owner1 = '' }; Expect = 'Owner1 mangler' }
+            @{ Change = @{ Owner2 = 'eier1@contoso.com' }; Expect = 'Owner1 og Owner2*' }
+            @{ Change = @{ GuestAddressPattern = 'navn@example.com' }; Expect = 'GuestAddressPattern*' }
+            @{ Change = @{ GuestAddressPattern = 'navn@{0}.example.com' }; Expect = 'GuestAddressPattern*' }
+            @{ Change = @{ ExistingGuestAddress = 'eier1@contoso.com' }; Expect = 'ExistingGuestAddress*' }
+        )
+        foreach ($case in $cases) {
+            $c = $good.Clone()
+            foreach ($k in $case.Change.Keys) { $c[$k] = $case.Change[$k] }
+            @(Test-BpGuestConfig -Config $c | Where-Object { $_ -like $case.Expect }).Count | Should -Be 1 -Because "$($case.Change | ConvertTo-Json -Compress) skal gi '$($case.Expect)'"
+        }
+
+        $run = New-FakeRun
+        foreach ($k in $good.Keys) { $run.Config[$k] = $good[$k] }
+        Get-BpGuestAddress 'inv' | Should -Be 'navn+bp12121530inv@example.com'
+        foreach ($ok in 'navn+bp12121530inv@example.com', 'fast@example.com') { { Assert-BpTestGuest $ok } | Should -Not -Throw }
+        foreach ($bad in 'navn@example.com', 'navn+bp12121529inv@example.com', 'annen+bp12121530inv@example.com', "$(Get-BpGuestAddress 'inv').contoso.com", '') {
+            { Assert-BpTestGuest $bad } | Should -Throw -Because "'$bad' er ikke en testgjest"
+        }
+        $run.Config.ExistingGuestAddress = ''
+        { Assert-BpTestGuest '' } | Should -Throw
+
+        { New-BpRemoval -Owner 1 -Guest 'navn@example.com' -GuestUserId 'x' -Site A } | Should -Throw -ExpectedMessage '*ikke en testgjest*'
+        { New-BpRemoval -Owner 1 -Guest 'navn+bp12121530inv@example.com' -GuestUserId 'x' -Site A } | Should -Throw -ExpectedMessage '*ikke laget av denne kjøringen*'
+        { Set-BpRequestFailed -Id 5 } | Should -Throw -ExpectedMessage '*ikke laget av denne kjøringen*'
+        $global:BpFake.Calls.Count | Should -Be 0
+    }
+
+    It 'STAT-KIT-13: gjestetestene skriver bare felt som finnes i listene' {
+        $repo = Split-Path -Parent (Split-Path -Parent $root)
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'BP.GuestKit.psm1'), [ref]$null, [ref]$null)
+        foreach ($pair in @{ Function = 'New-BpInvitation'; List = 'Guest Requests' }, @{ Function = 'New-BpRemoval'; List = 'Guest Removals' }) {
+            [xml]$list = Get-Content -LiteralPath (Join-Path $repo 'Source' 'Templates' 'Objects' 'Lists' "$($pair.List).xml") -Raw -Encoding utf8
+            $fields = @($list.SelectNodes("//*[local-name()='Field']") | ForEach-Object { $_.GetAttribute('Name') }) + 'Title'
+            $function = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $pair.Function }, $true)
+            $table = $function.Body.EndBlock.Find({ param($a) $a -is [System.Management.Automation.Language.HashtableAst] }, $true)
+            $written = @($table.KeyValuePairs | ForEach-Object { "$($_.Item1.Extent.Text)" -replace '^RequestedById$', 'RequestedBy' })
+            $written.Count | Should -BeGreaterThan 4
+            @($written | Where-Object { $_ -notin $fields }) | Should -BeNullOrEmpty -Because "$($pair.List) skal ha feltene"
+        }
+    }
+
+    It 'STAT-KIT-14: opprydningen sletter bare gjester fra kjøringen' {
+        $null = New-FakeRun
+        $mine = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+        $other = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+        $member = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
+        foreach ($id in $mine, $mine, $other, $member) { Add-BpLedgerEntry -Kind User -Id $id -Title $id }
+        $global:BpFake.Users = @{
+            $mine   = @{ userType = 'Guest'; mail = 'navn+bp12121530inv@example.com' }
+            $other  = @{ userType = 'Guest'; mail = 'navn@example.com' }
+            $member = @{ userType = 'Member'; mail = 'navn+bp12121530inv@example.com' }
+        }
+        Mock -ModuleName BP.TestKit Invoke-BpEntraGraph {
+            $id = ($Path -split '[/?]')[1]
+            if ($Method -eq 'Delete') { $global:BpFake.Calls.Add("Delete $id") } else { [pscustomobject]$global:BpFake.Users[$id] }
+        }
+        $result = Invoke-BpTestCleanup -SkipDiscovery -ReadAnswer { 'ja' } 6>$null
+        @($global:BpFake.Calls) | Should -Be @("Delete $mine")
+        $result.Failed.Count | Should -Be 2
+    }
+
+    It 'STAT-KIT-15: en ødelagt Logic App settes tilbake slik den var' {
+        $run = New-FakeRun
+        $global:BpFake.Workflow = '{"id":"/x","location":"norwayeast","tags":{"a":"b"},"properties":{"provisioningState":"Succeeded","state":"Enabled","parameters":{"$connections":{"value":{}}},"definition":{"actions":{"Try":{"type":"Scope","actions":{"Get_guest_groups":{"type":"Http","inputs":{"uri":"https://graph.microsoft.com/v1.0/æøå","method":"GET"}}}}}}}}'
+        $global:BpFake.Puts = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName BP.TestKit Get-BpWorkflowPath { 'wf' }
+        Mock -ModuleName BP.TestKit Invoke-BpArm { if ($Method -eq 'Put') { $global:BpFake.Puts.Add($Body) } else { $global:BpFake.Workflow } }
+
+        { Set-BpWorkflowInput -Name 'ProcessGuestRemoval' -Action 'Finnes_ikke' -Property uri -Value 'x' } | Should -Throw -ExpectedMessage '*ingen handling*'
+        @(Read-BpChanges -Path $run.ChangesPath).Count | Should -Be 0
+        Set-BpWorkflowInput -Name 'ProcessGuestRemoval' -Action 'Get_guest_groups' -Property uri -Value 'https://graph.microsoft.com/v1.0/feil'
+        $null = Restore-BpChanges
+
+        $global:BpFake.Puts.Count | Should -Be 2
+        $broken, $restored = $global:BpFake.Puts | ForEach-Object { $_ | ConvertFrom-Json -Depth 100 }
+        $broken.properties.definition.actions.Try.actions.Get_guest_groups.inputs.uri | Should -Be 'https://graph.microsoft.com/v1.0/feil'
+        $original = $global:BpFake.Workflow | ConvertFrom-Json -Depth 100
+        foreach ($k in 'definition', 'parameters', 'state') {
+            # The order of the keys does not matter
+            ($restored.properties.$k | ConvertTo-Json -Depth 100 | ConvertFrom-Json -AsHashtable | ConvertTo-Json -Depth 100).Length | Should -Be ($original.properties.$k | ConvertTo-Json -Depth 100 | ConvertFrom-Json -AsHashtable | ConvertTo-Json -Depth 100).Length
+        }
+        $restored.properties.definition.actions.Try.actions.Get_guest_groups.inputs.uri | Should -Be 'https://graph.microsoft.com/v1.0/æøå'
+        $restored.location | Should -Be 'norwayeast'
+        $restored.properties.PSObject.Properties.Name | Should -Not -Contain 'provisioningState'
     }
 }

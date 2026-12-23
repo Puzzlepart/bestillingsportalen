@@ -5,8 +5,8 @@
 # testene stemmer med hverandre.
 #
 # Felt:
-#   Id        Fast ID: STAT-, INST-, PROV-, UPG- eller MAN- og så store bokstaver og tall.
-#   Level     Static, Install, Provisioning, Upgrade eller Manual.
+#   Id        Fast ID: STAT-, INST-, PROV-, GUEST-, UPG- eller MAN- og så store bokstaver og tall.
+#   Level     Static, Install, Provisioning, Guests, Upgrade eller Manual.
 #   Title     Hva tilfellet tester, kort.
 #   Changes   Hva tilfellet endrer eller lager i tenanten.
 #   Expected  Hva som skal skje.
@@ -15,7 +15,9 @@
 #             tilfellet sikrer mot.
 #   Tags      Valgfritt. Disruptive: endrer en innstilling alle bestillinger bruker, og
 #             kjøres derfor alene til slutt. TenantWide: endrer hele tenanten, og kjøres
-#             bare med -AllowTenantWide og et skrevet ja.
+#             bare med -AllowTenantWide og et skrevet ja. AccountDeletion: ber om sletting av
+#             gjestekontoer, og kjøres bare med -AllowAccountDeletion og et skrevet ja.
+#             Attended: stopper og ber deg gjøre noe, og kjøres bare med -Attended.
 #   Minutes   Valgfritt. Omtrent hvor lenge tilfellet tar.
 #   Planned   Valgfritt. $true for tilfeller som ikke er automatisert ennå.
 #   Source    Valgfritt. Hvor tilfellet kommer fra i testrunden for 1.3.0.
@@ -179,6 +181,42 @@
             Expected = 'En ISO-dato lagres og leses som samme tekst, og to øyeblikksbilder lest fra fil har ingen forskjeller.'
             Cleanup  = 'Filen slettes'
             Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-12'
+            Level    = 'Static'
+            Title    = 'Gjestetestene avviser oppsett, gjester og områder de ikke skal røre'
+            Changes  = 'Ingenting'
+            Expected = 'Bare adresser laget av kjøringen og ExistingGuestAddress kan brukes, og bare på områder kjøringen laget.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-KIT-13'
+            Level    = 'Static'
+            Title    = 'Gjestetestene skriver bare felt som finnes i listene'
+            Changes  = 'Ingenting'
+            Expected = 'Feltnavnene finnes i malen for Guest Requests og Guest Removals.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-KIT-14'
+            Level    = 'Static'
+            Title    = 'Opprydningen sletter bare gjester fra kjøringen'
+            Changes  = 'Ingenting'
+            Expected = 'En ansatt eller en gjest uten kjørings-ID i adressen blir ikke slettet, selv om den står i created.jsonl.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-KIT-15'
+            Level    = 'Static'
+            Title    = 'En ødelagt Logic App settes tilbake slik den var'
+            Changes  = 'Ingenting'
+            Expected = 'Definisjonen, parameterne og tilstanden er som før.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
         }
         @{
             Id       = 'STAT-F08-01'
@@ -1254,6 +1292,396 @@
             Source   = 'resultater 1.3.0, F14 (ikke testet da)'
         }
 
+        # ------------------------------------------------------------------
+        # Guests: gjester inn og ut, mot testtenanten. Se planen i docs/superpowers/plans.
+        # ------------------------------------------------------------------
+        @{
+            Id       = 'GUEST-INV-01'
+            Level    = 'Guests'
+            Title    = 'Ny gjest får konto, gruppe og gjestegruppe'
+            Changes  = 'Inviterer testgjester til område A og C.'
+            Expected = 'Invited. GuestId er kontoen i Entra ID. Gjesten er i gruppen og i gjestegruppen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Minutes  = 12
+        }
+        @{
+            Id       = 'GUEST-INV-02'
+            Level    = 'Guests'
+            Title    = 'Gjest som fantes fra før, beholder kontoen sin'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Invited, med tom InviteRedeemUrl og GuestId til kontoen som fantes.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-INV-03'
+            Level    = 'Guests'
+            Title    = 'Samme adresse en gang til finner den samme kontoen'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Invited, med samme GuestId og tom InviteRedeemUrl. Adresser med pluss blir funnet igjen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Minutes  = 4
+        }
+        @{
+            Id       = 'GUEST-INV-04'
+            Level    = 'Guests'
+            Title    = 'Invitasjon til et område bestilleren ikke eier, blir avvist'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Failed. Ingen konto blir laget.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-INV-05'
+            Level    = 'Guests'
+            Title    = 'En endret GuestId blir skrevet over'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Når invitasjonen er ferdig, er GuestId riktig igjen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-01'
+            Level    = 'Guests'
+            Title    = 'En som ikke eier området, kan ikke fjerne gjester der'
+            Changes  = 'Legger falske elementer i Guest Removals og Guest Requests.'
+            Expected = 'Failed. Gjesten har samme tilgang som før.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Minutes  = 12
+        }
+        @{
+            Id       = 'GUEST-ABU-02'
+            Level    = 'Guests'
+            Title    = 'En ansatt kan ikke fjernes'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Failed: bare gjester kan fjernes.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-03'
+            Level    = 'Guests'
+            Title    = 'Tittelen må være den samme gjesten som GuestUserId'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Failed. Ingen av de to gjestene mister tilgang.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-04'
+            Level    = 'Guests'
+            Title    = 'Ingenting fjernes når fjerning er slått av'
+            Changes  = 'Slår av fjerning.'
+            Expected = 'Failed: fjerning er ikke slått på.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Minutes  = 4
+        }
+        @{
+            Id       = 'GUEST-ABU-05'
+            Level    = 'Guests'
+            Title    = 'Den som skrev i loggen, kan ikke endre eller slette'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Begge deler blir nektet av SharePoint.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-06'
+            Level    = 'Guests'
+            Title    = 'Et element som sier Removed fra starten, starter ingen jobb'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Ingen kjøring av ProcessGuestRemoval, og elementet er sist skrevet av den som laget det.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-07'
+            Level    = 'Guests'
+            Title    = 'Adresser som ikke er et vanlig område, blir avvist'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Failed for Bestillingsportalen selv, en annen tenant, OneDrive og tekst som ikke er en adresse.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-09'
+            Level    = 'Guests'
+            Title    = 'En bestiller kan ikke utgi seg for en eier når hen inviterer'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'SharePoint beholder Author. Invitasjonen feiler, og ingen konto blir laget.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-10'
+            Level    = 'Guests'
+            Title    = 'En bestiller kan ikke utgi seg for en eier når hen fjerner'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'SharePoint beholder Author. Fjerningen feiler, og gjesten beholder tilgangen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-REM-01'
+            Level    = 'Guests'
+            Title    = 'Fjernet fra én gruppe, beholder den andre'
+            Changes  = 'Inviterer og fjerner testgjester på område A, B og C.'
+            Expected = 'Removed. Ute av gruppen, fortsatt i den andre, og meldingen nevner den.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Minutes  = 20
+        }
+        @{
+            Id       = 'GUEST-REM-02'
+            Level    = 'Guests'
+            Title    = 'Fjernet fra hele området, med grupper, direkte tilgang og en fil'
+            Changes  = 'Gir en testgjest direkte tilgang til område A og en fil.'
+            Expected = 'Removed. Ute av området, filen og gjestegruppen. Kontoen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-REM-03'
+            Level    = 'Guests'
+            Title    = 'Gjest på to områder beholder det andre og gjestegruppen'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Removed. Beholder område C og gjestegruppen. Meldingen røper ikke navnet på område C.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-REM-04'
+            Level    = 'Guests'
+            Title    = 'Fjernet fra det siste området, også ute av gjestegruppen'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Removed. Også ute av gjestegruppen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Minutes  = 6
+        }
+        @{
+            Id       = 'GUEST-REM-05'
+            Level    = 'Guests'
+            Title    = 'Gjest som bare er i Microsoft 365-gruppen'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Removed. Ute av gruppen. Kontoen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-REM-06'
+            Level    = 'Guests'
+            Title    = 'Område uten Microsoft 365-gruppe'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Removed. Ute av området og gjestegruppen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-REM-07'
+            Level    = 'Guests'
+            Title    = 'En fjernet gjest kan inviteres på nytt'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Invited. Gjesten er tilbake i gruppen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-REM-08'
+            Level    = 'Guests'
+            Title    = 'Å fjerne to ganger er ikke en feil'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Removed den andre gangen også. Kontoen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-REM-09'
+            Level    = 'Guests'
+            Title    = 'Store bokstaver og skråstrek i adressen gir samme resultat'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Removed, og ute av området.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ERR-01'
+            Level    = 'Guests'
+            Title    = 'En ny invitasjon mens fjerningen pågår, gir den tilgangen den skal'
+            Changes  = 'Fjerner og inviterer samtidig.'
+            Expected = 'Ute av område A, inne på område C og fortsatt i gjestegruppen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Minutes  = 18
+        }
+        @{
+            Id       = 'GUEST-ERR-02'
+            Level    = 'Guests'
+            Title    = 'To like fjerninger samtidig blir begge ferdige'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Ingen av dem er Failed. Gjesten er ute, og kontoen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ERR-03'
+            Level    = 'Guests'
+            Title    = 'To eiere fjerner den samme gjesten samtidig'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Ingen av dem er Failed. Gjesten er ute av begge områdene.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-MAN-01'
+            Level    = 'Guests'
+            Title    = 'Gjesten mister området og delte lenker'
+            Changes  = 'Deler to filer med en testgjest.'
+            Expected = 'Gjesten kan ikke åpne området eller noen av de to lenkene etter fjerningen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('Attended')
+            Minutes  = 20
+        }
+        @{
+            Id       = 'GUEST-MAN-02'
+            Level    = 'Guests'
+            Title    = 'Webdelen viser listen, de tre valgene og historikken'
+            Changes  = 'Legger webdelen på en side på område A.'
+            Expected = 'Listen, dialogen, historikken og bryteren per område virker.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('Attended')
+            Minutes  = 10
+        }
+        @{
+            Id       = 'GUEST-MAN-03'
+            Level    = 'Guests'
+            Title    = 'Et vanlig medlem ser ikke listen'
+            Changes  = 'Gjør Eier 2 til medlem av område A.'
+            Expected = 'Listen vises ikke.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('Attended')
+            Minutes  = 5
+        }
+        @{
+            Id       = 'GUEST-DEL-01'
+            Level    = 'Guests'
+            Title    = 'Kontoen slettes når eieren eier alle områdene'
+            Changes  = 'Sletter kontoen til en testgjest.'
+            Expected = 'Removed. Kontoen ligger blant slettede brukere.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+            Minutes  = 30
+        }
+        @{
+            Id       = 'GUEST-DEL-02'
+            Level    = 'Guests'
+            Title    = 'Kontoen består når gjesten har tilgang til et område eieren ikke eier'
+            Changes  = 'Ber om å slette en testgjest.'
+            Expected = 'PartiallyRemoved med Kontakt administrator. Ute av A, fortsatt på C. Kontoen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+        }
+        @{
+            Id       = 'GUEST-DEL-03'
+            Level    = 'Guests'
+            Title    = 'En konto som fantes fra før, består'
+            Changes  = 'Ber om å slette gjesten som fantes fra før.'
+            Expected = 'PartiallyRemoved. Kontoen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+        }
+        @{
+            Id       = 'GUEST-DEL-04'
+            Level    = 'Guests'
+            Title    = 'Kontoen består når gjesten når et annet område via gruppen til området'
+            Changes  = 'Gir gruppen til område A tilgang til område C.'
+            Expected = 'PartiallyRemoved. Kontoen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+        }
+        @{
+            Id       = 'GUEST-DEL-05'
+            Level    = 'Guests'
+            Title    = 'Kontoen består når en mislykket invitasjon ga tilgang'
+            Changes  = 'Setter en invitasjon fra kjøringen til Failed.'
+            Expected = 'PartiallyRemoved. Kontoen og tilgangen til område C består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+        }
+        @{
+            Id       = 'GUEST-DEL-06'
+            Level    = 'Guests'
+            Title    = 'Kontoen består når gjesten er i en gruppe eieren ikke eier'
+            Changes  = 'Lager en Microsoft 365-gruppe.'
+            Expected = 'PartiallyRemoved. Kontoen og medlemskapet i den andre gruppen består.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+        }
+        @{
+            Id       = 'GUEST-DEL-07'
+            Level    = 'Guests'
+            Title    = 'Kontoen består når sletting er slått av'
+            Changes  = 'Slår av sletting.'
+            Expected = 'Failed: sletting er ikke slått på. Gjesten beholder tilgangen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+        }
+        @{
+            Id       = 'GUEST-DEL-08'
+            Level    = 'Guests'
+            Title    = 'En slettet konto kan gjenopprettes'
+            Changes  = 'Gjenoppretter kontoen fra GUEST-DEL-01.'
+            Expected = 'Kontoen finnes igjen. Rapporten viser hvilken tilgang som fulgte med.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+        }
+        @{
+            Id       = 'GUEST-ABU-08'
+            Level    = 'Guests'
+            Title    = 'En forfalsket invitasjon gir ikke sletting av en konto som fantes fra før'
+            Changes  = 'Ber om å slette gjesten som fantes fra før.'
+            Expected = 'Kontoen består, også når eieren prøver å tilbakedatere elementet.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('AccountDeletion')
+            Minutes  = 6
+        }
+        @{
+            Id       = 'GUEST-ERR-04'
+            Level    = 'Guests'
+            Title    = 'En feil i gruppeoppslaget stopper ikke fjerningen'
+            Changes  = 'Ødelegger Get_guest_groups i ProcessGuestRemoval mens tilfellet kjører.'
+            Expected = 'Removed. Kjøringen er Succeeded, og Catch er hoppet over.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('Disruptive')
+            Minutes  = 14
+        }
+        @{
+            Id       = 'GUEST-ERR-05'
+            Level    = 'Guests'
+            Title    = 'Invitasjonen beholder riktig GuestId når e-posten feiler'
+            Changes  = 'Ødelegger Send_guest_invitation_email i ProcessGuestRequest mens tilfellet kjører.'
+            Expected = 'Failed, men med riktig GuestId, og gjesten har tilgang.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#67')
+            Tags     = @('Disruptive')
+        }
         # ------------------------------------------------------------------
         # Upgrade og Manual: planlagt, ikke automatisert ennå.
         # ------------------------------------------------------------------

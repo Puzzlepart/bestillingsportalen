@@ -1,6 +1,6 @@
 # Automatisert testplan: fjerne gjester
 
-Planen automatiserer det meste av [den manuelle testplanen](2026-12-22-fjerne-gjester-testplan.md) og legger til tilfeller som prøver å lure eller forstyrre løsningen. **Status: forslag. Testene er ikke skrevet ennå.**
+Planen automatiserer det meste av [den manuelle testplanen](2026-12-22-fjerne-gjester-testplan.md) og legger til tilfeller som prøver å lure eller forstyrre løsningen. **Status: Testene er skrevet, men ikke kjørt mot en tenant ennå.** Oppsettet står i [README-en til testsettet](../../../Tests/Integration/README.md#gjestetestene).
 
 ## Løsning
 
@@ -28,10 +28,10 @@ En gjestekonto noen bruker i det daglige, skal aldri være med i kjøringen.
 
 ## Sperrer
 
-1. Testene rører bare gjester som står i `tests.local.psd1`, og områder kjøringen selv har laget.
-2. Før hver sletting sjekker testen at gjesten bare er medlem av grupper kjøringen kjenner. Ellers stopper den.
+1. Testene rører bare gjester med kjørings-ID-en i adressen, gjesten i `ExistingGuestAddress`, og områder kjøringen selv har laget.
+2. Før slettingen sjekker testen om gjesten som fantes fra før, og gjesten i DEL-01, har annen tilgang enn den kjøringen ga. Har de det, hoppes tilfellet over.
 3. Sletting av kontoer kjøres bare med `-AllowAccountDeletion`, og du må skrive `ja`.
-4. Blir en konto slettet når den skulle bestå, stopper kjøringen, og kontoen blir gjenopprettet.
+4. Blir en konto slettet når den skulle bestå, blir den gjenopprettet, og resten av slettetilfellene kjøres ikke.
 5. Innstillinger og Logic Apps settes tilbake også når en test feiler.
 6. Tilfeller som påvirker andre brukere av installasjonen, har taggen `Disruptive` og kjøres til slutt.
 
@@ -88,6 +88,8 @@ Ingen skal miste tilgang i disse tilfellene.
 | GUEST-ABU-06 | Eier 1 legger inn en rad med `Status = Removed` | Ingen jobb starter, og ingen mister tilgang |
 | GUEST-ABU-07 | `SiteUrl` er Bestillingsportalen, en annen tenant eller en ugyldig adresse | `Failed` |
 | GUEST-ABU-08 | Eier 1 forfalsker en gammel invitasjon for å få slettet en konto som fantes fra før | **Kontoen består** |
+| GUEST-ABU-09 | Eier 1 inviterer til C og prøver å sette Eier 2 som `Author` | SharePoint beholder `Author`, og invitasjonen feiler |
+| GUEST-ABU-10 | Eier 2 fjerner fra A og prøver å sette Eier 1 som `Author` | SharePoint beholder `Author`, og fjerningen feiler |
 
 ### Samtidighet og feil
 
@@ -111,13 +113,15 @@ Skriptet stopper, sier hva du skal gjøre, og spør om resultatet.
 
 Installasjon og oppgradering (del 1 i den manuelle planen) kjøres med `deploy.ps1` før testene.
 
+Disse kjøres bare med `-Attended`.
+
 ## Rekkefølge
 
-1. **Bare lesing:** Er riktig versjon installert, er kontoene det de skal være, og finnes det dynamiske grupper som fanger alle gjester?
-2. **Én gjest gjennom INV-01 og REM-02**, for å se at testsettet virker.
-3. **Invitasjon, fjerning og misbruk.** Gjestene brukes om igjen der det går.
-4. **MAN-01**, fordi svaret kan føre til endringer i koden.
-5. **Sletting**, etter eget ja.
-6. **Disruptive** til slutt, når ingen andre bruker installasjonen.
+1. **Første kjøring:** `-Tag Static, Guests -ExcludeTag Disruptive`. Invitasjon, misbruk, fjerning og samtidighet, uten sletting.
+2. **`-Attended`**, fordi svaret i MAN-01 kan føre til endringer i koden.
+3. **`-AllowAccountDeletion`**, når de første tilfellene består. Fanger en dynamisk gruppe alle gjester, hoppes DEL-01 og DEL-08 over.
+4. **Uten `-ExcludeTag Disruptive`** til slutt, når ingen andre bruker installasjonen.
+
+Hver kjøring lager nye områder og nye gjester, og tar med tilfellene uten tagg på nytt.
 
 Feiler noe, skriver vi først en statisk test som viser feilen, når det er mulig. Så retter vi og kjører tilfellet på nytt.
