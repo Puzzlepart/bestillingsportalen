@@ -58,10 +58,14 @@ Describe 'Fjerning av gjester' -Tag Static {
         Assert-Scenarios 'STAT-GUEST-12'
     }
 
+    It 'STAT-GUEST-22: RemoveGuestFromSite leser på nytt når SharePoint ikke svarer' {
+        Assert-Scenarios 'STAT-GUEST-22'
+    }
+
     It 'STAT-GUEST-10: eierkontrollen er lik i AddGuestToSite og RemoveGuestFromSite' {
         $add = Get-FunctionText 'AddGuestToSite.ps1'
         $remove = Get-FunctionText 'RemoveGuestFromSite.ps1'
-        foreach ($name in 'ConvertTo-Text', 'Get-EntraUserId', 'Get-AuthorObjectId', 'Test-AuthorInEntraGroup', 'Test-PrincipalIsAuthor', 'Get-SiteOwnerReason') {
+        foreach ($name in 'ConvertTo-Text', 'Read-SharePoint', 'Get-EntraUserId', 'Get-AuthorObjectId', 'Test-AuthorInEntraGroup', 'Test-PrincipalIsAuthor', 'Get-SiteOwnerReason') {
             $add[$name] | Should -Not -BeNullOrEmpty -Because "AddGuestToSite.ps1 skal ha $name"
             $remove[$name] | Should -BeExactly $add[$name] -Because "$name skal være lik i begge runbookene"
         }

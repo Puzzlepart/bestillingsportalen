@@ -222,6 +222,7 @@ try {
         if ($tenant) {
             $tenant.Tests | ForEach-Object { $allTests.Add($_) }
             $failed += $tenant.FailedCount
+            Get-BpSetupErrors -Result $tenant | ForEach-Object { $notes.Add($_) }
         }
         $notes.Add("Tenant: $($cfg.TenantName). Opprettet: created.jsonl. Endringer: changes.json.")
 

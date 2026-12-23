@@ -24,6 +24,9 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 ### Feilrettinger
 
+- **Nye gjester uten fornavn, etternavn eller firma fikk ikke invitasjonslenken**: Var minst ett av feltene fylt ut og et annet tomt, avviste Entra ID profilen, og `ProcessGuests` stoppet etter at kontoen var laget. Neste forsøk behandlet gjesten som en som fantes fra før. Gjesten fikk tilgang, men ikke lenken for å godta invitasjonen, og Bestillingsportalen kunne ikke se at den selv hadde laget kontoen. Nå hoppes tomme felt over, og en feil i profilen stopper ikke invitasjonen.
+- **Avviste gjesteinvitasjoner sa ikke hvorfor**: Når Entra ID avviste invitasjonen, fikk bestilleren bare beskjed om at brukeren ikke ble funnet. Nå står årsaken fra Entra ID i `ErrorMessage`, og `ProcessGuestRequest` stopper før gjesten skal få tilgang.
+- **Gjesteinvitasjon og fjerning av gjester feilet når SharePoint ikke svarte**: `AddGuestToSite` og `RemoveGuestFromSite` prøver nå et lesekall opptil tre ganger før de gir opp.
 - **Bestillingen ble meldt ferdig før hubens områdemal var lagt på**: Den som åpnet et nytt prosjektområde med en gang, kunne få SharePoints vanlige malvelger i stedet for oppsettsveiviseren i Prosjektportalen. SharePoint legger hubens områdemal i en kø når området kobles til huben, og ingenting ventet på køen. `ConfigureSpace` har nå steget `WaitForHubSiteDesign` rett etter `JoinOrRegisterHubSite`. Bestillingen får `Space Created`, og bestilleren får e-post, først når malen er kjørt. Se [Steg som kjøres](./Error-handling.md#steg-som-kjøres).
   - **Køen henger:** Er malen ikke kjørt etter to minutter, fjerner steget køoppgaven for området og kjører malen direkte.
   - **Oppsettsveiviseren:** Er malen Prosjektportalens «Prosjektområde», kontrollerer steget at veiviseren ligger på området nøyaktig én gang.

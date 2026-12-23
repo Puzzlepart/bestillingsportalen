@@ -92,7 +92,9 @@ Fyll først ut den siste delen av `tests.local.psd1`:
 - `Owner1` og `Owner2` er to vanlige brukere som kan bestille. De kan ikke være administrator av
   Bestillingsportalen. Nettleseren åpnes én gang for hver av dem, og testene stopper hvis feil konto
   logger inn. Appen i `PnPClientId` må ha `http://localhost` som omadresserings-URI.
-- `GuestAddressPattern` gir nye gjester i hver kjøring, for eksempel `navn+{0}@example.com`. Testene
+- `GuestAddressPattern` gir nye gjester i hver kjøring, for eksempel `navn-{0}@example.com`.
+  Adressen kan ikke ha `+`, for Entra ID avviser slike invitasjoner. Bruk et domene dere har
+  kontroll over, for Bestillingsportalen sender e-post til gjestene. Testene
   rører bare gjester med kjørings-ID-en i adressen, og `ExistingGuestAddress`.
 - `ExistingGuestAddress` er en gjest som finnes fra før, og som dere kan miste. Bruk aldri en konto
   noen trenger.

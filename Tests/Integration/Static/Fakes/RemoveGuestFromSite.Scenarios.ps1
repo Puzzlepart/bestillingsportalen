@@ -89,6 +89,7 @@ function New-State {
         HideMembers   = $false   # Graph does not show the members of the groups
         NestedIn      = @()      # groups the guest is in through another group
         FailReadBack  = $false
+        Timeouts      = 0        # so many calls to SharePoint get no answer before the rest do
         FailSiteUsers = $false
         Removed       = [System.Collections.Generic.List[string]]::new()
         Connected     = [System.Collections.Generic.List[string]]::new()
@@ -132,6 +133,7 @@ function global:Get-PnPWeb { param($Includes, $Connection)
     return [pscustomobject]@{ WebTemplate = $site.WebTemplate } }
 function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
     $s = $global:S
+    if ($s.Timeouts -gt 0) { $s.Timeouts--; throw 'One or more errors occurred. (A task was canceled.)' }
     $site = if ($Connection) { $Connection.Site } else { $s.Current }
     $isRequestsSite = $site.Url -eq 'https://contoso.sharepoint.com/sites/bestillingsportalen'
     if ($s.FailReadBack -and $s.Removed.Count -gt 0) { throw 'Simulated read failure' }
@@ -686,3 +688,9 @@ Test-Scenario 'Still in another Microsoft 365 group afterwards' {
 } -ExpectRemoved 'user:B', "m365:$OtherM365Id" @failed
 Test-Scenario 'Removal from the shared group fails' { . $account; $S.Failing = @("m365:$SharedGroupId") } -ExpectRemoved 'user:B' @failed
 Test-Scenario 'Not allowed, and a retry can help with site B' { . $account; $S.GuestGroups.groups += $partners; $S.Failing = @('user:B') } -ExpectRemoved @() @failed -Message 'sikkerhetsgruppe'
+
+# --- SharePoint does not answer. Reading again is safe, and one lost answer must not stop a removal.
+$GuestGroup = 'STAT-GUEST-22'
+Test-Scenario 'The first call gets no answer' { $S.Timeouts = 1 } -ExpectRemoved 'user:B'
+Test-Scenario 'Two calls get no answer' { $S.Timeouts = 2 } -ExpectRemoved 'user:B'
+Test-Scenario 'SharePoint never answers' { $S.Timeouts = 99 } -ExpectError 'A task was canceled'

@@ -333,13 +333,14 @@ throw 'skal ikke kjøres'
     }
 
     It 'STAT-KIT-12: gjestetestene avviser oppsett, gjester og områder de ikke skal røre' {
-        $good = @{ Owner1 = 'eier1@contoso.com'; Owner2 = 'eier2@contoso.com'; GuestAddressPattern = 'navn+{0}@example.com'; ExistingGuestAddress = 'fast@example.com' }
+        $good = @{ Owner1 = 'eier1@contoso.com'; Owner2 = 'eier2@contoso.com'; GuestAddressPattern = 'navn-{0}@example.com'; ExistingGuestAddress = 'fast@example.com' }
         Test-BpGuestConfig -Config $good | Should -BeNullOrEmpty
         $cases = @(
             @{ Change = @{ Owner1 = '' }; Expect = 'Owner1 mangler' }
             @{ Change = @{ Owner2 = 'eier1@contoso.com' }; Expect = 'Owner1 og Owner2*' }
             @{ Change = @{ GuestAddressPattern = 'navn@example.com' }; Expect = 'GuestAddressPattern*' }
             @{ Change = @{ GuestAddressPattern = 'navn@{0}.example.com' }; Expect = 'GuestAddressPattern*' }
+            @{ Change = @{ GuestAddressPattern = 'navn+{0}@example.com' }; Expect = 'GuestAddressPattern*+*' }
             @{ Change = @{ ExistingGuestAddress = 'eier1@contoso.com' }; Expect = 'ExistingGuestAddress*' }
         )
         foreach ($case in $cases) {
@@ -350,16 +351,16 @@ throw 'skal ikke kjøres'
 
         $run = New-FakeRun
         foreach ($k in $good.Keys) { $run.Config[$k] = $good[$k] }
-        Get-BpGuestAddress 'inv' | Should -Be 'navn+bp12121530inv@example.com'
-        foreach ($ok in 'navn+bp12121530inv@example.com', 'fast@example.com') { { Assert-BpTestGuest $ok } | Should -Not -Throw }
-        foreach ($bad in 'navn@example.com', 'navn+bp12121529inv@example.com', 'annen+bp12121530inv@example.com', "$(Get-BpGuestAddress 'inv').contoso.com", '') {
+        Get-BpGuestAddress 'inv' | Should -Be 'navn-bp12121530inv@example.com'
+        foreach ($ok in 'navn-bp12121530inv@example.com', 'fast@example.com') { { Assert-BpTestGuest $ok } | Should -Not -Throw }
+        foreach ($bad in 'navn@example.com', 'navn-bp12121529inv@example.com', 'annen-bp12121530inv@example.com', "$(Get-BpGuestAddress 'inv').contoso.com", '') {
             { Assert-BpTestGuest $bad } | Should -Throw -Because "'$bad' er ikke en testgjest"
         }
         $run.Config.ExistingGuestAddress = ''
         { Assert-BpTestGuest '' } | Should -Throw
 
         { New-BpRemoval -Owner 1 -Guest 'navn@example.com' -GuestUserId 'x' -Site A } | Should -Throw -ExpectedMessage '*ikke en testgjest*'
-        { New-BpRemoval -Owner 1 -Guest 'navn+bp12121530inv@example.com' -GuestUserId 'x' -Site A } | Should -Throw -ExpectedMessage '*ikke laget av denne kjøringen*'
+        { New-BpRemoval -Owner 1 -Guest 'navn-bp12121530inv@example.com' -GuestUserId 'x' -Site A } | Should -Throw -ExpectedMessage '*ikke laget av denne kjøringen*'
         { Set-BpRequestFailed -Id 5 } | Should -Throw -ExpectedMessage '*ikke laget av denne kjøringen*'
         $global:BpFake.Calls.Count | Should -Be 0
     }
@@ -421,5 +422,55 @@ throw 'skal ikke kjøres'
         $restored.properties.definition.actions.Try.actions.Get_guest_groups.inputs.uri | Should -Be 'https://graph.microsoft.com/v1.0/æøå'
         $restored.location | Should -Be 'norwayeast'
         $restored.properties.PSObject.Properties.Name | Should -Not -Contain 'provisioningState'
+    }
+
+    It 'STAT-KIT-16: et POST-kall uten innhold sender et tomt objekt' {
+        # Without a body PnP.PowerShell 3.5 sends an empty one, and SharePoint answers
+        # InvalidClientQueryException
+        $null = New-FakeRun
+        $global:BpFake.Rest = [System.Collections.Generic.List[object]]::new()
+        function global:Invoke-PnPSPRestMethod { param($Url, $Method, $Content, $ContentType, $Connection) $global:BpFake.Rest.Add([pscustomobject]@{ Method = $Method; Content = $Content; ContentType = $ContentType }) }
+        try {
+            InModuleScope BP.GuestKit {
+                $script:Sites['Kit16'] = [pscustomobject]@{ Name = 'Kit16'; Url = 'https://contoso.sharepoint.com/sites/kit16' }
+                try {
+                    Add-BpSiteRole -Site Kit16 -PrincipalId 12 -Role Read
+                    $null = Invoke-BpSiteRest -Site Kit16 -Path '/_api/web/sitegroups' -Method Post -Body @{ Title = 'x' }
+                    $null = Invoke-BpSiteRest -Site Kit16 -Path '/_api/web'
+                }
+                finally { $script:Sites.Remove('Kit16') }
+            }
+        }
+        finally { Remove-Item -LiteralPath 'Function:\Invoke-PnPSPRestMethod' }
+
+        $role, $group, $read = $global:BpFake.Rest
+        $role.Method | Should -Be 'Post'
+        $role.Content -is [hashtable] | Should -BeTrue
+        $role.Content.Count | Should -Be 0
+        $role.ContentType | Should -Be 'application/json;odata=nometadata'
+        $group.Content.Title | Should -Be 'x'
+        $read.Content | Should -BeNullOrEmpty
+    }
+
+    It 'STAT-KIT-17: rapporten får med feil i oppsettet til testene' {
+        $record = { param($m) [System.Management.Automation.ErrorRecord]::new([Exception]::new($m), 'x', 'NotSpecified', $null) }
+        $result = [pscustomobject]@{
+            FailedBlocks     = @([pscustomobject]@{ ExpandedPath = 'Gjester'; ErrorRecord = @((& $record "Område A`nlinje to")) }, [pscustomobject]@{ ExpandedPath = 'Uten feil'; ErrorRecord = @() })
+            FailedContainers = @([pscustomobject]@{ ErrorRecord = @((& $record 'Filen kan ikke leses')) })
+        }
+        Get-BpSetupErrors -Result $result | Should -Be @('**Oppsettet feilet i «Gjester»:** Område A linje to', '**Testfilen feilet:** Filen kan ikke leses')
+    }
+
+    It 'STAT-KIT-18: et nytt listeelement gir ID-en sin, også når svaret har både Id og ID' {
+        # Invoke-RestMethod gives such an answer back as text, and the id was lost
+        $run = New-FakeRun
+        Mock -ModuleName BP.GuestKit Invoke-RestMethod { '{"Id":50,"Title":"x","ID":50}' }
+        $item = InModuleScope BP.GuestKit {
+            $script:Owners[9] = @{ Token = 'x'; Refresh = 'x'; Expires = (Get-Date).AddHours(1) }
+            try { Invoke-BpOwnerRest -Owner 9 -Path '/_api/web/lists/items' -Method Post -Body @{ Title = 'x' } }
+            finally { $script:Owners.Remove(9) }
+        }
+        $item.Id | Should -Be 50
+        $item.Title | Should -Be 'x'
     }
 }

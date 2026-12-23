@@ -361,9 +361,9 @@
                                                     "type": "ManagedServiceIdentity"
                                                 },
                                                 "body": {
-                                                    "givenName": "@{coalesce(triggerBody()?['FirstName'], '')}",
-                                                    "surname": "@{coalesce(triggerBody()?['LastName'], '')}",
-                                                    "companyName": "@{coalesce(triggerBody()?['Company'], '')}"
+                                                    "givenName": "@if(empty(trim(coalesce(triggerBody()?['FirstName'], ''))), null, trim(coalesce(triggerBody()?['FirstName'], '')))",
+                                                    "surname": "@if(empty(trim(coalesce(triggerBody()?['LastName'], ''))), null, trim(coalesce(triggerBody()?['LastName'], '')))",
+                                                    "companyName": "@if(empty(trim(coalesce(triggerBody()?['Company'], ''))), null, trim(coalesce(triggerBody()?['Company'], '')))"
                                                 },
                                                 "headers": {
                                                     "Content-Type": "application/json"
@@ -374,14 +374,39 @@
                                         }
                                     }
                                 },
-                                "Append_invited_guest_to_Guests_variable": {
+                                "Append_failed_invitation_to_Guests_variable": {
                                     "runAfter": {
-                                        "Patch_user_profile": [
-                                            "Succeeded",
-                                            "Skipped"
+                                        "Send_guest_invitation": [
+                                            "Failed",
+                                            "TimedOut"
                                         ]
                                     },
                                     "type": "AppendToArrayVariable",
+                                    "description": "Entra ID refused the invitation. The caller gets the reason and no GuestId.",
+                                    "inputs": {
+                                        "name": "Guests",
+                                        "value": {
+                                            "GuestEmail": "@{triggerBody()?['Guests']}",
+                                            "GuestId": "",
+                                            "InviteRedeemUrl": "",
+                                            "Error": "@{coalesce(body('Send_guest_invitation')?['error']?['message'], 'Entra ID gave no reason')}"
+                                        }
+                                    }
+                                },
+                                "Append_invited_guest_to_Guests_variable": {
+                                    "runAfter": {
+                                        "Parse_invitation_JSON": [
+                                            "Succeeded"
+                                        ],
+                                        "Patch_user_profile": [
+                                            "Succeeded",
+                                            "Skipped",
+                                            "Failed",
+                                            "TimedOut"
+                                        ]
+                                    },
+                                    "type": "AppendToArrayVariable",
+                                    "description": "Also when the profile could not be written. The account exists by then, and the redeem URL is only given once.",
                                     "inputs": {
                                         "name": "Guests",
                                         "value": {
@@ -430,6 +455,12 @@
                                                             ""
                                                         ]
                                                     }
+                                                ]
+                                            },
+                                            {
+                                                "equals": [
+                                                    "@empty(first(variables('Guests'))?['GuestId'])",
+                                                    false
                                                 ]
                                             }
                                         ]
@@ -494,10 +525,16 @@
                         },
                         "Response": {
                             "runAfter": {
-                                "Set_guest_sponsor": [
+                                "Check_if_Guest_exists": [
                                     "Succeeded",
                                     "Failed",
                                     "TimedOut"
+                                ],
+                                "Set_guest_sponsor": [
+                                    "Succeeded",
+                                    "Failed",
+                                    "TimedOut",
+                                    "Skipped"
                                 ]
                             },
                             "type": "Response",

@@ -49,6 +49,51 @@ Describe 'Gjesteinvitasjon' -Tag Static {
         Assert-Scenarios 'STAT-GUEST-04'
     }
 
+    It 'STAT-GUEST-23: AddGuestToSite leser på nytt når SharePoint ikke svarer' {
+        Assert-Scenarios 'STAT-GUEST-23'
+    }
+
+    It 'STAT-GUEST-20: ProcessGuests gir fra seg invitasjonslenken også når profilen ikke er fullstendig' {
+        # Graph refuses an empty givenName. Then the run stopped without an answer, the caller
+        # tried again, and the new guest was taken for one that was there from before.
+        $body = (Get-Action 'processguests' 'Send_user_profile_patch').Action.inputs.body
+        foreach ($field in @{ givenName = 'FirstName'; surname = 'LastName'; companyName = 'Company' }.GetEnumerator()) {
+            $value = "trim(coalesce(triggerBody()?['$($field.Value)'], ''))"
+            $body[$field.Key] | Should -BeExactly "@if(empty($value), null, $value)" -Because 'et tomt felt skal sendes som null'
+        }
+        # A profile that cannot be written must not lose the redeem URL
+        $after = (Get-Action 'processguests' 'Append_invited_guest_to_Guests_variable').Action.runAfter
+        @($after['Patch_user_profile'] | Sort-Object) | Should -Be @('Failed', 'Skipped', 'Succeeded', 'TimedOut')
+        @($after['Parse_invitation_JSON']) | Should -Be @('Succeeded') -Because 'uten en invitasjon finnes det ingen gjest å melde fra om'
+    }
+
+    It 'STAT-GUEST-21: en invitasjon Entra ID avviser, gir årsaken på elementet' {
+        $failed = (Get-Action 'processguests' 'Append_failed_invitation_to_Guests_variable').Action
+        @($failed.runAfter['Send_guest_invitation'] | Sort-Object) | Should -Be @('Failed', 'TimedOut')
+        $failed.inputs.value.GuestId | Should -BeExactly ''
+        $failed.inputs.value.Error | Should -Match "body\('Send_guest_invitation'\)\?\['error'\]\?\['message'\]"
+        # The answer is sent also when the invitation failed. Without it the caller only sees 502.
+        $response = (Get-Action 'processguests' 'Response').Action.runAfter
+        @($response['Check_if_Guest_exists'] | Sort-Object) | Should -Be @('Failed', 'Succeeded', 'TimedOut')
+        @($response['Set_guest_sponsor'] | Sort-Object) | Should -Be @('Failed', 'Skipped', 'Succeeded', 'TimedOut')
+
+        # Without an account the item fails with the reason, and nobody is added to the site
+        $check = (Get-Action 'processguestrequest' 'Check_guest_account').Action
+        @($check.runAfter.Keys) | Should -Be @('Set_first_guest_result')
+        "$($check.expression.equals[0])" | Should -BeExactly "@empty(outputs('Set_first_guest_result')?['GuestId'])"
+        $check.expression.equals[1] | Should -BeTrue
+        $steps = $check.actions
+        @($steps.Values | Where-Object { $_.type -eq 'Terminate' }).Count | Should -Be 1
+        "$($steps['Compose_invitation_error'].inputs)" | Should -Match "\?\['Error'\]"
+        $write = $steps['Update_item_as_Not_Invited'].inputs.body
+        $write.Status.Value | Should -BeExactly 'Failed'
+        $write.GuestId | Should -BeExactly ''
+        $write.ErrorMessage | Should -BeExactly "@{outputs('Compose_invitation_error')}"
+        $store = (Get-Action 'processguestrequest' 'Store_guest_info').Action.runAfter
+        @($store.Keys) | Should -Be @('Check_guest_account')
+        @($store['Check_guest_account']) | Should -Be @('Succeeded')
+    }
+
     It 'STAT-GUEST-05: ProcessGuestRequest kontrollerer forespørselen før gjesten blir invitert' {
         $authorize = Get-Action 'processguestrequest' 'Authorize_Guest_Request'
         $parameters = $authorize.Action.inputs.body.properties.parameters

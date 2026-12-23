@@ -62,8 +62,8 @@
     Owner2                    = 'eier2@contoso.com'
 
     # Adressene til nye testgjester, med {0} foran @. Testene setter inn kjørings-ID og et navn.
-    # Med pluss-adressering kommer alt til samme innboks. Bruk en innboks utenfor tenanten.
-    GuestAddressPattern       = 'navn+{0}@example.com'
+    # Entra ID avviser adresser med +. Bruk et domene utenfor tenanten som dere har kontroll over.
+    GuestAddressPattern       = 'navn-{0}@example.com'
 
     # En gjest som finnes i tenanten fra før, og som kan mistes. Aldri en konto noen bruker.
     # Tom: tilfellene som trenger den, hoppes over.

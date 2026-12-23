@@ -219,6 +219,33 @@
             Guards   = @('#67')
         }
         @{
+            Id       = 'STAT-KIT-16'
+            Level    = 'Static'
+            Title    = 'Et POST-kall uten innhold sender et tomt objekt'
+            Changes  = 'Ingenting'
+            Expected = 'Gjestetestene sender {} når kallet ikke har innhold. Ellers avviser SharePoint kallet, og testområdene blir ikke klare.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-17'
+            Level    = 'Static'
+            Title    = 'Rapporten får med feil i oppsettet til testene'
+            Changes  = 'Ingenting'
+            Expected = 'Feiler en BeforeAll eller en testfil, står feilen i resultater.md.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
+            Id       = 'STAT-KIT-18'
+            Level    = 'Static'
+            Title    = 'Et nytt listeelement gir ID-en sin, også når svaret har både Id og ID'
+            Changes  = 'Ingenting'
+            Expected = 'Invoke-BpOwnerRest gir et objekt med Id, ikke JSON-teksten.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
             Id       = 'STAT-F08-01'
             Level    = 'Static'
             Title    = 'Graph svarer 404 på en ny gruppe to ganger'
@@ -684,6 +711,42 @@
             Title    = 'ProcessGuestRequest skriver hvem gjesten er sammen med statusen'
             Changes  = 'Ingenting'
             Expected = 'Handlingen som setter Invited, setter også GuestId og InviteRedeemUrl fra invitasjonen, så en endring gjort underveis blir skrevet over. Handlingene som setter Failed etter invitasjonen, setter også GuestId.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-20'
+            Level    = 'Static'
+            Title    = 'ProcessGuests gir fra seg invitasjonslenken også når profilen ikke er fullstendig'
+            Changes  = 'Ingenting'
+            Expected = 'Tomme profilfelt sendes som null. Kan ikke profilen skrives, får ProcessGuestRequest likevel GuestId og InviteRedeemUrl.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-21'
+            Level    = 'Static'
+            Title    = 'En invitasjon Entra ID avviser, gir årsaken på elementet'
+            Changes  = 'Ingenting'
+            Expected = 'ProcessGuests svarer med feilen fra Entra ID. Elementet får Failed med årsaken i ErrorMessage, og AddGuestToSite gir ingen tilgang.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-22'
+            Level    = 'Static'
+            Title    = 'RemoveGuestFromSite leser på nytt når SharePoint ikke svarer'
+            Changes  = 'Ingenting'
+            Expected = 'Runbooken prøver et lesekall opptil tre ganger. Svarer SharePoint aldri, feiler den uten å fjerne noe.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-23'
+            Level    = 'Static'
+            Title    = 'AddGuestToSite leser på nytt når SharePoint ikke svarer'
+            Changes  = 'Ingenting'
+            Expected = 'Runbooken prøver et lesekall opptil tre ganger. Svarer SharePoint aldri, feiler den uten å gi tilgang.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }

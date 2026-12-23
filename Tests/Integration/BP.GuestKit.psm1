@@ -36,8 +36,10 @@ function Test-BpGuestConfig {
     }
     $pattern = "$($Config.GuestAddressPattern)"
     if ($pattern -and ([regex]::Matches($pattern, '\{0\}').Count -ne 1 -or $pattern.Replace('{0}', 'x') -notmatch $address -or $pattern.IndexOf('{0}') -gt $pattern.IndexOf('@'))) {
-        "GuestAddressPattern må være en adresse med {0} én gang foran @, for eksempel navn+{0}@example.com"
+        "GuestAddressPattern må være en adresse med {0} én gang foran @, for eksempel navn-{0}@example.com"
     }
+    # Microsoft Graph refuses to invite an address with a plus sign
+    if ($pattern.Contains('+')) { "GuestAddressPattern kan ikke ha + i adressen, for Entra ID avviser invitasjonen" }
     if ("$($Config.Owner1)".Trim() -and "$($Config.Owner1)" -eq "$($Config.Owner2)") { 'Owner1 og Owner2 må være to ulike brukere' }
     if ("$($Config.ExistingGuestAddress)".Trim() -and "$($Config.ExistingGuestAddress)" -in "$($Config.Owner1)", "$($Config.Owner2)") { 'ExistingGuestAddress kan ikke være en av eierne' }
 }
@@ -147,7 +149,15 @@ function Invoke-BpOwnerRest {
     }
     $p = @{ Uri = "$($c.SiteUrl)$Path"; Method = $Method; Headers = @{ Authorization = "Bearer $($script:Owners[$Owner].Token)"; Accept = 'application/json;odata=nometadata' } + $Headers }
     if ($null -ne $Body) { $p.Body = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 10 -Compress)); $p.ContentType = 'application/json;odata=nometadata' }
-    return Invoke-RestMethod @p
+    $r = Invoke-RestMethod @p
+    # A new list item has both Id and ID. Invoke-RestMethod cannot make an object of that, and
+    # gives the JSON back as text.
+    if ($r -is [string] -and $r.TrimStart().StartsWith('{')) {
+        $values = [ordered]@{}
+        foreach ($e in ($r | ConvertFrom-Json -AsHashtable).GetEnumerator()) { if (-not $values.Contains($e.Key)) { $values[$e.Key] = $e.Value } }
+        $r = [pscustomobject]$values
+    }
+    return $r
 }
 
 function Get-BpListPath([string]$List) { return "/_api/web/lists/getbytitle('$([Uri]::EscapeDataString($List))')" }
@@ -330,6 +340,8 @@ function Get-BpSharedGroupId {
 function Invoke-BpSiteRest {
     param([Parameter(Mandatory)][string]$Site, [Parameter(Mandatory)][string]$Path, [string]$Method = 'Get', $Body)
     $p = @{ Url = $Path; Method = $Method; Connection = $script:SiteConnections[(Get-BpTestSite $Site).Name] }
+    # A Post without content fails in SharePoint (InvalidClientQueryException): send an empty object
+    if ($null -eq $Body -and $Method -eq 'Post') { $Body = @{} }
     if ($null -ne $Body) { $p.Content = $Body; $p.ContentType = 'application/json;odata=nometadata' }
     return Invoke-PnPSPRestMethod @p
 }

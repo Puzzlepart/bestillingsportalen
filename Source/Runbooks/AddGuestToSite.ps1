@@ -77,6 +77,24 @@ function ConvertTo-Text($value) {
     return [string]$value
 }
 
+# Every read from SharePoint goes through here. A call can hang until it is canceled, and
+# reading again is safe. Other errors are thrown at once. Writes no log lines to the output:
+# they would become part of the return value.
+function Read-SharePoint([string] $Url, $Connection) {
+    $on = if ($Connection) { @{ Connection = $Connection } } else { @{} }
+    for ($attempt = 1; $true; $attempt++) {
+        try {
+            return (Invoke-PnPSPRestMethod -Url $Url @on)
+        }
+        catch {
+            $noAnswer = "$($_.Exception.Message)" -match 'task was canceled|operation was canceled|timed out|status code.*\b(429|502|503|504)\b'
+            if (-not $noAnswer -or $attempt -ge 3) { throw }
+            Write-Warning "SharePoint did not answer (attempt $attempt of 3): $($_.Exception.Message)"
+            Start-Sleep -Seconds (5 * $attempt)
+        }
+    }
+}
+
 # =====================================================================
 # AUTHORIZATION
 # =====================================================================
@@ -98,7 +116,7 @@ if ($targetUri.Host -match '-(my|admin)\.sharepoint\.') {
 Write-Output "[AUTH] Reading request item $requestItemId in Guest Requests..."
 $requestsConnection = Connect-PnPOnline -Url $requestsSiteUrl -ManagedIdentity -ReturnConnection
 $itemQuery = "/_api/web/lists(guid'$parsedListId')/items($requestItemId)?`$select=Id,Title,SiteUrl,M365GroupRole,SPGroupAction,SPGroupName,SPPermissionLevel,AuthorId,RequestedById,Author/Name&`$expand=Author"
-$request = Invoke-PnPSPRestMethod -Connection $requestsConnection -Url $itemQuery
+$request = Read-SharePoint -Connection $requestsConnection -Url $itemQuery
 
 $fieldChecks = [ordered]@{
     'Title (guest e-mail)' = @($request.Title, $guestEmail)
@@ -208,20 +226,20 @@ function Get-SiteOwnerReason([guid] $groupId) {
     if ($groupId -ne [Guid]::Empty -and (Test-AuthorInEntraGroup "$groupId" $true)) {
         return 'owner of the Microsoft 365 group'
     }
-    $admins = Invoke-PnPSPRestMethod -Url '/_api/web/siteusers?$filter=IsSiteAdmin eq true&$select=LoginName'
+    $admins = Read-SharePoint -Url '/_api/web/siteusers?$filter=IsSiteAdmin eq true&$select=LoginName'
     foreach ($admin in @($admins.value)) {
         if (Test-PrincipalIsAuthor "$($admin.LoginName)") { return "site collection admin ('$($admin.LoginName)')" }
     }
     # A site without an owners group answers with an error. Then nobody is an
     # owner through it.
     try {
-        $ownerGroup = Invoke-PnPSPRestMethod -Url '/_api/web/associatedownergroup?$select=Id'
+        $ownerGroup = Read-SharePoint -Url '/_api/web/associatedownergroup?$select=Id'
     }
     catch {
         return $null
     }
     if (-not $ownerGroup.Id) { return $null }
-    $ownerGroupUsers = Invoke-PnPSPRestMethod -Url '/_api/web/associatedownergroup/users?$select=LoginName'
+    $ownerGroupUsers = Read-SharePoint -Url '/_api/web/associatedownergroup/users?$select=LoginName'
     foreach ($principal in @($ownerGroupUsers.value)) {
         if (Test-PrincipalIsAuthor "$($principal.LoginName)") { return "in the owners group ('$($principal.LoginName)')" }
     }
@@ -238,7 +256,7 @@ Write-Output "[AUTH] The creator owns the site: $ownerReason"
 # The owners group is off limits for guests, see below.
 $ownerGroupId = $null
 try {
-    $ownerGroupId = [int](Invoke-PnPSPRestMethod -Url '/_api/web/associatedownergroup?$select=Id').Id
+    $ownerGroupId = [int](Read-SharePoint -Url '/_api/web/associatedownergroup?$select=Id').Id
 }
 catch {
     Write-Output '[AUTH] The site has no owners group'
@@ -264,12 +282,12 @@ function Get-AdministrativePrincipalIds {
     $assignmentQuery = 'roleassignments?$select=PrincipalId,RoleDefinitionBindings/RoleTypeKind,RoleDefinitionBindings/BasePermissions&$expand=RoleDefinitionBindings&$top=5000'
     $scopes = [System.Collections.Generic.List[string]]::new()
     $scopes.Add('/_api/web')
-    $lists = Invoke-PnPSPRestMethod -Url '/_api/web/lists?$select=Id,HasUniqueRoleAssignments&$top=5000'
+    $lists = Read-SharePoint -Url '/_api/web/lists?$select=Id,HasUniqueRoleAssignments&$top=5000'
     foreach ($list in @($lists.value)) {
         if ($list.HasUniqueRoleAssignments) { $scopes.Add("/_api/web/lists(guid'$($list.Id)')") }
     }
     foreach ($scope in $scopes) {
-        $assignments = Invoke-PnPSPRestMethod -Url "$scope/$assignmentQuery"
+        $assignments = Read-SharePoint -Url "$scope/$assignmentQuery"
         foreach ($assignment in @($assignments.value)) {
             foreach ($role in @($assignment.RoleDefinitionBindings)) {
                 if (Test-AdministrativeRole $role) { [void]$ids.Add([int]$assignment.PrincipalId); break }
@@ -346,7 +364,7 @@ elseif ($spGroupAction -eq 'CreateNew') {
             'Contribute' = 3
             'Edit'       = 6
         }
-        $roleDefinitions = @((Invoke-PnPSPRestMethod -Url '/_api/web/roledefinitions?$select=Id,Name,RoleTypeKind,BasePermissions').value)
+        $roleDefinitions = @((Read-SharePoint -Url '/_api/web/roledefinitions?$select=Id,Name,RoleTypeKind,BasePermissions').value)
         if ($roleTypeByLevel.ContainsKey($spPermissionLevel)) {
             $newGroupRole = $roleDefinitions | Where-Object { [int]$_.RoleTypeKind -eq $roleTypeByLevel[$spPermissionLevel] } | Select-Object -First 1
         }
@@ -534,7 +552,7 @@ elseif ($grantedSpGroupIds.Count -eq 0) {
     Write-Output '[STEP 4/4] No site role and no SharePoint group — nothing to open on this site'
 }
 else {
-    $webAssignments = Invoke-PnPSPRestMethod -Url "/_api/web/$roleAssignmentQuery"
+    $webAssignments = Read-SharePoint -Url "/_api/web/$roleAssignmentQuery"
     $siteAccess = Test-GrantsAccess -RoleAssignments $webAssignments.value
     if ($siteAccess) {
         Write-Output '[STEP 4/4] The SharePoint group holds a role on the site — site access'
@@ -542,14 +560,14 @@ else {
     else {
         # Only lists with their own permissions can grant more than the web does.
         $listQuery = 'lists?$select=Id,Title,Hidden,HasUniqueRoleAssignments,RootFolder/ServerRelativeUrl&$expand=RootFolder&$top=5000'
-        $lists = Invoke-PnPSPRestMethod -Url "/_api/web/$listQuery"
+        $lists = Read-SharePoint -Url "/_api/web/$listQuery"
         $origin = ([System.Uri]$siteUrl).GetLeftPart([System.UriPartial]::Authority)
         $found = [System.Collections.Generic.List[object]]::new()
         foreach ($list in @($lists.value)) {
             if ($list.Hidden -or -not $list.HasUniqueRoleAssignments) { continue }
             $listPath = "$($list.RootFolder.ServerRelativeUrl)"
             if ($listPath -match '/_catalogs/') { continue }
-            $listAssignments = Invoke-PnPSPRestMethod -Url "/_api/web/lists(guid'$($list.Id)')/$roleAssignmentQuery"
+            $listAssignments = Read-SharePoint -Url "/_api/web/lists(guid'$($list.Id)')/$roleAssignmentQuery"
             if (-not (Test-GrantsAccess -RoleAssignments $listAssignments.value)) { continue }
             $encodedPath = ($listPath.Split('/') | ForEach-Object { [System.Uri]::EscapeDataString($_) }) -join '/'
             $found.Add([pscustomobject]@{ title = "$($list.Title)"; url = "$origin$encodedPath" })

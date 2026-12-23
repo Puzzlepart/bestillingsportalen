@@ -488,6 +488,14 @@ function ConvertTo-BpMarkdownCell {
     return ("$Text" -replace '\|', '\|' -replace "\r?\n", ' ').Trim()
 }
 
+# The errors outside the tests in a Pester result, as notes for the report: a BeforeAll or a
+# file that failed. The tests in it only say that they did not run.
+function Get-BpSetupErrors {
+    param([Parameter(Mandatory)]$Result)
+    foreach ($b in @($Result.FailedBlocks)) { foreach ($e in @($b.ErrorRecord)) { if ($e) { "**Oppsettet feilet i «$($b.ExpandedPath)»:** $($e.Exception.Message -replace '\r?\n', ' ')" } } }
+    foreach ($c in @($Result.FailedContainers)) { foreach ($e in @($c.ErrorRecord)) { if ($e) { "**Testfilen feilet:** $($e.Exception.Message -replace '\r?\n', ' ')" } } }
+}
+
 # The results as markdown, in the form of the test notes from earlier releases: one row per
 # test with time, case, findings and pull requests, expected, actual and status. Cases that
 # are planned but not automated yet (Manual, Upgrade) get their own table.
@@ -1218,7 +1226,7 @@ Export-ModuleMember -Function @(
     'Write-BpTestFact', 'Get-BpTestFacts',
     'Read-BpChanges', 'Set-BpListValue', 'Get-BpSetting', 'Set-BpSetting', 'Use-BpSettings', 'Restore-BpChanges',
     'Add-BpLedgerEntry', 'Get-BpLedger', 'Get-BpCleanupPlan', 'Format-BpCleanupPlan', 'Find-BpTestLeftovers', 'Invoke-BpTestCleanup',
-    'Import-BpCatalog', 'Get-BpCaseId', 'Export-BpTestReport',
+    'Import-BpCatalog', 'Get-BpCaseId', 'Get-BpSetupErrors', 'Export-BpTestReport',
     'Get-BpSnapshot', 'Save-BpSnapshot', 'Read-BpSnapshot', 'Compare-BpSnapshot',
     'Get-BpScriptText', 'Get-BpLogicAppActions',
     'ConvertFrom-BpChecklist', 'Invoke-BpTestInstallation',

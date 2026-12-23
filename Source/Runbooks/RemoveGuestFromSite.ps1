@@ -108,6 +108,24 @@ function ConvertTo-Text($value) {
     return [string]$value
 }
 
+# Every read from SharePoint goes through here. A call can hang until it is canceled, and
+# reading again is safe. Other errors are thrown at once. Writes no log lines to the output:
+# they would become part of the return value.
+function Read-SharePoint([string] $Url, $Connection) {
+    $on = if ($Connection) { @{ Connection = $Connection } } else { @{} }
+    for ($attempt = 1; $true; $attempt++) {
+        try {
+            return (Invoke-PnPSPRestMethod -Url $Url @on)
+        }
+        catch {
+            $noAnswer = "$($_.Exception.Message)" -match 'task was canceled|operation was canceled|timed out|status code.*\b(429|502|503|504)\b'
+            if (-not $noAnswer -or $attempt -ge 3) { throw }
+            Write-Warning "SharePoint did not answer (attempt $attempt of 3): $($_.Exception.Message)"
+            Start-Sleep -Seconds (5 * $attempt)
+        }
+    }
+}
+
 # For names, logins and addresses. '-eq' follows the rules of a language and
 # ignores invisible characters, so two different names can be equal.
 function Test-SameText([string] $a, [string] $b) {
@@ -135,7 +153,7 @@ $requestsConnection = Connect-PnPOnline -Url $requestsSiteUrl -ManagedIdentity -
 # --- The organisation must have turned the feature on. A setting that is
 #     missing, or there twice with different values, is off.
 function Test-SettingEnabled([string] $name) {
-    $rows = Invoke-PnPSPRestMethod -Connection $requestsConnection -Url "/_api/web/lists/getbytitle('Provisioning Request Settings')/items?`$select=Title,Value&`$filter=Title eq '$name'"
+    $rows = Read-SharePoint -Connection $requestsConnection -Url "/_api/web/lists/getbytitle('Provisioning Request Settings')/items?`$select=Title,Value&`$filter=Title eq '$name'"
     $values = @($rows.value | ForEach-Object { ConvertTo-Text $_.Value })
     return ($values.Count -gt 0 -and @($values | Where-Object { $_ -ne 'true' }).Count -eq 0)
 }
@@ -149,7 +167,7 @@ if ($scope -eq 'Account' -and -not (Test-SettingEnabled 'EnableGuestAccountDelet
 # --- Read the item itself. A value the Logic App passed is only used when the
 #     item still says the same.
 Write-Output "[AUTH] Reading item $requestItemId in Guest Removals..."
-$request = Invoke-PnPSPRestMethod -Connection $requestsConnection -Url "/_api/web/lists(guid'$parsedListId')/items($requestItemId)?`$select=Id,Title,SiteUrl,GuestUserId,RemovalScope,SPGroupName,Author/Name&`$expand=Author"
+$request = Read-SharePoint -Connection $requestsConnection -Url "/_api/web/lists(guid'$parsedListId')/items($requestItemId)?`$select=Id,Title,SiteUrl,GuestUserId,RemovalScope,SPGroupName,Author/Name&`$expand=Author"
 
 $fieldChecks = [ordered]@{
     'SiteUrl'      = @($request.SiteUrl, $siteUrl)
@@ -200,7 +218,7 @@ if (-not (Test-SameText $targetUri.AbsoluteUri.TrimEnd('/') ([System.Uri]"$($sit
 }
 
 # --- The creator must own the target site. The functions from here to
-#     Get-SiteOwnerReason, and ConvertTo-Text, are the same in AddGuestToSite.ps1:
+#     Get-SiteOwnerReason, ConvertTo-Text and Read-SharePoint are the same in AddGuestToSite.ps1:
 #     a runbook must be one file. The test STAT-GUEST-10 compares them.
 # Graph addresses users by object id or UPN. A claims login name ends with the
 # UPN ('i:0#.f|membership|upn'), and for a guest that UPN is
@@ -262,20 +280,20 @@ function Get-SiteOwnerReason([guid] $groupId) {
     if ($groupId -ne [Guid]::Empty -and (Test-AuthorInEntraGroup "$groupId" $true)) {
         return 'owner of the Microsoft 365 group'
     }
-    $admins = Invoke-PnPSPRestMethod -Url '/_api/web/siteusers?$filter=IsSiteAdmin eq true&$select=LoginName'
+    $admins = Read-SharePoint -Url '/_api/web/siteusers?$filter=IsSiteAdmin eq true&$select=LoginName'
     foreach ($admin in @($admins.value)) {
         if (Test-PrincipalIsAuthor "$($admin.LoginName)") { return "site collection admin ('$($admin.LoginName)')" }
     }
     # A site without an owners group answers with an error. Then nobody is an
     # owner through it.
     try {
-        $ownerGroup = Invoke-PnPSPRestMethod -Url '/_api/web/associatedownergroup?$select=Id'
+        $ownerGroup = Read-SharePoint -Url '/_api/web/associatedownergroup?$select=Id'
     }
     catch {
         return $null
     }
     if (-not $ownerGroup.Id) { return $null }
-    $ownerGroupUsers = Invoke-PnPSPRestMethod -Url '/_api/web/associatedownergroup/users?$select=LoginName'
+    $ownerGroupUsers = Read-SharePoint -Url '/_api/web/associatedownergroup/users?$select=LoginName'
     foreach ($principal in @($ownerGroupUsers.value)) {
         if (Test-PrincipalIsAuthor "$($principal.LoginName)") { return "in the owners group ('$($principal.LoginName)')" }
     }
@@ -294,7 +312,7 @@ Write-Output "[AUTH] The creator owns the site: $ownerReason"
 function Get-AllRows([string] $url, $connection) {
     $on = if ($connection) { @{ Connection = $connection } } else { @{} }
     while ($url) {
-        $page = Invoke-PnPSPRestMethod -Url $url @on
+        $page = Read-SharePoint -Url $url @on
         $page.value
         $url = $page.'odata.nextLink'
     }
