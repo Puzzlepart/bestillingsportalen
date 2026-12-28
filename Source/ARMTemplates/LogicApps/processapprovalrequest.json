@@ -30,6 +30,10 @@
             "defaultValue": "",
             "type": "string"
         },
+        "provisioningTypesListId": {
+            "defaultValue": "",
+            "type": "string"
+        },
         "uamiName": {
             "defaultValue": "",
             "type": "string"
@@ -1202,9 +1206,218 @@
                                         }
                                     }
                                 },
-                                "Check_if_we_are_posting_to_Teams": {
+                                "Check_if_approvals_are_posted_to_Teams": {
                                     "runAfter": {
                                         "Update_status_to_Pending_Approval": [
+                                            "Succeeded"
+                                        ]
+                                    },
+                                    "type": "If",
+                                    "expression": {
+                                        "and": [
+                                            {
+                                                "equals": [
+                                                    "@variables('PostToTeams')",
+                                                    "@true"
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    "actions": {
+                                        "Get_the_Teams_channel_for_the_type": {
+                                            "runAfter": {},
+                                            "type": "Scope",
+                                            "description": "A type in Provisioning Types can have its own Teams channel for approvals. It replaces TeamsChannelID and TeamsTeamID from the settings. Read from the type, never from the request: the requester can edit the request.",
+                                            "actions": {
+                                                "Get_provisioning_types": {
+                                                    "runAfter": {},
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "get",
+                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('provisioningTypesListId'),variables('singlequote'),'))}/items')]",
+                                                        "queries": {
+                                                            "$top": 5000
+                                                        }
+                                                    },
+                                                    "description": "All rows, filtered below: the requested value is never put in an OData filter."
+                                                },
+                                                "Filter_provisioning_types_by_requested_type": {
+                                                    "runAfter": {
+                                                        "Get_provisioning_types": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "Query",
+                                                    "inputs": {
+                                                        "from": "@coalesce(body('Get_provisioning_types')?['value'], json('[]'))",
+                                                        "where": "@equals(toLower(trim(coalesce(item()?['Title'], ''))), toLower(trim(coalesce(triggerBody()?['SpaceType']?['Value'], ''))))"
+                                                    },
+                                                    "description": "By title, which is what the web part writes in SpaceType: several types can have the same InternalTitle. No match, for instance when the type has been renamed, gives the channel in the settings."
+                                                },
+                                                "Check_if_the_type_has_its_own_channel": {
+                                                    "runAfter": {
+                                                        "Filter_provisioning_types_by_requested_type": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "If",
+                                                    "expression": {
+                                                        "and": [
+                                                            {
+                                                                "equals": [
+                                                                    "@empty(trim(coalesce(first(body('Filter_provisioning_types_by_requested_type'))?['TeamsChannelID'], '')))",
+                                                                    "@false"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    "description": "A type with a team but no channel uses the settings: the channel in the settings is not in that team.",
+                                                    "actions": {
+                                                        "Set_ChannelID_variable_-_from_type": {
+                                                            "runAfter": {},
+                                                            "type": "SetVariable",
+                                                            "inputs": {
+                                                                "name": "ChannelID",
+                                                                "value": "@{trim(coalesce(first(body('Filter_provisioning_types_by_requested_type'))?['TeamsChannelID'], ''))}"
+                                                            }
+                                                        },
+                                                        "Check_if_the_type_has_its_own_team": {
+                                                            "runAfter": {
+                                                                "Set_ChannelID_variable_-_from_type": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "type": "If",
+                                                            "expression": {
+                                                                "and": [
+                                                                    {
+                                                                        "equals": [
+                                                                            "@empty(trim(coalesce(first(body('Filter_provisioning_types_by_requested_type'))?['TeamsTeamID'], '')))",
+                                                                            "@false"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            },
+                                                            "actions": {
+                                                                "Set_TeamID_variable_-_from_type": {
+                                                                    "runAfter": {},
+                                                                    "type": "SetVariable",
+                                                                    "inputs": {
+                                                                        "name": "TeamID",
+                                                                        "value": "@{trim(coalesce(first(body('Filter_provisioning_types_by_requested_type'))?['TeamsTeamID'], ''))}"
+                                                                    }
+                                                                }
+                                                            },
+                                                            "else": {
+                                                                "actions": {}
+                                                            }
+                                                        }
+                                                    },
+                                                    "else": {
+                                                        "actions": {}
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "Handle_type_lookup_error": {
+                                            "runAfter": {
+                                                "Get_the_Teams_channel_for_the_type": [
+                                                    "Failed",
+                                                    "TimedOut"
+                                                ]
+                                            },
+                                            "type": "Scope",
+                                            "description": "The type could not be read from Provisioning Types, so the approvers for this request are not known. The default channel is not used instead: a type with its own channel has its own approvers. The request gets status Not Submitted with the reason in Comments, the requester is told, and the run ends as Failed.",
+                                            "actions": {
+                                                "Compose_send_error_message_-_from_type_lookup": {
+                                                    "runAfter": {},
+                                                    "type": "Compose",
+                                                    "inputs": "@{concat('Godkjenningen kunne ikke sendes: områdetypen kunne ikke leses fra Provisioning Types (', coalesce(actions('Get_provisioning_types')?['error']?['message'], actions('Get_provisioning_types')?['code'], 'ukjent feil'), '). ', 'Sjekk at tjenestekontoen har tilgang til listen. ', 'Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.')}"
+                                                },
+                                                "Update_status_to_Not_Submitted_-_from_type_lookup": {
+                                                    "runAfter": {
+                                                        "Compose_send_error_message_-_from_type_lookup": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "PATCH",
+                                                        "path": "[concat('/datasets/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsSiteUrl'),variables('singlequote'),'))}/tables/@{encodeURIComponent(encodeURIComponent(',variables('singlequote'),parameters('requestsListId'),variables('singlequote'),'))}/items','/@{encodeURIComponent(triggerBody()?[',variables('singlequote'),'ID',variables('singlequote'),'])}')]",
+                                                        "body": {
+                                                            "Title": "@body('Update_status_to_Pending_Approval')['Title']",
+                                                            "Description": "@triggerBody()?['Description']",
+                                                            "Status": {
+                                                                "Value": "Not Submitted"
+                                                            },
+                                                            "Comments": "@{outputs('Compose_send_error_message_-_from_type_lookup')}"
+                                                        }
+                                                    },
+                                                    "description": "Not Submitted, not Submitted: the trigger starts this logic app on every change to a request with status Submitted, so Submitted would start a new run within a minute that fails the same way - in a loop, with a new confirmation email to the requester every time."
+                                                },
+                                                "Send_approval_not_sent_email_-_from_type_lookup": {
+                                                    "runAfter": {
+                                                        "Update_status_to_Not_Submitted_-_from_type_lookup": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "type": "ApiConnection",
+                                                    "inputs": {
+                                                        "host": {
+                                                            "connection": {
+                                                                "name": "@parameters('$connections')['office365']['connectionId']"
+                                                            }
+                                                        },
+                                                        "method": "POST",
+                                                        "path": "/v2/Mail",
+                                                        "body": {
+                                                            "To": "@triggerBody()?['Author']?['Email']",
+                                                            "Subject": "Bestillingsportalen - Forespørselen ble ikke sendt til godkjenning - '@{triggerBody()?['SpaceDisplayName']}'",
+                                                            "Body": "<!doctype html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\">\n        <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n        <title>Forespørselen ble ikke sendt til godkjenning</title>\n    </head>\n    <body style=\"margin:0; padding:0; background-color:#FAFAFA;\">\n        <table align=\"center\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"max-width:600px; background-color:#FFFFFF; font-family:Helvetica, Arial, sans-serif; font-size:14px; color:#000000;\">\n            <tr>\n                <td style=\"padding:18px; text-align:center;\"><img alt=\"\" src=\"@{variables('CompanyLogoPath')}\" width=\"278\" style=\"max-width:278px;\"></td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; background-color:@{variables('EmailAccentColor')}; color:#FFFFFF; font-size:22px; font-weight:bold; text-align:center;\">Bestillingsportalen</td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; text-align:center;\">\n                    <span style=\"font-size:19px\"><strong>Forespørselen ble ikke sendt til godkjenning - @{triggerBody()?['SpaceDisplayName']}</strong></span><br>\n                    <br>\n                    Forespørselen din om @{triggerBody()?['SpaceType']?['Value']} - '@{triggerBody()?['SpaceDisplayName']}' kunne ikke sendes til godkjenning, fordi godkjenningen i Bestillingsportalen ikke er riktig satt opp. Forespørselen er ikke avvist.<br>\n                    <br>\n                    Forespørselen har nå status «Ikke sendt inn». Ta kontakt med den som administrerer Bestillingsportalen. Når feilen er rettet, kan administratoren sende forespørselen til godkjenning på nytt. Du trenger ikke å bestille på nytt.<br>\n                    <br>\n                    <span style=\"font-size:12px; color:#606060;\">Teknisk årsak, til administratoren: @{outputs('Compose_send_error_message_-_from_type_lookup')}</span>\n                </td>\n            </tr>\n            <tr>\n                <td style=\"padding:18px; text-align:center; font-size:12px; color:#606060;\">Sendt fra Bestillingsportalen - ikke svar på denne e-posten</td>\n            </tr>\n        </table>\n    </body>\n</html>",
+                                                            "Importance": "Normal"
+                                                        }
+                                                    },
+                                                    "description": "Best effort: tells the requester the request was not sent for approval, and that it is not rejected."
+                                                },
+                                                "Terminate_-_type_lookup_error": {
+                                                    "runAfter": {
+                                                        "Send_approval_not_sent_email_-_from_type_lookup": [
+                                                            "Succeeded",
+                                                            "Failed",
+                                                            "Skipped",
+                                                            "TimedOut"
+                                                        ]
+                                                    },
+                                                    "type": "Terminate",
+                                                    "inputs": {
+                                                        "runStatus": "Failed",
+                                                        "runError": {
+                                                            "code": "ApprovalNotSent",
+                                                            "message": "Godkjenningen kunne ikke sendes. Feilen står i Get_the_Teams_channel_for_the_type i denne kjøringen og i Comments på bestillingen, som har fått status Not Submitted."
+                                                        }
+                                                    },
+                                                    "description": "Runs whatever happened to the status update and the email: it ends the run as Failed, so it stands out in the run history, and no approval is sent."
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "else": {
+                                        "actions": {}
+                                    }
+                                },
+                                "Check_if_we_are_posting_to_Teams": {
+                                    "runAfter": {
+                                        "Check_if_approvals_are_posted_to_Teams": [
                                             "Succeeded"
                                         ]
                                     },
@@ -1348,7 +1561,7 @@
                                                 "Compose_send_error_message_-_from_teams": {
                                                     "runAfter": {},
                                                     "type": "Compose",
-                                                    "inputs": "@{concat('Godkjenningen kunne ikke sendes: Teams-kortet kunne ikke postes i kanalen (', coalesce(actions('Post_approval_adaptive_card')?['error']?['message'], actions('Post_approval_adaptive_card')?['code'], 'ukjent feil'), '). ', 'Sjekk TeamsTeamID og TeamsChannelID i Provisioning Request Settings, at kanalen ikke er privat, og at tjenestekontoen er medlem av teamet. ', 'Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.')}"
+                                                    "inputs": "@{concat('Godkjenningen kunne ikke sendes: Teams-kortet kunne ikke postes i kanalen (', coalesce(actions('Post_approval_adaptive_card')?['error']?['message'], actions('Post_approval_adaptive_card')?['code'], 'ukjent feil'), '). ', 'Sjekk TeamsTeamID og TeamsChannelID i Provisioning Request Settings, eller Teams Channel ID og Teams Team ID på typen i Provisioning Types hvis typen har egen kanal, at kanalen ikke er privat, og at tjenestekontoen er medlem av teamet. ', 'Sett Status til Submitted når feilen er rettet, så starter godkjenningen på nytt.')}"
                                                 },
                                                 "Update_status_to_Not_Submitted_-_from_teams": {
                                                     "runAfter": {

@@ -331,6 +331,7 @@ $installedDateSettingName = "InstalledDate"
 $global:context = $null
 $global:requestsListId = $null
 $global:requestsSettingsListId = $null
+$global:provisioningTypesListId = $null
 $global:siteTemplatesListId = $null
 $global:hubSitesListId = $null
 $global:teamsTemplatesListId = $null
@@ -865,6 +866,11 @@ function ConfigureSharePointSite {
             $context.ExecuteQuery()
             $global:requestsSettingsListId = $siteRequestsSettingsList.Id
             
+            $provTypesList = Get-PnPList $provTypesListName
+            $context.Load($provTypesList)
+            $context.ExecuteQuery()
+            $global:provisioningTypesListId = $provTypesList.Id
+            
             $siteTemplatesList = Get-PnPList $siteTemplatesListName
             $context.Load($siteTemplatesList)
             $context.ExecuteQuery()
@@ -980,6 +986,7 @@ function ConfigureSharePointSite {
         $provTypesList = Get-PnPList $provTypesListName
         $context.Load($provTypesList)
         $context.ExecuteQuery()
+        $global:provisioningTypesListId = $provTypesList.Id
 
         #Hide internal title field in provisioning types list
         $field = $provTypesList.Fields.GetByInternalNameOrTitle("InternalTitle")
@@ -3184,7 +3191,7 @@ function DeployLogicApps {
 
     Write-Host "ProcessApprovalRequest" -ForegroundColor Yellow
 
-    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processapprovalrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "location=$($global:location)" "requestsSiteUrl=$requestsSiteUrl" "requestsListId=$global:requestsListId" "requestsSettingsListId=$global:requestsSettingsListId" "uamiName=$uamiName" --output none
+    az deployment group create --resource-group $parameters.resourceGroupName.Value --subscription $parameters.subscriptionId.Value --template-file '../ARMTemplates/LogicApps/processapprovalrequest.json' --parameters "resourceGroupName=$($parameters.resourceGroupName.Value)" "subscriptionId=$($parameters.subscriptionId.Value)" "tenantId=$($parameters.tenantId.Value)" "location=$($global:location)" "requestsSiteUrl=$requestsSiteUrl" "requestsListId=$global:requestsListId" "requestsSettingsListId=$global:requestsSettingsListId" "provisioningTypesListId=$global:provisioningTypesListId" "uamiName=$uamiName" --output none
     RecordAzResult "Logic App: ProcessApprovalRequest" -DeploymentName "processapprovalrequest"
 
     Write-Host "SyncGroupSettings" -ForegroundColor Yellow
@@ -4334,6 +4341,11 @@ else {
     
     # Get request settings list id
     $global:requestsSettingsListId = $siteRequestsSettingsList.Id
+    
+    $provTypesList = Get-PnPList $provTypesListName
+    $context.Load($provTypesList)
+    $context.ExecuteQuery()
+    $global:provisioningTypesListId = $provTypesList.Id
     
     # Get site templates List id
     $siteTemplatesList = Get-PnPList $siteTemplatesListName

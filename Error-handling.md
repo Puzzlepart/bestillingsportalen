@@ -69,12 +69,13 @@ Azure Automation-connectoren returnerer HTTP 200 selv når runbook-jobben intern
 
 ## Feilhåndtering i godkjenningen (processapprovalrequest)
 
-`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode. Begge aktiveres når sendingen får status `Failed`:
+`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode, og `Handle_type_lookup_error` for oppslaget av Teams-kanalen i `Provisioning Types`:
 
 | Scope | Aktiveres når |
 |--|--|
 | `Handle_approval_send_error` | `Send_approval_email` feiler, for eksempel fordi e-posten ikke har noen mottaker |
 | `Handle_card_send_error` | `Post_approval_adaptive_card` feiler, for eksempel fordi kanalen ikke finnes |
+| `Handle_type_lookup_error` | `Get_the_Teams_channel_for_the_type` feiler eller får tidsavbrudd, for eksempel fordi tjenestekontoen ikke kan lese `Provisioning Types`. Kjører bare når `PostToTeams` er `true` |
 
 Hvert scope:
 
@@ -85,7 +86,7 @@ Hvert scope:
 
 Status `Submitted` ville startet Logic Appen på nytt innen ett minutt, og feilen ville gjentatt seg i en løkke. Derfor blir statusen `Not Submitted`. Se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes) for hvordan bestillingen sendes på nytt.
 
-`TimedOut` håndteres av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
+Får selve godkjenningen `TimedOut`, håndteres det av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
 
 ### Statusoppdateringen kjører bare etter et svar
 

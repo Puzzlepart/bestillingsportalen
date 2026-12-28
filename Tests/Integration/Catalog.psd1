@@ -587,6 +587,24 @@
             Guards   = @('F25', 'GHSA-hqv3-3828-74v5')
         }
         @{
+            Id       = 'STAT-APPR-06'
+            Level    = 'Static'
+            Title    = 'Kanal for godkjenning per type'
+            Changes  = 'Ingenting'
+            Expected = 'Typen slås opp i Provisioning Types på tittelen, uten OData-filter. Teams Channel ID og Teams Team ID på typen brukes foran innstillingene, og aldri verdier fra bestillingen. Feiler oppslaget, får bestillingen Not Submitted, og kjøringen stopper. deploy.ps1 sender med liste-ID-en.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#51')
+        }
+        @{
+            Id       = 'STAT-TI-01'
+            Level    = 'Static'
+            Title    = 'Test-Installation viser kanalen per type'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Typer med egen kanal vises med teamet de bruker. Et team uten kanal, og en kanal uten team, gir WARNING. Er PostToTeams av, sier sjekken at kanalene ikke brukes.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#51')
+        }
+        @{
             Id       = 'STAT-FP-01'
             Level    = 'Static'
             Title    = 'Forsiden ved ny installasjon'

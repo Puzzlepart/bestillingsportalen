@@ -13,6 +13,18 @@ Oppgraderingsprosessen lar deg:
 - Beholde alle eksisterende listedata (provisioning types, innstillinger, bestillinger osv.)
 - Minimere nedetid og konfigurasjonsendringer
 
+## Oppgradere til 1.3.2: egen Teams-kanal per områdetype
+
+Fra 1.3.2 brukes kolonnen `Teams Channel ID` i `Provisioning Types`. Har en type en verdi der, går godkjenningskortet for bestillinger av typen til den kanalen, og ikke til `TeamsChannelID` i `Provisioning Request Settings`. Kolonnen har ligget i malen siden før 1.0.0 uten å være i bruk.
+
+**Før oppgraderingen:** Se på `Teams Channel ID` på typene. Tøm feltet på typer som skal bruke standardkanalen. Er feltet tomt på alle typer, endrer oppgraderingen ingenting.
+
+`./deploy.ps1 -Upgrade` deployer den nye versjonen av `ProcessApprovalRequest`. Den legger også til kolonnen `Teams Team ID` når du svarer `y` på spørsmålet om å anvende malen. Uten kolonnen må kanalene ligge i teamet i `TeamsTeamID`.
+
+**Hadde dere tilpasset Power Automate-flyten med kanal per type?** Slo flyten opp `Teams Channel ID` i `Provisioning Types`, dekker 1.3.2 det samme. Flyten kan ha brukt `InternalTitle`. `ProcessApprovalRequest` bruker tittelen, så hver type må ha sin egen verdi i `Teams Channel ID`.
+
+Kjør `Test-Installation.ps1` etterpå. Punktet `SharePoint: approval channels per type` viser kanalene som er i bruk. Se [Godkjenningsflyt](./Approval-flow.md#egen-kanal-per-områdetype).
+
 ## Oppgradere til 1.3.0: bare godkjente bestillinger provisjoneres
 
 1.3.0 retter sikkerhetsmeldingen GHSA-hqv3-3828-74v5. En bruker som kunne sende inn bestillinger, kunne få et område eller team opprettet uten godkjenning ved å sette status til `Approved` direkte i `Provisioning Requests`. Fra 1.3.0 provisjoneres bare bestillinger som `ProcessApprovalRequest` eller en eier av området har godkjent i listen (innholdsgodkjenning). Se [Godkjenningsflyt](./Approval-flow.md#innholdsgodkjenning-bare-godkjente-bestillinger-provisjoneres).

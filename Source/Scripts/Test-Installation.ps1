@@ -167,6 +167,7 @@ if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
 # from AssignPermissionsToManagedIdentity.ps1, see GetExpectedAppRoles.
 # ---------------------------------------------------------------------------
 $requestSettingsListName = "Provisioning Request Settings"
+$provisioningTypesListName = "Provisioning Types"
 $expectedLists = @(
     "Provisioning Requests",
     $requestSettingsListName,
@@ -629,6 +630,56 @@ function CheckApprover {
     }
     $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
     RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - every order gets status Not Submitted" -Fix $fix
+}
+
+# A type can have its own channel for the approval card. ProcessApprovalRequest reads it from
+# the type before the settings: the channel from 'Teams Channel ID', and the team from
+# 'Teams Team ID' when it is set, else from TeamsTeamID. A team without a channel is not used.
+function CheckTypeApprovalChannels {
+    $name = "SharePoint: approval channels per type"
+    if (-not (RequireSiteConnection $name)) { return }
+    $guide = "(Configuration-guide.md, Steg 1)"
+    $defaultTeam = ReadSetting 'TeamsTeamID'
+    $own = @()
+    $withoutChannel = @()
+    $withoutTeam = @()
+    foreach ($row in @(Get-PnPListItem -List $provisioningTypesListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $null -ne $_ })) {
+        $title = "$($row.FieldValues['Title'])".Trim()
+        $channel = "$($row.FieldValues['TeamsChannelID'])".Trim()
+        $team = "$($row.FieldValues['TeamsTeamID'])".Trim()
+        if (-not $channel) {
+            if ($team) { $withoutChannel += $title }
+            continue
+        }
+        $own += "$title ($(if ($team) { "own team" } else { "the team in TeamsTeamID" }), channel $channel)"
+        if (-not $team -and -not $defaultTeam) { $withoutTeam += $title }
+    }
+    if ($own.Count -eq 0 -and $withoutChannel.Count -eq 0) {
+        RecordCheck -Name $name -Status OK -Detail "No type has its own channel - all types use the approver in '$requestSettingsListName'"
+        return
+    }
+
+    $problems = @()
+    $fixes = @()
+    # The logic app reads PostToTeams with bool(): 'true' in any casing is on
+    if ((ReadSetting 'PostToTeams') -ne 'true') {
+        $problems += "PostToTeams is off, so the channels on the types are not used"
+        $fixes += "Set PostToTeams to true in '$requestSettingsListName', or clear the channels on the types."
+    }
+    if ($withoutChannel.Count -gt 0) {
+        $problems += "Teams Team ID without Teams Channel ID is not used: $($withoutChannel -join ', ')"
+        $fixes += "Set Teams Channel ID on the types, or clear Teams Team ID."
+    }
+    if ($withoutTeam.Count -gt 0) {
+        $problems += "No team for the channel, so approvals go by email: $($withoutTeam -join ', ')"
+        $fixes += "Set Teams Team ID on the types, or TeamsTeamID in '$requestSettingsListName'."
+    }
+    $ownText = if ($own.Count -gt 0) { "Own channel: $($own -join ', ')" } else { "No type has its own channel" }
+    if ($problems.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$($problems -join '. '). $ownText" -Fix "$($fixes -join ' ') $guide"
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "$ownText - the service account must be a member of the teams"
 }
 
 # A comma-separated list of classes, as SiteClassifications and ClassificationList hold
@@ -1759,7 +1810,6 @@ function InvokeScheduledLogicApps {
 # -TestProvision: order a space through the requests list, follow it, delete it
 # ---------------------------------------------------------------------------
 $requestsListName = "Provisioning Requests"
-$provisioningTypesListName = "Provisioning Types"
 $finalRequestStates = @('Space Created', 'Space Creation Failed', 'Space Already Exists', 'Rejected')
 # Before ProcessProvisionRequest has picked the request up - the approval states
 $unapprovedRequestStates = @('Not Submitted', 'Submitted', 'Pending Approval')
@@ -2200,6 +2250,7 @@ try {
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
         RunCheck "SharePoint: approver" { CheckApprover }
+        RunCheck "SharePoint: approval channels per type" { CheckTypeApprovalChannels }
         RunCheck "SharePoint: classification" { CheckSiteClassification }
         RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
         RunCheck "SharePoint: front page" { CheckFrontPage }
