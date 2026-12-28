@@ -448,15 +448,41 @@ function Get-GuestSpGroups($guestSiteUser) {
     Get-AllRows "/_api/web/getuserbyid($([int]$guestSiteUser.Id))/groups?`$select=Id,Title"
 }
 
+# The kinds of the roles a user has directly on the active site.
+function Get-DirectRoleKinds($siteUser) {
+    if (-not $siteUser) { return }
+    Get-AllRows '/_api/web/roleassignments?$select=PrincipalId,RoleDefinitionBindings/RoleTypeKind&$expand=RoleDefinitionBindings&$top=5000' |
+        Where-Object { [int]$_.PrincipalId -eq [int]$siteUser.Id } | ForEach-Object { $_.RoleDefinitionBindings } | ForEach-Object { [int]$_.RoleTypeKind }
+}
+
+# What to say when the active site is shared with everyone, guests included. SharePoint can
+# list 'Everyone' as a user of a site it has no access to, so being listed is not enough.
+# 'Everyone except external users' (spo-grid-all-users) is another claim.
+function Get-EveryoneNote($siteUsers) {
+    $everyone = $siteUsers | Where-Object { Test-SameText "$($_.LoginName)" 'c:0(.s|true' } | Select-Object -First 1
+    if (-not $everyone) { return }
+    try {
+        $roleKinds = @(Get-DirectRoleKinds $everyone)
+        $groups = @(Get-GuestSpGroups $everyone)
+    }
+    catch {
+        Write-Warning "The access of everyone could not be read: $($_.Exception.Message)"
+        return 'Det kunne ikke kontrolleres om området er delt med alle.'
+    }
+    if ($everyone.IsSiteAdmin -or @($roleKinds | Where-Object { $_ -notin 1, 9 }).Count -gt 0 -or @($groups | Where-Object { -not (Test-SystemGroup $_.Title) }).Count -gt 0) {
+        return 'Området er delt med alle. Gjesten kan fortsatt ha tilgang.'
+    }
+    # Limited access: something below the site is shared
+    if ($roleKinds.Count -gt 0 -or $groups.Count -gt 0) {
+        return 'Filer eller mapper på området er delt med alle. Gjesten kan fortsatt ha tilgang til dem.'
+    }
+}
+
 # What the guest has on the active site, Entra ID groups not included.
 function Get-GuestSiteAccess {
     $siteUsers = Get-SiteUsers
     $user = $siteUsers | Where-Object { Test-GuestLogin $_ } | Select-Object -First 1
-    $roleKinds = @()
-    if ($user) {
-        $assignments = Get-AllRows '/_api/web/roleassignments?$select=PrincipalId,RoleDefinitionBindings/RoleTypeKind&$expand=RoleDefinitionBindings&$top=5000'
-        $roleKinds = @($assignments | Where-Object { [int]$_.PrincipalId -eq [int]$user.Id } | ForEach-Object { $_.RoleDefinitionBindings } | ForEach-Object { [int]$_.RoleTypeKind })
-    }
+    $roleKinds = @(Get-DirectRoleKinds $user)
     # Guest (1) and RestrictedGuest (9) are limited access: SharePoint gives them on
     # the site when a file or folder below it is shared directly.
     return @{
@@ -850,6 +876,7 @@ $sharedGroup = Get-SharedGuestGroup
 $wholeSite = @('Site', 'Account') -contains $scope
 $before = Get-GuestSiteAccess
 $guestUser = $before.User
+$everyoneNote = if ($wholeSite) { Get-EveryoneNote $before.SiteUsers }
 Write-Output "[CHECK] Guest '$guestId', on the site: $([bool]$guestUser)"
 
 # --- Everything that decides about the shared guest group and the account is read
@@ -906,11 +933,7 @@ Write-Output '[CHECK] Reading the access back...'
 $notes = [System.Collections.Generic.List[string]]::new()
 if ($requests.PendingHere) { $notes.Add('En invitasjon til dette området er under behandling. Gjesten kan få tilgang igjen.') }
 if (-not $requests.Complete) { $notes.Add('Invitasjoner til gjesten kunne ikke kontrolleres.') }
-# The claim for everyone, guests included. 'Everyone except external users'
-# (spo-grid-all-users) is another one.
-if ($wholeSite -and @($before.SiteUsers | Where-Object { Test-SameText "$($_.LoginName)" 'c:0(.s|true' }).Count -gt 0) {
-    $notes.Add('Området er delt med alle. Gjesten kan fortsatt ha tilgang.')
-}
+if ($everyoneNote) { $notes.Add($everyoneNote) }
 try {
     $after = Get-GuestSiteAccess
     $groupsOnSite = @(Select-GroupsOnSite @($entraGroups.Groups | Where-Object { "$($_.id)" -ne "$($site.GroupId)" }) $after.SiteUsers)

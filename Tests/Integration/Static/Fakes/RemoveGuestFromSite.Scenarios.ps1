@@ -167,6 +167,7 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
             return [pscustomobject]$page }
         'getuserbyid\((\d+)\)/groups' {
             $id = [int]$Matches[1]
+            if ($s.FailEveryone -and $id -eq 50) { throw 'Simulated failure for everyone' }
             return [pscustomobject]@{ value = @($site.Groups.Keys | Where-Object { $site.Groups[$_].Members -contains $id } | ForEach-Object { [pscustomobject]@{ Id = $site.Groups[$_].Id; Title = $_ } }) } }
         'sitegroups/getbyid\((\d+)\)/users' {
             $groupId = [int]$Matches[1]
@@ -481,11 +482,18 @@ Test-Scenario 'Site: Guest Requests cannot be read' { $S.FailRequests = $true } 
 
 # --- A site that is shared with everyone.
 $everyoneText = 'Området er delt med alle. Gjesten kan fortsatt ha tilgang.'
-$everyone = { $S.Site.Users[[object]50] = 'c:0(.s|true' }
+$everyoneListed = { $S.Site.Users[[object]50] = 'c:0(.s|true' }
+$everyone = { . $everyoneListed; $S.Site.DirectRoles[50] = 2 }
 Test-Scenario 'Site: shared with everyone' { . $everyone } -ExpectRemoved 'user:B' -Message $everyoneText
 Test-Scenario 'Site: shared with everyone, and an administrator is needed' { . $everyone; . $otherLogin } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Administrator -Message $everyoneText -Remaining 'samme e-postadresse'
 Test-Scenario 'Site: shared with everyone, and the access cannot be read back' { . $everyone; $S.FailReadBack = $true } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Message $everyoneText -Remaining 'leses'
 Test-Scenario 'Site: everyone except external users does not include guests' { $S.Site.Users[[object]50] = 'c:0-.f|rolemanager|spo-grid-all-users/00000000-0000-0000-0000-000000000000' } -ExpectRemoved 'user:B' -NotMessage 'delt med alle'
+# SharePoint can list 'Everyone' as a user of a site it has no access to
+Test-Scenario 'Site: everyone is listed, but has no access' { . $everyoneListed } -ExpectRemoved 'user:B' -NotMessage 'delt med alle'
+Test-Scenario 'Site: shared with everyone through a group' { . $everyoneListed; $S.Site.Groups['Readers X'].Members = @(50) } -ExpectRemoved 'user:B' -Message $everyoneText
+Test-Scenario 'Site: everyone is a site administrator' { . $everyoneListed; $S.Site.AdminIds = @(50) } -ExpectRemoved 'user:B' -Message $everyoneText
+Test-Scenario 'Site: only a file is shared with everyone' { . $everyoneListed; $S.Site.DirectRoles[50] = 1; $S.Site.Groups['Limited Access System Group'].Members = @(50) } -ExpectRemoved 'user:B' -Message 'Filer eller mapper på området er delt med alle' -NotMessage 'Området er delt med alle'
+Test-Scenario 'Site: the access of everyone cannot be read' { . $everyoneListed; $S.FailEveryone = $true } -ExpectRemoved 'user:B' -Message 'Det kunne ikke kontrolleres om området er delt med alle'
 Test-Scenario 'SPGroup: shared with everyone is not mentioned' { . $everyone; . $readersX; Add-GuestTo 'Readers X' } -ExpectRemoved 'sp:Readers X' -NotMessage 'delt med alle'
 
 # --- Direct permissions and older logins, which the message must not leave out.
