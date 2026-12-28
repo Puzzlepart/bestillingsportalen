@@ -593,7 +593,7 @@
             Changes  = 'Ingenting'
             Expected = 'Typen slås opp i Provisioning Types på tittelen, uten OData-filter. Teams Channel ID og Teams Team ID på typen brukes foran innstillingene, og aldri verdier fra bestillingen. Feiler oppslaget, får bestillingen Not Submitted, og kjøringen stopper. deploy.ps1 sender med liste-ID-en.'
             Cleanup  = 'Ingen'
-            Guards   = @('#51')
+            Guards   = @('#136')
         }
         @{
             Id       = 'STAT-TI-01'
@@ -602,7 +602,7 @@
             Changes  = 'Ingenting (falske PnP-kommandoer)'
             Expected = 'Typer med egen kanal vises med teamet de bruker. Et team uten kanal, og en kanal uten team, gir WARNING. Er PostToTeams av, sier sjekken at kanalene ikke brukes.'
             Cleanup  = 'Ingen'
-            Guards   = @('#51')
+            Guards   = @('#136')
         }
         @{
             Id       = 'STAT-FP-01'
