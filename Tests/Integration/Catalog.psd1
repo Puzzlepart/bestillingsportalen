@@ -751,6 +751,24 @@
             Guards   = @('#67')
         }
         @{
+            Id       = 'STAT-GUEST-24'
+            Level    = 'Static'
+            Title    = 'En gjest Entra ID avviser, stopper ikke bestillingen'
+            Changes  = 'Ingenting'
+            Expected = 'ProcessProvisionRequest legger bare gjester med konto i gruppen. Bestillingen får Space Created, og StatusReason sier hvem som ikke ble invitert, og hvorfor. Ble alle invitert, blir StatusReason tømt. Andre feil i Invite_guests gir fortsatt Space Creation Failed.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#130')
+        }
+        @{
+            Id       = 'STAT-GUEST-25'
+            Level    = 'Static'
+            Title    = 'Hver gjest i bestillingen inviteres for seg'
+            Changes  = 'Ingenting'
+            Expected = 'ProcessProvisionRequest deler Guests ved semikolon og kaller ProcessGuests én gang per adresse.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#130')
+        }
+        @{
             Id       = 'STAT-APPR-01'
             Level    = 'Static'
             Title    = 'ProcessProvisionRequest krever godkjenning i listen'
