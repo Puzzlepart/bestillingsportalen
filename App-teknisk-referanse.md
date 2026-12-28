@@ -586,7 +586,7 @@ Ellers er webdelen som før, uten feilmelding. Innstillingene leses uten cache, 
 #### Hvor gjestene kommer fra
 
 - **Brukerlisten på området** (`siteusers`) er hovedkilden. En bruker med `#ext#` i brukernavnet er en gjest. Brukerlisten gir også SharePoint-gruppene.
-- **`Guest Requests`** gir firma, «Invitert» og «Invitert av», og hvem som er invitert til Microsoft 365-gruppen. Inviterte gjester som ikke står i brukerlisten ennå, vises også.
+- **`Guest Requests`** gir selskap, «Invitert» og «Invitert av», og hvem som er invitert til Microsoft 365-gruppen. Inviterte gjester som ikke står i brukerlisten ennå, vises også.
 - **`Guest Removals`** gir resultatet av fjerningene. En gjest som er borte fra området, men der den siste fjerningen ikke er fullført, har en rad i 30 dager.
 
 Alle som kan bestille, kan skrive elementer i begge listene, også om områder og gjester de ikke har noe med å gjøre. Radene, resultatet og **Prøv igjen** bygger derfor bare på elementer som sist er endret av en annen enn den som opprettet dem, eller som brukeren selv har opprettet. På et element som er behandlet, er det Logic Appen som har endret det sist. En fjerning en annen eier har bedt om, vises derfor på raden først når den er ferdig. «Fjernede gjester» viser alle elementene.

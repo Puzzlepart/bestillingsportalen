@@ -443,9 +443,21 @@ function Find-SameEmailGuestUsers($siteUsers) {
     }
 }
 
+# SharePoint or PnP says the user is not on the site. Another removal of the same guest
+# can have been first. The code is the same in every language, the text is not.
+function Test-SiteUserGone([string] $errorText) {
+    return ($errorText -match '-2130575276|Unable to find user|User cannot be found')
+}
+
 function Get-GuestSpGroups($guestSiteUser) {
     if (-not $guestSiteUser) { return }
-    Get-AllRows "/_api/web/getuserbyid($([int]$guestSiteUser.Id))/groups?`$select=Id,Title"
+    try {
+        Get-AllRows "/_api/web/getuserbyid($([int]$guestSiteUser.Id))/groups?`$select=Id,Title"
+    }
+    catch {
+        # A user who is gone is in no groups
+        if (-not (Test-SiteUserGone "$($_.Exception.Message)")) { throw }
+    }
 }
 
 # The kinds of the roles a user has directly on the active site.
@@ -846,8 +858,15 @@ function Remove-GuestFromActiveSite($guestSiteUser) {
     }
     # Takes the guest out of every SharePoint group and removes direct permissions.
     Invoke-RemovalStep 'Gjesten kunne ikke fjernes fra brukerlisten på området' {
-        Remove-PnPUser -Identity $guestSiteUser.LoginName -Force
-        Write-Output '[REMOVE] Removed the guest from the site'
+        try {
+            Remove-PnPUser -Identity $guestSiteUser.LoginName -Force
+            Write-Output '[REMOVE] Removed the guest from the site'
+        }
+        catch {
+            # Not a failure. The user list is read again afterwards, and decides.
+            if (-not (Test-SiteUserGone "$($_.Exception.Message)")) { throw }
+            Write-Output '[REMOVE] The guest is no longer on the site'
+        }
     }
 }
 

@@ -144,7 +144,7 @@ Webdelen **Gjesteinvitasjon** kan plasseres på SharePoint-områder der organisa
 
 Velg **Inviter gjester**, og skriv inn én eller flere e-postadresser. I flergjestemodus kan adressene skilles med komma, semikolon eller linjeskift.
 
-Appen forsøker å finne eksisterende brukere i organisasjonens Entra ID. For eksisterende brukere fylles navn ut automatisk. For nye gjester kan du bli bedt om å fylle inn fornavn, etternavn og firma.
+Appen forsøker å finne eksisterende brukere i organisasjonens Entra ID. For eksisterende brukere fylles navn ut automatisk. For nye gjester kan du bli bedt om å fylle inn fornavn, etternavn og selskap.
 
 ### 2. Velg tilgang
 
@@ -200,7 +200,7 @@ Har organisasjonen slått på fjerning av gjester, viser webdelen **Gjesteinvita
 
 ### Se gjestene på området
 
-Listen viser gjestene på området, også de som ikke er invitert med webdelen. Firma, «Invitert» og «Invitert av» er bare fylt ut for gjester som er invitert med webdelen. «Tilgang via» viser gruppene gjesten er i. I tillegg kan det stå:
+Listen viser gjestene på området, også de som ikke er invitert med webdelen. «Selskap», «Invitert» og «Invitert av» er bare fylt ut for gjester som er invitert med webdelen. «Tilgang via» viser gruppene gjesten er i. I tillegg kan det stå:
 
 | Tilgang via                                                | Betydning                                                                                                    |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |

@@ -116,6 +116,12 @@
   min-width: 0;
 }
 
+.resultStatus {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .resultMessage {
   font-size: 13px;
   line-height: 1.4;

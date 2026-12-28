@@ -41,7 +41,7 @@ Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samle
 
 Webdelen får visningen «Gjester med tilgang». Bare eiere ser den. Den vises ikke på underområder, fordi brukere og grupper hører til hele områdesamlingen.
 
-| Navn | Firma | Tilgang via | Invitert | Invitert av | |
+| Navn | Selskap | Tilgang via | Invitert | Invitert av | |
 |---|---|---|---|---|---|
 | Kari Nilsen | Firma AS | Ekstern leverandør | 12.03.2026 | Ola Hansen | Fjern |
 | Per Berg | – | Microsoft 365-gruppe, delt innhold eller tidligere tilgang | – | – | Fjern |

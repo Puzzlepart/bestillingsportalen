@@ -260,6 +260,8 @@ declare interface IProvisionWebPartsStrings {
     TakesMinutes: string
     SendFailed: string
     HistoryLabel: string
+    ShowMore: string
+    ShowLess: string
     AccessSeeResult: string
     TeamsHint: string
     Unanswered: string

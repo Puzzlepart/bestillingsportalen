@@ -91,6 +91,8 @@ function New-State {
         FailReadBack  = $false
         Timeouts      = 0        # so many calls to SharePoint get no answer before the rest do
         FailSiteUsers = $false
+        GoneAtRead    = 0        # another removal takes the guest off site B just before this read of the groups
+        GoneAtRemoval = $false   # ... or just before the guest is taken off the user list
         Removed       = [System.Collections.Generic.List[string]]::new()
         Connected     = [System.Collections.Generic.List[string]]::new()
     }
@@ -168,6 +170,8 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
         'getuserbyid\((\d+)\)/groups' {
             $id = [int]$Matches[1]
             if ($s.FailEveryone -and $id -eq 50) { throw 'Simulated failure for everyone' }
+            if ($id -eq 30 -and $site.Url -eq $s.Site.Url -and $s.GoneAtRead -gt 0 -and --$s.GoneAtRead -eq 0) { $site.Users.Remove([object]30) }
+            if (-not $site.Users.Contains([object]$id)) { throw '{"odata.error":{"code":"-2130575276, Microsoft.SharePoint.SPException","message":{"lang":"nb-NO","value":"Finner ikke bruker."}}}' }
             return [pscustomobject]@{ value = @($site.Groups.Keys | Where-Object { $site.Groups[$_].Members -contains $id } | ForEach-Object { [pscustomobject]@{ Id = $site.Groups[$_].Id; Title = $_ } }) } }
         'sitegroups/getbyid\((\d+)\)/users' {
             $groupId = [int]$Matches[1]
@@ -215,8 +219,9 @@ function global:Remove-PnPGroupMember { param($LoginName, $Group)
 function global:Remove-PnPUser { param($Identity, [switch]$Force)
     if (-not $Force) { throw 'Remove-PnPUser would ask for confirmation' }
     $site = $global:S.Current
+    if ($global:S.GoneAtRemoval) { $site.Users.Remove([object]30) }
     $id = $site.Users.Keys | Where-Object { $site.Users[[object]$_] -eq $Identity }
-    if (-not $id) { throw 'User cannot be found' }
+    if (-not $id) { throw "Unable to find user (Parameter 'Identity')" }
     if (Register-FakeRemoval "user:$(($site.Url -split '/')[-1])") {
         $site.Users.Remove([object]$id)
         foreach ($group in $site.Groups.Values) { $group.Members = @($group.Members | Where-Object { $_ -ne $id }) }
@@ -696,6 +701,16 @@ Test-Scenario 'Still in another Microsoft 365 group afterwards' {
 } -ExpectRemoved 'user:B', "m365:$OtherM365Id" @failed
 Test-Scenario 'Removal from the shared group fails' { . $account; $S.Failing = @("m365:$SharedGroupId") } -ExpectRemoved 'user:B' @failed
 Test-Scenario 'Not allowed, and a retry can help with site B' { . $account; $S.GuestGroups.groups += $partners; $S.Failing = @('user:B') } -ExpectRemoved @() @failed -Message 'sikkerhetsgruppe'
+
+# --- Two removals of the same guest at the same time. The other one was first, so the guest
+#     is gone, and that is not a failure. The shared group must not be kept because of it.
+$GuestGroup = 'STAT-GUEST-24'
+foreach ($when in @{ GoneAtRead = 1 }, @{ GoneAtRead = 2 }, @{ GoneAtRemoval = $true }) {
+    $what = "$($when.Keys)=$($when.Values)"
+    Test-Scenario "Another removal was first ($what)" { foreach ($k in $when.Keys) { $S[$k] = $when[$k] } } -ExpectRemoved @() -NotMessage 'odata.error', 'Unable to find'
+    Test-Scenario "Another removal was first, with the shared group ($what)" { . $shared; foreach ($k in $when.Keys) { $S[$k] = $when[$k] } } -ExpectRemoved "m365:$SharedGroupId" -NotMessage 'fellestilgang'
+}
+Test-Scenario 'The user is not found, but is still on the site' { $S.Failing = @('user:B'); $S.FailureText = 'Unable to find user' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'fortsatt i brukerlisten'
 
 # --- SharePoint does not answer. Reading again is safe, and one lost answer must not stop a removal.
 $GuestGroup = 'STAT-GUEST-22'

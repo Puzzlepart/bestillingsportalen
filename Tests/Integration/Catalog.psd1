@@ -760,6 +760,15 @@
             Guards   = @('#67')
         }
         @{
+            Id       = 'STAT-GUEST-24'
+            Level    = 'Static'
+            Title    = 'To samtidige fjerninger av samme gjest blir begge fullført'
+            Changes  = 'Ingenting'
+            Expected = 'Er gjesten alt borte fra området, får fjerningen Removed, og gjesten tas ut av den felles gjestegruppen. Står gjesten fortsatt i brukerlisten, blir resultatet PartiallyRemoved.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
             Id       = 'STAT-APPR-01'
             Level    = 'Static'
             Title    = 'ProcessProvisionRequest krever godkjenning i listen'
