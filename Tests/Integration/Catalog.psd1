@@ -246,6 +246,15 @@
             Guards   = @('testsettet')
         }
         @{
+            Id       = 'STAT-KIT-19'
+            Level    = 'Static'
+            Title    = 'Gjenoppretting av en konto sendes som JSON'
+            Changes  = 'Ingenting'
+            Expected = 'Et POST-kall til Graph uten innhold sender {} som application/json. Ellers svarer Graph 415, og kontoen blir ikke gjenopprettet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
             Id       = 'STAT-F08-01'
             Level    = 'Static'
             Title    = 'Graph svarer 404 på en ny gruppe to ganger'
