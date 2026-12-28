@@ -405,6 +405,7 @@ Describe 'ConfigureSpace: WaitForHubSiteDesign' -Tag Static {
 
         # Runs that cannot be read before the join do not stop the join
         $sp.Joined = $false
+        $script:runsBeforeHubJoin = @() # as when the runbook starts
         function Get-PnPSiteDesignRun { throw 'The operation has timed out' }
         & { $ErrorActionPreference = 'Stop'; Invoke-Step 'JoinOrRegisterHubSite' } | Out-Null
         $script:stepResults[-1].Status | Should -Be 'Succeeded' -Because $script:stepResults[-1].Detail
