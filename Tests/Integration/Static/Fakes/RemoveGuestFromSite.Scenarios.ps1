@@ -478,7 +478,7 @@ Test-Scenario 'Account gone, the title is a UPN and the id an object id' { . $no
 Test-Scenario 'Account gone, object id and a title that finds nobody' { . $noAccount; . $offSite; $S.Item.Title = 'Kari Nilsen' } @goneLeft -Remaining 'kunne ikke kontrolleres'
 Test-Scenario 'Account gone, only an internal user has the address' { . $noAccount; $S.Site.Users[[object]30] = $StrangerLogin } -ExpectRemoved @() -AccountGone -Message $goneText
 # An id nobody has, with the address of a guest who is still there
-foreach ($forgedId in '', 'nobody_x.com#EXT#@contoso.onmicrosoft.com') {
+foreach ($forgedId in 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'nobody_x.com#EXT#@contoso.onmicrosoft.com') {
     foreach ($title in 'guest@fabrikam.com', $GuestUpn) {
         Test-Scenario "Account gone, but another account has the address ($forgedId, $title)" { . $offSite; $S.Item.GuestUserId = $forgedId; $S.Item.Title = $title } @goneLeft -Remaining 'samme adresse'
     }
