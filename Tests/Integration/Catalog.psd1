@@ -728,7 +728,7 @@
             Level    = 'Static'
             Title    = 'ProcessGuests gir fra seg invitasjonslenken også når profilen ikke er fullstendig'
             Changes  = 'Ingenting'
-            Expected = 'Tomme profilfelt sendes som null. Kan ikke profilen skrives, får ProcessGuestRequest likevel GuestId og InviteRedeemUrl.'
+            Expected = 'Tomme profilfelt sendes ikke, så det gjesten har fra før, blir stående. Kan ikke profilen skrives, får ProcessGuestRequest likevel GuestId og InviteRedeemUrl.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }

@@ -449,12 +449,15 @@ Describe 'Gjester' -Tag Guests {
             $done['GUEST-MAN-01'].Status | Should -Be 'Removed' -Because $done['GUEST-MAN-01'].Message
             Write-Host "`nLukk det private vinduet, åpne et nytt, og logg inn som gjesten igjen." -ForegroundColor Yellow
             # Ask everything before the first failure, so the answer about each link is in the report
+            $skipped = $false
             $opens = foreach ($q in 'Kan gjesten fortsatt åpne området?', 'Kan gjesten fortsatt åpne lenken til fil 1?', 'Kan gjesten åpne lenken til fil 2?') {
                 $a = Read-BpAnswer -Question $q
                 Write-BpTestFact -CaseId 'GUEST-MAN-01' -Text "$q $a"
                 if ($a -eq 'ja') { $q }
+                if ($a -eq 'hopp over') { $skipped = $true }
             }
             $opens | Should -BeNullOrEmpty -Because 'fjerningen skal stoppe området og begge lenkene'
+            if ($skipped) { Set-ItResult -Skipped -Because 'minst ett av spørsmålene etter fjerningen ble hoppet over' }
         }
 
         It 'GUEST-MAN-02: webdelen viser listen, de tre valgene og historikken' {

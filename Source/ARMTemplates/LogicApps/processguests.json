@@ -360,11 +360,7 @@
                                                     "identity": "[variables('uamiId')]",
                                                     "type": "ManagedServiceIdentity"
                                                 },
-                                                "body": {
-                                                    "givenName": "@if(empty(trim(coalesce(triggerBody()?['FirstName'], ''))), null, trim(coalesce(triggerBody()?['FirstName'], '')))",
-                                                    "surname": "@if(empty(trim(coalesce(triggerBody()?['LastName'], ''))), null, trim(coalesce(triggerBody()?['LastName'], '')))",
-                                                    "companyName": "@if(empty(trim(coalesce(triggerBody()?['Company'], ''))), null, trim(coalesce(triggerBody()?['Company'], '')))"
-                                                },
+                                                "body": "@union(if(empty(trim(coalesce(triggerBody()?['FirstName'], ''))), json('{}'), setProperty(json('{}'), 'givenName', trim(coalesce(triggerBody()?['FirstName'], '')))), if(empty(trim(coalesce(triggerBody()?['LastName'], ''))), json('{}'), setProperty(json('{}'), 'surname', trim(coalesce(triggerBody()?['LastName'], '')))), if(empty(trim(coalesce(triggerBody()?['Company'], ''))), json('{}'), setProperty(json('{}'), 'companyName', trim(coalesce(triggerBody()?['Company'], '')))))",
                                                 "headers": {
                                                     "Content-Type": "application/json"
                                                 },

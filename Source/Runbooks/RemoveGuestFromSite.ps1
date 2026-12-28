@@ -370,6 +370,15 @@ function Test-UserNotFound([string] $errorText) {
     return ($errorText -match 'Request_ResourceNotFound|does not exist or one of its queried reference-property objects|status code(?: does not indicate success)?:? \(?(404|NotFound)\b')
 }
 
+# Does an account have this address or UPN, or a guest UPN made from the address? The
+# last one finds a guest who was invited with an alias.
+function Test-AccountWithAddress([string] $address) {
+    $text = $address.Replace("'", "''")
+    $filter = "mail eq '$text' or userPrincipalName eq '$text'"
+    if ($address -notmatch '#EXT#') { $filter += " or startswith(userPrincipalName,'$($text.Replace('@', '_'))#EXT#')" }
+    return (@((Invoke-PnPGraphMethod -Url "v1.0/users?`$filter=$([System.Uri]::EscapeDataString($filter))&`$select=id").value).Count -gt 0)
+}
+
 # The guest has no account any more, for example because it was deleted the first
 # time this request ran. Nobody can check who a user left on the site is, so nothing
 # is removed.
@@ -383,7 +392,13 @@ function Write-AccountGoneResult {
             ((Test-GuestSiteUser $_) -and ((Test-InTexts (Get-AddressFromUpn $upn) $addresses) -or (Test-InTexts "$($_.Email)" $addresses)))
         })
     $message = 'Kontoen finnes ikke lenger i Entra ID.'
-    if ($left.Count -gt 0) {
+    # Anyone who can add an item can write an id nobody has and the address of another
+    # guest. 'Removed' would then hide that guest's other sites from the owners.
+    $living = @($addresses | Where-Object { Test-AccountWithAddress $_ })
+    if ($living.Count -gt 0) {
+        Write-RemovalResult 'PartiallyRemoved' "$message Kontakt administrator." @('En annen konto i Entra ID har samme adresse, og den er ikke fjernet.') '' $false
+    }
+    elseif ($left.Count -gt 0) {
         Write-RemovalResult 'PartiallyRemoved' "$message Kontakt administrator." @('Gjesten står fortsatt i brukerlisten på området.') '' $false
     }
     elseif (-not $isUpn -and -not $addresses) {

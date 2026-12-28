@@ -189,6 +189,16 @@ function global:Invoke-PnPGraphMethod { param($Url, $Method = 'Get', $Content)
             $user = Find-FakeUser ([uri]::UnescapeDataString($Matches[1]))
             if ($s.LookupError -and $user.UserType -eq 'Guest') { throw $s.LookupError }
             return (Select-FakeFields ([pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = $s.GuestMail; otherMails = $s.OtherMails; userPrincipalName = $user.Upn; createdDateTime = $s.GuestCreated }) $Url) }
+        # Which accounts have an address. LookupError stands for a guest who is gone.
+        '^Get v1\.0/users\?\$filter=([^&]+)&\$select=id$' {
+            $filter = [uri]::UnescapeDataString($Matches[1])
+            if ($filter -notmatch "^mail eq '([^']+)' or userPrincipalName eq '([^']+)'(?: or startswith\(userPrincipalName,'([^']+)'\))?$") { throw "Unexpected filter: $Url" }
+            $mail = $Matches[1]; $upn = $Matches[2]; $prefix = $Matches[3]
+            return [pscustomobject]@{ value = @($s.Users.Values | Where-Object {
+                        $isGuest = $_.UserType -eq 'Guest'
+                        -not ($s.LookupError -and $isGuest) -and
+                        (($isGuest -and $s.GuestMail -eq $mail) -or $_.Upn -eq $upn -or ($prefix -and $_.Upn.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)))
+                    } | ForEach-Object { [pscustomobject]@{ id = $_.Id } }) } }
         '^Get v1\.0/groups\?\$filter=([^&]+)' {
             if ([uri]::UnescapeDataString($Matches[1]) -notmatch "^displayName eq '(.+)'$") { throw "Unexpected filter: $Url" }
             $name = $Matches[1]
@@ -467,6 +477,13 @@ foreach ($id in $GuestId, $GuestUpn) {
 Test-Scenario 'Account gone, the title is a UPN and the id an object id' { . $noAccount; $S.Item.Title = $GuestUpn; $S.Site.Emails[30] = '' } @goneLeft -Remaining 'brukerlisten'
 Test-Scenario 'Account gone, object id and a title that finds nobody' { . $noAccount; . $offSite; $S.Item.Title = 'Kari Nilsen' } @goneLeft -Remaining 'kunne ikke kontrolleres'
 Test-Scenario 'Account gone, only an internal user has the address' { . $noAccount; $S.Site.Users[[object]30] = $StrangerLogin } -ExpectRemoved @() -AccountGone -Message $goneText
+# An id nobody has, with the address of a guest who is still there
+foreach ($forgedId in '', 'nobody_x.com#EXT#@contoso.onmicrosoft.com') {
+    foreach ($title in 'guest@fabrikam.com', $GuestUpn) {
+        Test-Scenario "Account gone, but another account has the address ($forgedId, $title)" { . $offSite; $S.Item.GuestUserId = $forgedId; $S.Item.Title = $title } @goneLeft -Remaining 'samme adresse'
+    }
+    Test-Scenario "Account gone, but another account was invited with the address ($forgedId)" { . $offSite; $S.Item.GuestUserId = $forgedId; $S.GuestMail = 'new.name@fabrikam.com' } @goneLeft -Remaining 'samme adresse'
+}
 foreach ($graphError in 'Call to Microsoft Graph URL v1.0/users/x failed with status code NotFound', 'Response status code does not indicate success: 404 (Not Found).', "Resource 'x' does not exist or one of its queried reference-property objects are not present.") {
     Test-Scenario "Account gone, as Graph can say it ($graphError)" { $S.LookupError = $graphError; . $offSite } -ExpectRemoved @() -AccountGone -Message $goneText
 }

@@ -125,7 +125,7 @@ Runbooken stoler ikke på elementet. Den gjentar kontrollene fra `AddGuestToSite
 
 Meldingen navngir alltid kontoen.
 
-Er kontoen borte fra Entra ID, fjerner runbooken ingenting. Den svarer `Removed` med «Kontoen finnes ikke lenger i Entra ID.» når området heller ikke kjenner gjesten, og ellers `PartiallyRemoved`.
+Er kontoen borte fra Entra ID, fjerner runbooken ingenting. Den svarer `Removed` med «Kontoen finnes ikke lenger i Entra ID.» når området heller ikke kjenner gjesten og ingen annen konto har adressen, og ellers `PartiallyRemoved`.
 
 En runbook må være én selvstendig fil. Eierkontrollen ligger derfor i begge, og en test stopper bygget når funksjonene ikke er like.
 

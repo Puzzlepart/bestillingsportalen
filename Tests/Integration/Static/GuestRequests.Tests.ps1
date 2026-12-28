@@ -54,13 +54,14 @@ Describe 'Gjesteinvitasjon' -Tag Static {
     }
 
     It 'STAT-GUEST-20: ProcessGuests gir fra seg invitasjonslenken også når profilen ikke er fullstendig' {
-        # Graph refuses an empty givenName. Then the run stopped without an answer, the caller
+        # Graph refuses an empty givenName, and null clears what an existing guest has. Then the run stopped without an answer, the caller
         # tried again, and the new guest was taken for one that was there from before.
         $body = (Get-Action 'processguests' 'Send_user_profile_patch').Action.inputs.body
-        foreach ($field in @{ givenName = 'FirstName'; surname = 'LastName'; companyName = 'Company' }.GetEnumerator()) {
+        $parts = foreach ($field in ([ordered]@{ givenName = 'FirstName'; surname = 'LastName'; companyName = 'Company' }).GetEnumerator()) {
             $value = "trim(coalesce(triggerBody()?['$($field.Value)'], ''))"
-            $body[$field.Key] | Should -BeExactly "@if(empty($value), null, $value)" -Because 'et tomt felt skal sendes som null'
+            "if(empty($value), json('{}'), setProperty(json('{}'), '$($field.Key)', $value))"
         }
+        $body | Should -BeExactly "@union($($parts -join ', '))" -Because 'et tomt felt skal ikke sendes'
         # A profile that cannot be written must not lose the redeem URL
         $after = (Get-Action 'processguests' 'Append_invited_guest_to_Guests_variable').Action.runAfter
         @($after['Patch_user_profile'] | Sort-Object) | Should -Be @('Failed', 'Skipped', 'Succeeded', 'TimedOut')
@@ -87,7 +88,8 @@ Describe 'Gjesteinvitasjon' -Tag Static {
         "$($steps['Compose_invitation_error'].inputs)" | Should -Match "\?\['Error'\]"
         $write = $steps['Update_item_as_Not_Invited'].inputs.body
         $write.Status.Value | Should -BeExactly 'Failed'
-        $write.GuestId | Should -BeExactly ''
+        # A retry carries the id from an earlier attempt, which can have given access
+        $write.GuestId | Should -BeExactly "@{triggerBody()?['GuestId']}"
         $write.ErrorMessage | Should -BeExactly "@{outputs('Compose_invitation_error')}"
         $store = (Get-Action 'processguestrequest' 'Store_guest_info').Action.runAfter
         @($store.Keys) | Should -Be @('Check_guest_account')

@@ -322,7 +322,7 @@
                                                 "body": {
                                                     "Title": "@triggerBody()?['Title']",
                                                     "Status": { "Value": "Failed" },
-                                                    "GuestId": "",
+                                                    "GuestId": "@{triggerBody()?['GuestId']}",
                                                     "ErrorMessage": "@{outputs('Compose_invitation_error')}"
                                                 }
                                             }

@@ -90,19 +90,20 @@ export function useGuestAccess(): IUseGuestAccessResult {
     const currentUserId = await guestRemovalService.getCurrentUserId()
     let removals: IGuestRemoval[]
     let users: IGuestSiteUser[]
+    let deletedAccounts: IGuestRemoval[]
     do {
       readAgain.current = false
       // Removals first: with a finished removal, the users are then read after
       // it, and the guest is not shown as still having access.
       removals = await guestRemovalService.getForSite(siteUrl)
       users = await guestAccessService.getGuestUsers()
+      // Only used to leave out guests whose account was deleted from another site.
+      deletedAccounts = await guestRemovalService.getDeletedAccounts().catch((error) => {
+        // eslint-disable-next-line no-console
+        console.warn('(useGuestAccess) Could not read the deleted accounts:', error)
+        return []
+      })
     } while (readAgain.current && mounted.current)
-    // Only used to leave out guests whose account was deleted from another site.
-    const deletedAccounts = await guestRemovalService.getDeletedAccounts().catch((error) => {
-      // eslint-disable-next-line no-console
-      console.warn('(useGuestAccess) Could not read the deleted accounts:', error)
-      return []
-    })
     if (!mounted.current) return
     const readAt = Date.now()
     const awaiting = removals.filter((r) => isAwaitingResult(r, readAt)).map((r) => r.Id)
@@ -237,6 +238,16 @@ export function useGuestAccess(): IUseGuestAccessResult {
     setRequestsFailed(!!requestsError)
     setRequestsRead(true)
   }, [requestsLoading, requestsError])
+
+  // An invitation that is done can have put a guest in another group, and the
+  // groups come from the user list. The first requests are read alongside it.
+  const lastRequests = React.useRef<typeof requests | undefined>(undefined)
+  React.useEffect(() => {
+    if (requestsLoading || lastRequests.current === requests) return
+    const isFirst = lastRequests.current === undefined
+    lastRequests.current = requests
+    if (!isFirst && settings) load()
+  }, [requests, requestsLoading, settings, load])
 
   const rows = React.useMemo(
     () =>
