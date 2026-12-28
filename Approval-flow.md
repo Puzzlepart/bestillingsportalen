@@ -28,7 +28,8 @@ Går godkjenningen som Teams-kort, kan hver type i `Provisioning Types` ha sin e
 
 - `PostToTeams` må være `true`. Er den `false`, går alle godkjenninger som e-post, også for typer med egen kanal.
 - `Teams Team ID` uten `Teams Channel ID` brukes ikke. `Test-Installation.ps1` varsler om det.
-- Typen slås opp på tittelen når bestillingen sendes til godkjenning. Har typen fått ny tittel etter at bestillingen ble sendt inn, brukes kanalen i innstillingene.
+- Typen slås opp når bestillingen sendes til godkjenning. Både `Space Type` og den skjulte `Space Type Internal` på bestillingen må stemme med én og samme type. Ellers kunne en bestiller endret typen og selv valgt godkjennere.
+- Har noen av typene egen kanal, og bestillingen ikke stemmer med noen type, sendes ingen godkjenning. Bestillingen får status `Not Submitted`. Det skjer også når typen har fått ny tittel etter at bestillingen ble sendt inn.
 - Kan ikke listen leses, sendes ingen godkjenning. Bestillingen får status `Not Submitted` med årsaken i `Comments`. Se [Når godkjenningen ikke kan sendes](#når-godkjenningen-ikke-kan-sendes).
 
 Se [Konfigurasjonsveiledningen](./Configuration-guide.md#egen-teams-kanal-per-områdetype) for oppsettet.
@@ -96,6 +97,7 @@ Vanlige årsaker:
 - `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom. Godkjenningen går da som e-post, og e-posten trenger en mottaker.
 - Teams-kortet kan ikke postes, for eksempel fordi kanalen er privat eller tjenestekontoen ikke er medlem av teamet.
 - `Provisioning Types` kan ikke leses, så Logic Appen vet ikke hvilken kanal godkjenningen skal til. Gjelder bare når `PostToTeams` er `true`.
+- Områdetypen på bestillingen stemmer ikke med noen type i `Provisioning Types`, og minst én type har egen kanal.
 - API-tilkoblingen til Outlook eller Teams er ikke autorisert. Se `Authorize-ApiConnections.ps1`.
 
 `Handle_approval_send_error` (e-post), `Handle_card_send_error` (Teams) og `Handle_type_lookup_error` (oppslaget av områdetypen) gjør dette:

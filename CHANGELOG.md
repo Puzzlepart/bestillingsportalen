@@ -13,7 +13,7 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 - **Egen Teams-kanal for godkjenning per områdetype**: Prosjektområder kan nå godkjennes i én kanal og for eksempel team i en annen. Sett `Teams Channel ID` på typen i `Provisioning Types`. Typer uten egen kanal bruker `TeamsChannelID` og `TeamsTeamID` i `Provisioning Request Settings`, som før.
   - **Annet team:** Ligger kanalen i et annet team, setter dere den nye kolonnen `Teams Team ID` på typen.
   - **Kanalen leses fra typen, ikke fra bestillingen.** Bestilleren kan redigere bestillingen, og skal ikke kunne velge hvem som godkjenner.
-  - **Kan ikke listen leses**, får bestillingen status `Not Submitted` med årsaken i `Comments`. Den sendes ikke til standardkanalen, for den kan ha andre godkjennere.
+  - **Stemmer ikke typen på bestillingen** med noen type i listen, eller kan ikke listen leses, får bestillingen status `Not Submitted` med årsaken i `Comments`. Den sendes ikke til standardkanalen, for den kan ha andre godkjennere.
   - **`Test-Installation.ps1`** har fått punktet `SharePoint: approval channels per type`. Det viser kanalene og gir `WARNING` når et team mangler kanal, en kanal mangler team, eller `PostToTeams` er av.
 
 ### Feilrettinger

@@ -75,7 +75,7 @@ Azure Automation-connectoren returnerer HTTP 200 selv når runbook-jobben intern
 |--|--|
 | `Handle_approval_send_error` | `Send_approval_email` feiler, for eksempel fordi e-posten ikke har noen mottaker |
 | `Handle_card_send_error` | `Post_approval_adaptive_card` feiler, for eksempel fordi kanalen ikke finnes |
-| `Handle_type_lookup_error` | `Get_the_Teams_channel_for_the_type` feiler eller får tidsavbrudd, for eksempel fordi tjenestekontoen ikke kan lese `Provisioning Types`. Kjører bare når `PostToTeams` er `true` |
+| `Handle_type_lookup_error` | `Get_the_Teams_channel_for_the_type` feiler eller får tidsavbrudd, for eksempel fordi tjenestekontoen ikke kan lese `Provisioning Types`, eller når typen på bestillingen ikke stemmer med noen type der. Kjører bare når `PostToTeams` er `true` |
 
 Hvert scope:
 

@@ -21,7 +21,7 @@ Fra 1.3.2 brukes kolonnen `Teams Channel ID` i `Provisioning Types`. Har en type
 
 `./deploy.ps1 -Upgrade` deployer den nye versjonen av `ProcessApprovalRequest`. Den legger også til kolonnen `Teams Team ID` når du svarer `y` på spørsmålet om å anvende malen. Uten kolonnen må kanalene ligge i teamet i `TeamsTeamID`.
 
-**Hadde dere tilpasset Power Automate-flyten med kanal per type?** Slo flyten opp `Teams Channel ID` i `Provisioning Types`, dekker 1.3.2 det samme. Flyten kan ha brukt `InternalTitle`. `ProcessApprovalRequest` bruker tittelen, så hver type må ha sin egen verdi i `Teams Channel ID`.
+**Hadde dere tilpasset Power Automate-flyten med kanal per type?** Slo flyten opp `Teams Channel ID` i `Provisioning Types`, dekker 1.3.2 det samme. Flyten kan ha brukt `InternalTitle`. `ProcessApprovalRequest` bruker både tittelen og `InternalTitle`, så hver type må ha sin egen verdi i `Teams Channel ID`.
 
 Kjør `Test-Installation.ps1` etterpå. Punktet `SharePoint: approval channels per type` viser kanalene som er i bruk. Se [Godkjenningsflyt](./Approval-flow.md#egen-kanal-per-områdetype).
 

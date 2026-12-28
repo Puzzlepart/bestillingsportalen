@@ -28,7 +28,7 @@ Describe 'Test-Installation.ps1' -Tag Static {
     }
 
     It 'STAT-TI-01: SharePoint: approval channels per type viser kanalene og finner feil oppsett' {
-        . ([scriptblock]::Create((Get-BpScriptText -Path $path -Function 'CheckTypeApprovalChannels')))
+        . ([scriptblock]::Create((Get-BpScriptText -Path $path -Function 'ReadTypeChannels', 'CheckApprover', 'CheckTypeApprovalChannels')))
         $provisioningTypesListName = 'Provisioning Types'
         $requestSettingsListName = 'Provisioning Request Settings'
         function RequireSiteConnection($Name) { $true }
@@ -64,5 +64,22 @@ Describe 'Test-Installation.ps1' -Tag Static {
         $tiRows = @((New-Row 'Prosjekt' $null $null))
         CheckTypeApprovalChannels
         $tiCheck.Status | Should -Be 'OK'
+
+        # CheckApprover: no default channel and no ApproverEmail is fine when every type that
+        # can be ordered has a channel and a team of its own
+        $tiSettings = @{ PostToTeams = 'true' }
+        $tiRows = @((New-Row 'Team' 'channel-1' 'team-1'), (New-Row 'Hub' $null $null $false))
+        CheckApprover
+        $tiCheck.Status | Should -Be 'OK'
+        # Only the types without one are missing an approver
+        $tiRows = @((New-Row 'Team' 'channel-1' 'team-1'), (New-Row 'Prosjekt' $null $null), (New-Row 'Viva' 'channel-2' $null))
+        CheckApprover
+        $tiCheck.Status | Should -Be 'MISSING'
+        $tiCheck.Detail | Should -BeLike '*type Prosjekt, Viva gets*'
+        # No channels anywhere: as before
+        $tiRows = @((New-Row 'Prosjekt' $null $null))
+        CheckApprover
+        $tiCheck.Status | Should -Be 'MISSING'
+        $tiCheck.Detail | Should -BeLike '*every order gets*'
     }
 }

@@ -162,7 +162,12 @@ Describe 'Godkjenning' -Tag Static {
         $get = Get-Step 'Get_provisioning_types'
         $get.Action.inputs.path | Should -Match "parameters\('provisioningTypesListId'\)"
         $get.Action.inputs.queries.Contains('$filter') | Should -BeFalse
-        (Get-Step 'Filter_provisioning_types_by_requested_type').Action.inputs.where | Should -Be "@equals(toLower(trim(coalesce(item()?['Title'], ''))), toLower(trim(coalesce(triggerBody()?['SpaceType']?['Value'], ''))))"
+        # Both names must match the same row: the requester can edit them separately, and
+        # ProcessProvisionRequest creates what SpaceTypeInternal says
+        $where = (Get-Step 'Filter_provisioning_types_by_requested_type').Action.inputs.where
+        $where | Should -BeLike '@and(*'
+        $where | Should -Match "equals\(toLower\(trim\(coalesce\(item\(\)\?\['Title'\], ''\)\)\), toLower\(trim\(coalesce\(triggerBody\(\)\?\['SpaceType'\]\?\['Value'\], ''"
+        $where | Should -Match "equals\(toLower\(trim\(coalesce\(item\(\)\?\['InternalTitle'\], ''\)\)\), toLower\(trim\(coalesce\(triggerBody\(\)\?\['SpaceTypeInternal'\], ''"
 
         # The channel comes from the row, not from the order: the requester can edit the order
         $type = "first\(body\('Filter_provisioning_types_by_requested_type'\)\)"
@@ -186,9 +191,15 @@ Describe 'Godkjenning' -Tag Static {
         $get.Path | Should -BeLike "$($uses.Path)/*"
         @((Get-Step 'Check_if_we_are_posting_to_Teams').Action.runAfter.Keys) | Should -Be @('Check_if_approvals_are_posted_to_Teams')
 
-        # A lookup that fails must not send the order to the approvers in the default channel
+        # A lookup that fails, or a type that is not in the list, must not send the order to the approvers in the default channel
         $handler = Get-Step 'Handle_type_lookup_error'
-        @($handler.Action.runAfter['Get_the_Teams_channel_for_the_type']) | Should -Be @('Failed', 'TimedOut')
+        $known = Get-Step 'Check_if_the_approvers_are_known'
+        @($known.Action.runAfter['Get_the_Teams_channel_for_the_type']) | Should -Be @('Succeeded', 'Failed', 'TimedOut')
+        $expr = Get-OwnText $known.Action
+        $expr | Should -Match "actions\('Get_the_Teams_channel_for_the_type'\)\?\['status'\]`",`"Succeeded"
+        $expr | Should -Match "greater\(length\(coalesce\(body\('Filter_provisioning_types_by_requested_type'\)"
+        $expr | Should -Match "equals\(length\(coalesce\(body\('Filter_provisioning_types_with_a_channel'\)"
+        $handler.Path | Should -Be "$($known.Path)/else/Handle_type_lookup_error"
         (Get-Step 'Update_status_to_Not_Submitted_-_from_type_lookup').Action.inputs.body.Status.Value | Should -Be 'Not Submitted'
         $end = Get-Step 'Terminate_-_type_lookup_error'
         $end.Path | Should -BeLike "$($handler.Path)/*"

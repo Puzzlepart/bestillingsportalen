@@ -592,9 +592,24 @@ function CheckDefaultTeamSettings {
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
 }
 
+# The types with their own approval channel settings, as ProcessApprovalRequest reads them
+function ReadTypeChannels {
+    Get-PnPListItem -List $provisioningTypesListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop |
+        Where-Object { $null -ne $_ } |
+        ForEach-Object {
+            [pscustomobject]@{
+                Title   = "$($_.FieldValues['Title'])".Trim()
+                Allowed = $_.FieldValues['Allowed'] -eq $true
+                Channel = "$($_.FieldValues['TeamsChannelID'])".Trim()
+                Team    = "$($_.FieldValues['TeamsTeamID'])".Trim()
+            }
+        }
+}
+
 # Who ProcessApprovalRequest sends the approval to, read the way the logic app reads it:
 # - EnableAutoApproval on (anything but empty and 'false'): nobody, the request is approved
-# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel
+# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel.
+#   A type with its own channel does not need them, see CheckTypeApprovalChannels
 # - otherwise an approval email to ApproverEmail
 # An email without a recipient fails at once, and the request gets status Not Submitted
 # (Approval-flow.md) - so catch it here, before the first order.
@@ -616,6 +631,19 @@ function CheckApprover {
         RecordCheck -Name $name -Status OK -Detail "Teams card in the channel in TeamsChannelID - the service account must be a member of the team"
         return
     }
+    # Without the default channel, the types that can be ordered and have no channel and team
+    # of their own go by email
+    $who = "every order"
+    if ($postToTeams) {
+        $types = @(ReadTypeChannels | Where-Object Allowed)
+        $hasDefaultTeam = $teamsMissing -notcontains 'TeamsTeamID'
+        $byEmail = @($types | Where-Object { -not $_.Channel -or -not ($_.Team -or $hasDefaultTeam) })
+        if ($types.Count -gt 0 -and $byEmail.Count -eq 0) {
+            RecordCheck -Name $name -Status OK -Detail "Teams card - every type that can be ordered has its own channel"
+            return
+        }
+        if ($byEmail.Count -lt $types.Count) { $who = "every order of type $($byEmail.Title -join ', ')" }
+    }
     $teamsText = if ($postToTeams) { "PostToTeams is on, but $($teamsMissing -join ' and ') $(if ($teamsMissing.Count -gt 1) { 'are' } else { 'is' }) empty, so approvals go by email" } else { "PostToTeams is off" }
     $teamsFix = "Set $($teamsMissing -join ' and ') $where, or set PostToTeams to false to use the approval email on purpose."
 
@@ -629,7 +657,7 @@ function CheckApprover {
         return
     }
     $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
-    RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - every order gets status Not Submitted" -Fix $fix
+    RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - $who gets status Not Submitted" -Fix $fix
 }
 
 # A type can have its own channel for the approval card. ProcessApprovalRequest reads it from
@@ -643,10 +671,10 @@ function CheckTypeApprovalChannels {
     $own = @()
     $withoutChannel = @()
     $withoutTeam = @()
-    foreach ($row in @(Get-PnPListItem -List $provisioningTypesListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop | Where-Object { $null -ne $_ })) {
-        $title = "$($row.FieldValues['Title'])".Trim()
-        $channel = "$($row.FieldValues['TeamsChannelID'])".Trim()
-        $team = "$($row.FieldValues['TeamsTeamID'])".Trim()
+    foreach ($type in @(ReadTypeChannels)) {
+        $title = $type.Title
+        $channel = $type.Channel
+        $team = $type.Team
         if (-not $channel) {
             if ($team) { $withoutChannel += $title }
             continue

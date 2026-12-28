@@ -339,7 +339,7 @@
             Level    = 'Static'
             Title    = 'En tidligere kjøring av hubens mal'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Kjøringer fra før hubtilknytningen teller ikke, så steget venter på en ny. Kan de ikke leses, kobles området til huben likevel.'
+            Expected = 'Kjøringer fra før hubtilknytningen teller ikke, så steget venter på en ny. Kan de ikke leses, kobles området til huben likevel, og malen kjøres direkte.'
             Cleanup  = 'Ingen'
             Guards   = @('#131')
         }
@@ -591,7 +591,7 @@
             Level    = 'Static'
             Title    = 'Kanal for godkjenning per type'
             Changes  = 'Ingenting'
-            Expected = 'Typen slås opp i Provisioning Types på tittelen, uten OData-filter. Teams Channel ID og Teams Team ID på typen brukes foran innstillingene, og aldri verdier fra bestillingen. Feiler oppslaget, får bestillingen Not Submitted, og kjøringen stopper. deploy.ps1 sender med liste-ID-en.'
+            Expected = 'Typen slås opp i Provisioning Types på tittel og InternalTitle, uten OData-filter. Teams Channel ID og Teams Team ID på typen brukes foran innstillingene, og aldri verdier fra bestillingen. Feiler oppslaget, eller stemmer ikke typen, får bestillingen Not Submitted, og kjøringen stopper. deploy.ps1 sender med liste-ID-en.'
             Cleanup  = 'Ingen'
             Guards   = @('#136')
         }
@@ -600,7 +600,7 @@
             Level    = 'Static'
             Title    = 'Test-Installation viser kanalen per type'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Typer med egen kanal vises med teamet de bruker. Et team uten kanal, og en kanal uten team, gir WARNING. Er PostToTeams av, sier sjekken at kanalene ikke brukes.'
+            Expected = 'Typer med egen kanal vises med teamet de bruker. Et team uten kanal, og en kanal uten team, gir WARNING. Er PostToTeams av, sier sjekken at kanalene ikke brukes. SharePoint: approver gir MISSING bare for typer som mangler godkjenner.'
             Cleanup  = 'Ingen'
             Guards   = @('#136')
         }
