@@ -120,6 +120,33 @@ Describe 'Bestillinger' -Tag Provisioning {
             $f.HubSiteId | Should -Be $config.HubSiteId
         }
 
+        It 'PROV-HUB-02: hubens områdemal er kjørt når bestillingen er ferdig' {
+            # The same order as PROV-HUB-01
+            if (-not $orders.Contains('PROV-HUB-01')) { Set-ItResult -Skipped -Because 'HubSiteId er ikke satt i oppsettet'; return }
+            $conn = Get-BpConnection
+            $hubSite = Get-PnPHubSite -Connection $conn | Where-Object { "$($_.SiteId)" -eq $config.HubSiteId } | Select-Object -First 1
+            $designId = "$($hubSite.SiteDesignId)"
+            if ($designId -in '', "$([guid]::Empty)") { Set-ItResult -Skipped -Because 'huben har ingen områdemal'; return }
+            $title = "$((Get-PnPSiteDesign -Connection $conn | Where-Object { "$($_.Id)" -eq $designId } | Select-Object -First 1).Title)"
+            $o = $done[$orders['PROV-HUB-01'].Id]
+            $o.Status | Should -Be 'Space Created' -Because "StatusReason: $($o.StatusReason)"
+
+            $runs = @(Get-PnPSiteDesignRun -WebUrl $o.SiteUrl -Connection $conn | Where-Object { "$($_.SiteDesignId)" -eq $designId })
+            $tasks = @(Get-PnPSiteDesignTask -WebUrl $o.SiteUrl -Connection $conn | Where-Object { "$($_.SiteDesignId)" -eq $designId })
+            Write-BpTestFact -CaseId 'PROV-HUB-02' -Text "mal '$title': $($runs.Count) kjøring(er), $($tasks.Count) i kø"
+            $runs.Count | Should -BeGreaterThan 0
+            $tasks.Count | Should -Be 0
+
+            if ($title -eq 'Prosjektområde') {
+                $spaceConnection = Connect-BpSpace -Url $o.SiteUrl
+                $wizards = @(foreach ($scope in 'Web', 'Site') {
+                        Get-PnPCustomAction -Scope $scope -Connection $spaceConnection | Where-Object { "$($_.ClientSideComponentId)" -eq 'ce34553d-ab47-4107-8dd1-e980d953996d' }
+                    })
+                Write-BpTestFact -CaseId 'PROV-HUB-02' -Text "$($wizards.Count) oppsettsveiviser(e)"
+                $wizards.Count | Should -Be 1
+            }
+        }
+
         It 'PROV-NAME-01: gruppenavnet har prefiks og suffiks' {
             $f = Get-Facts $orders['PROV-NAME-01']
             Assert-Created $f

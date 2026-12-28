@@ -69,12 +69,13 @@ Azure Automation-connectoren returnerer HTTP 200 selv når runbook-jobben intern
 
 ## Feilhåndtering i godkjenningen (processapprovalrequest)
 
-`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode. Begge aktiveres når sendingen får status `Failed`:
+`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode, og `Handle_type_lookup_error` for oppslaget av Teams-kanalen i `Provisioning Types`:
 
 | Scope | Aktiveres når |
 |--|--|
 | `Handle_approval_send_error` | `Send_approval_email` feiler, for eksempel fordi e-posten ikke har noen mottaker |
 | `Handle_card_send_error` | `Post_approval_adaptive_card` feiler, for eksempel fordi kanalen ikke finnes |
+| `Handle_type_lookup_error` | `Get_the_Teams_channel_for_the_type` feiler eller får tidsavbrudd, for eksempel fordi tjenestekontoen ikke kan lese `Provisioning Types`, eller når typen på bestillingen ikke stemmer med noen type der. Kjører bare når `PostToTeams` er `true` |
 
 Hvert scope:
 
@@ -85,7 +86,7 @@ Hvert scope:
 
 Status `Submitted` ville startet Logic Appen på nytt innen ett minutt, og feilen ville gjentatt seg i en løkke. Derfor blir statusen `Not Submitted`. Se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes) for hvordan bestillingen sendes på nytt.
 
-`TimedOut` håndteres av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
+Får selve godkjenningen `TimedOut`, håndteres det av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
 
 ### Statusoppdateringen kjører bare etter et svar
 
@@ -142,7 +143,15 @@ Deretter, med `EnableNoScript` garantert i `finally`:
 - SetAccessRequestSettings, SetSiteLogo, SetRegionalSettings
 - ActivateFeatures, ApplyPnPTemplate, ApplyTheme
 - DisableDocumentSync, SetRetentionLabel, SetSensitivityLabelLibrary, SetSiteClassification
-- SetMetadata, JoinOrRegisterHubSite, SetStorageQuota, ApplySiteDesign, UpdateParentSite
+- SetMetadata, JoinOrRegisterHubSite, WaitForHubSiteDesign, SetStorageQuota, ApplySiteDesign, UpdateParentSite
+
+`WaitForHubSiteDesign` gjør at bestillingen ikke får `Space Created` før hubens områdemal er kjørt på området. Når området kobles til huben, legger SharePoint malen i en kø. Steget gjør dette:
+
+1. Det sjekker køen med en gang, og så hvert 15. sekund i inntil to minutter. Malen er ferdig når en ny kjøring er registrert etter hubtilknytningen og ingen oppgave står i kø.
+2. Er malen ikke kjørt da, fjerner steget køoppgaven for dette området og denne malen, og kjører malen direkte. Det prøver inntil tre ganger.
+3. Er malen Prosjektportalens «Prosjektområde», kontrollerer steget at oppsettsveiviseren ligger på området nøyaktig én gang. Den legges på hvis den mangler, og ekstra instanser fjernes.
+
+Steget er `Skipped` når området ikke kobles til en hub, og når huben ikke har noen områdemal. Det er `Failed` når malen ikke lar seg kjøre, når en handling i malen feilet, eller når veiviseren ikke kom på plass. Årsaken står i `StatusReason`. `ApplySiteDesign` er noe annet: det steget legger på malen fra bestillingen på nytt etter en PnP-mal. Har huben malen «Prosjektområde», kontrollerer også `ApplySiteDesign` at veiviseren ligger på området bare én gang.
 
 ### Feilhåndteringsflyt
 
