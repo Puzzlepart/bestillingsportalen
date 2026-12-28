@@ -57,12 +57,26 @@ Teksten i <span style="color:red">rødt</span> er Channel Id. Teksten i <span st
 
 Godkjenninger bruker nå adaptive cards i Teams. Gå tilbake til denne seksjonen hvis du senere ønsker å bytte til godkjennings-e-post.
 
+#### Egen Teams-kanal per områdetype
+
+Valgfritt. Kanalen du satte opp over, brukes for alle områdetyper. Skal en type godkjennes i en annen kanal, setter du kanalen på typen:
+
+1. Finn Channel Id og Group Id for kanalen, som i steg 4–6 over. Kanalen kan ikke være privat.
+2. Åpne listen `Provisioning Types`, og rediger typen.
+3. Sett `Teams Channel ID` til Channel Id.
+4. Ligger kanalen i et annet team enn det i `TeamsTeamID`, setter du `Teams Team ID` til Group Id. Ellers lar du feltet stå tomt.
+5. Legg til tjenestekontoen og godkjennerne som medlemmer i teamet.
+
+Typer uten `Teams Channel ID` bruker fortsatt kanalen i `Provisioning Request Settings`. Se [Godkjenningsflyt](./Approval-flow.md#egen-kanal-per-områdetype).
+
 ### Kontroller godkjenneren
 
 Kjør `Test-Installation.ps1` før den første bestillingen (se [Steg 7](#steg-7-verifiser-med-en-testbestilling)). Punktet `SharePoint: approver` viser hvem godkjenningen går til:
 
 - `MISSING`: Godkjenningen har ingen mottaker. `EnableAutoApproval` er av, Teams-kortet er ikke satt opp, og `ApproverEmail` er tom. Hver bestilling får da status `Not Submitted`.
 - `WARNING`: `PostToTeams` er `true`, men `TeamsTeamID` eller `TeamsChannelID` er tom, så godkjenningen går som e-post.
+
+Punktet `SharePoint: approval channels per type` viser typene som har egen kanal. Det gir `WARNING` når `PostToTeams` er av, når en type har `Teams Team ID` uten `Teams Channel ID`, og når en kanal mangler team.
 
 Se [Når godkjenningen ikke kan sendes](./Approval-flow.md#når-godkjenningen-ikke-kan-sendes).
 

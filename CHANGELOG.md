@@ -2,7 +2,19 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
-## Uutgitt
+## 1.3.2 - 28.12.2026
+
+### Viktig før oppgradering
+
+- **`Teams Channel ID` på typene blir tatt i bruk**: Har en type i `Provisioning Types` en verdi i `Teams Channel ID`, går godkjenningskortet nå til den kanalen. Kolonnen har ligget i malen uten å være i bruk, så sjekk verdiene før oppgraderingen. Er feltet tomt på alle typer, endres ingenting. Se [Oppgradere til 1.3.2](./Upgrade.md#oppgradere-til-132-egen-teams-kanal-per-områdetype).
+
+### Forbedringer
+
+- **Egen Teams-kanal for godkjenning per områdetype**: Prosjektområder kan nå godkjennes i én kanal og for eksempel team i en annen. Sett `Teams Channel ID` på typen i `Provisioning Types`. Typer uten egen kanal bruker `TeamsChannelID` og `TeamsTeamID` i `Provisioning Request Settings`, som før.
+  - **Annet team:** Ligger kanalen i et annet team, setter dere den nye kolonnen `Teams Team ID` på typen.
+  - **Kanalen leses fra typen, ikke fra bestillingen.** Bestilleren kan redigere bestillingen, og skal ikke kunne velge hvem som godkjenner.
+  - **Stemmer ikke typen på bestillingen** med noen type i listen, eller kan ikke listen leses, får bestillingen status `Not Submitted` med årsaken i `Comments`. Den sendes ikke til standardkanalen, for den kan ha andre godkjennere.
+  - **`Test-Installation.ps1`** har fått punktet `SharePoint: approval channels per type`. Det viser kanalene og gir `WARNING` når et team mangler kanal, en kanal mangler team, eller `PostToTeams` er av.
 
 ### Feilrettinger
 

@@ -42,7 +42,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | SiteTemplateStore | Text | Store-verdi for Site Template (skjult). |
 | TeamsTemplate | Text | Internt referanse-ID til valgt Teams-mal. |
 | TeamsTemplateTitle | Text | Tittel på valgt Teams-mal. |
-| TeamsChannelID | Text | ID til Teams-kanalen (brukes for intern kanal-funksjonalitet). |
+| TeamsChannelID | Text | Brukes ikke. Kanalen for godkjenning settes på typen i `Provisioning Types` eller i `Provisioning Request Settings`. |
 | AdminCenterTemplate | Yes/No | Indikerer om den valgte Teams-malen er en Admin Center-mal. |
 | ApplyPnPTemplate | Yes/No | Indikerer om en PnP-provisjoneringsmal skal anvendes. |
 | PnPTemplateURL | Hyperlink | URL til PnP-malen som skal anvendes. |
@@ -119,7 +119,7 @@ Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen so
 
 Denne listen lagrer hvilke typer samarbeidsområder som kan bestilles og provisjoneres – Team Site, Office 365 Group osv. Legg ikke til nye rader i denne listen siden de ikke støttes.
 
-Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub og Teams Channel ID.
+Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub, Teams Channel ID og Teams Team ID.
 
 Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 
@@ -151,7 +151,8 @@ Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 | Teamify | Yes/No | Om området skal Teams-aktiveres som standard. |
 | Join Hub | Yes/No | Om området skal tilknyttes en hub som standard. |
 | Default Hub | Text | Standard hub-ID som området tilknyttes (overstyrer global standard). |
-| Teams Channel ID | Text | Standard Teams-kanal-ID for denne områdetypen. |
+| Teams Channel ID | Text | Teams-kanalen der bestillinger av denne typen godkjennes (overstyrer `TeamsChannelID` i `Provisioning Request Settings`). |
+| Teams Team ID | Text | Teamet som kanalen i `Teams Channel ID` ligger i (overstyrer `TeamsTeamID` i `Provisioning Request Settings`). |
 
 ### Site Templates
 
