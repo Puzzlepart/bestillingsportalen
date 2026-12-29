@@ -50,6 +50,14 @@ function Get-BpGuestAddress {
     return "$($run.Config.GuestAddressPattern)".Replace('{0}', "bp$($run.RunId)$Name").ToLowerInvariant()
 }
 
+# An address Entra ID refuses to invite: it is in the tenant's own domain, and nobody has it.
+# It has the run id, so cleanup finds the account if Entra ID accepts it after all.
+function Get-BpRefusedAddress {
+    param([Parameter(Mandatory)][ValidatePattern('^[a-z0-9]{1,12}$')][string]$Name)
+    $run = Get-BpTestRun
+    return "bptest-bp$($run.RunId)$Name@$("$($run.Config.Owner1)".Trim().Split('@')[-1])".ToLowerInvariant()
+}
+
 function Assert-BpTestGuest {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Address)
     $run = Get-BpTestRun
@@ -494,9 +502,9 @@ function Read-BpAnswer {
 }
 
 Export-ModuleMember -Function @(
-    'Test-BpGuestConfig', 'Get-BpGuestAddress', 'Assert-BpTestGuest', 'Get-BpTestSite',
+    'Test-BpGuestConfig', 'Get-BpGuestAddress', 'Get-BpRefusedAddress', 'Assert-BpTestGuest', 'Get-BpTestSite',
     'Connect-BpOwner', 'Get-BpOwner', 'Set-BpOwnerItem', 'Remove-BpOwnerItem', 'Set-BpOwnerSystemField',
-    'New-BpInvitation', 'New-BpRemoval', 'Get-BpGuestItem', 'Wait-BpGuestItem',
+    'New-BpInvitation', 'New-BpRemoval', 'Get-BpGuestItem', 'Wait-BpGuestItem', 'Add-BpGuestToLedger',
     'Get-BpGuestUser', 'Test-BpAccount', 'Restore-BpAccount', 'Get-BpEntraGroups', 'Add-BpEntraMember', 'Get-BpSharedGroupId', 'Get-BpGuestState', 'Get-BpSiteUser',
     'New-BpGuestSites', 'Add-BpSiteRole', 'New-BpTestFile', 'Test-BpFileRole', 'Add-BpGroupToSite', 'Remove-BpFromSiteGroup', 'New-BpOtherGroup', 'Set-BpRequestFailed', 'Get-BpUnknownAccess',
     'Read-BpAnswer'

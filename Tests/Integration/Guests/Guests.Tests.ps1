@@ -25,7 +25,19 @@ Describe 'Gjester' -Tag Guests {
         }
         Connect-BpOwner -Number 1
         Connect-BpOwner -Number 2
-        New-BpGuestSites
+
+        # ORD-01: an order with guests, made at the same time as the test sites. The guests go in
+        # the ledger also when a test site fails, so cleanup finds them.
+        $orderGuests = @((Get-BpGuestAddress 'ord1'), (Get-BpGuestAddress 'ord2'))
+        $orderRefused = Get-BpRefusedAddress 'ord'
+        $guestOrder = New-BpTestOrder -CaseId 'GUEST-ORD-01' -SpaceTypeInternal 'Office 365 Group' -Fields @{
+            Owners = @((Get-BpOwner 1).Upn); ExternalSharingRequired = $true; Guests = @($orderGuests[0], $orderRefused, $orderGuests[1]) -join ';'
+        }
+        try { New-BpGuestSites }
+        finally {
+            $null = Wait-BpTestOrder -Id $guestOrder.Id -TimeoutMinutes $config.OrderTimeoutMinutes
+            foreach ($address in @($orderGuests) + $orderRefused) { Add-BpGuestToLedger -Address $address }
+        }
 
         # Removal and deletion on or off, for the whole installation
         function Set-Removal([bool]$Removal, [bool]$Deletion) {
@@ -70,11 +82,18 @@ Describe 'Gjester' -Tag Guests {
             $g.inv = Get-BpGuestAddress 'inv'
             $g.race = Get-BpGuestAddress 'race'
             $denied = Get-BpGuestAddress 'denied'
+            $firstNameOnly = Get-BpGuestAddress 'name'
+            $refused = Get-BpRefusedAddress 'inv'
+            $earlierId = [guid]::NewGuid().ToString()
+            $orderFacts = Get-BpSpaceFacts -Id $guestOrder.Id -CaseId 'GUEST-ORD-01'
+            Write-BpTestFact -CaseId 'GUEST-ORD-01' -Text "$($orderFacts.Status): $($orderFacts.StatusReason)"
 
             $ids = [ordered]@{
                 'GUEST-INV-01' = New-BpInvitation -Owner 1 -Guest $g.inv -Site A -Group $les -CaseId 'GUEST-INV-01'
                 'GUEST-INV-04' = New-BpInvitation -Owner 1 -Guest $denied -Site C -Group $les -CaseId 'GUEST-INV-04'
                 'GUEST-INV-05' = New-BpInvitation -Owner 1 -Guest $g.race -Site A -Group $les -CaseId 'GUEST-INV-05'
+                'GUEST-INV-06' = New-BpInvitation -Owner 1 -Guest $g.inv -Site A -Group $les -Extra @{ Title = $refused; GuestId = $earlierId } -CaseId 'GUEST-INV-06'
+                'GUEST-INV-07' = New-BpInvitation -Owner 1 -Guest $firstNameOnly -Site A -Group $les -Extra @{ FirstName = 'BPTEST'; Company = '' } -CaseId 'GUEST-INV-07'
             }
             if ($existing) {
                 $existingBefore = Get-BpGuestUser -Address $existing
@@ -138,6 +157,42 @@ Describe 'Gjester' -Tag Guests {
             $i.GuestId | Should -Not -Be $wrongId
             $i.GuestId | Should -Be (Get-BpGuestUser -Address $g.race).id
         }
+
+        It 'GUEST-INV-06: en gjest Entra ID avviser, gir Failed med årsaken' {
+            $i = $inv[$ids['GUEST-INV-06']]
+            Write-BpTestFact -CaseId 'GUEST-INV-06' -Text "$($i.Status): $($i.Message)"
+            $i.Status | Should -Be 'Failed'
+            $i.Message | Should -Match '^The guest could not be invited: \S'
+            $i.Message | Should -Not -Match 'Entra ID gave no reason|returned no guest account' -Because 'eieren skal se årsaken fra Entra ID'
+            $i.GuestId | Should -Be $earlierId -Because 'et mislykket forsøk skal ikke tømme GuestId fra et tidligere'
+            $i.InviteRedeemUrl | Should -BeNullOrEmpty
+            Get-BpGuestUser -Address $refused | Should -BeNullOrEmpty
+        }
+
+        It 'GUEST-INV-07: en invitasjon med bare fornavn blir ferdig' {
+            $i = $inv[$ids['GUEST-INV-07']]
+            $i.Status | Should -Be 'Invited' -Because $i.Message
+            $i.InviteRedeemUrl | Should -Not -BeNullOrEmpty
+            $profilePath = "users/$($i.GuestId)?`$select=givenName,surname,companyName"
+            Wait-Until { "$((Invoke-BpEntraGraph -Path $profilePath).givenName)" -ceq 'BPTEST' } | Should -BeTrue -Because 'fornavnet skal stå på kontoen'
+            $guestProfile = Invoke-BpEntraGraph -Path $profilePath
+            $guestProfile.surname | Should -BeNullOrEmpty
+            $guestProfile.companyName | Should -BeNullOrEmpty
+        }
+
+        It 'GUEST-ORD-01: en bestilling med gjester blir ferdig, også når én blir avvist' {
+            $orderFacts.Status | Should -Be 'Space Created' -Because $orderFacts.StatusReason
+            $orderFacts.GroupId | Should -Not -BeNullOrEmpty
+            foreach ($address in $orderGuests) {
+                $user = Get-BpGuestUser -Address $address
+                $user | Should -Not -BeNullOrEmpty -Because "$address skal ha fått konto"
+                Wait-Until { $orderFacts.GroupId -in @((Get-BpEntraGroups -UserId $user.id).id) } | Should -BeTrue -Because "$address skal være med i gruppen"
+                $orderFacts.StatusReason | Should -Not -Match ([regex]::Escape($address)) -Because 'gjesten ble invitert'
+            }
+            Get-BpGuestUser -Address $orderRefused | Should -BeNullOrEmpty
+            $orderFacts.StatusReason | Should -Match "$([regex]::Escape($orderRefused)) \(\S" -Because 'bestilleren skal se hvem som mangler, og hvorfor'
+            $orderFacts.StatusReason | Should -Not -Match 'Entra ID gave no reason|returned no guest account'
+        }
     }
 
     Context 'Misbruk' {
@@ -185,6 +240,7 @@ Describe 'Gjester' -Tag Guests {
                     'GUEST-ABU-01' = @{ Owner = 2; Guest = $victim; GuestUserId = $upn; Site = 'A' }
                     'GUEST-ABU-02' = @{ Owner = 1; Guest = $victim; GuestUserId = $owner2.Upn; Site = 'A'; Extra = @{ Title = $owner2.Upn } }
                     'GUEST-ABU-03' = @{ Owner = 1; Guest = $victim; GuestUserId = $otherUpn; Site = 'A' }
+                    'GUEST-ABU-11' = @{ Owner = 1; Guest = $victim; GuestUserId = [guid]::NewGuid().ToString(); Site = 'A' }
                 })
             $badItems = Wait-BpGuestItem -List Removals -Id $badIds
             $spoofItem = (Wait-BpGuestItem -List Requests -Id $spoofId)[0]
@@ -249,6 +305,12 @@ Describe 'Gjester' -Tag Guests {
             Write-BpTestFact -CaseId 'GUEST-ABU-10' -Text $(if ($spoofRemovalAuthor -eq (Get-BpOwner 1).Id) { 'SharePoint LOT bestilleren sette Author' } else { "SharePoint beholdt Author. $($spoofRemovalErrors -join '; ')" })
             $spoofRemovalAuthor | Should -Not -Be (Get-BpOwner 1).Id -Because 'RemoveGuestFromSite stoler på Author'
             $spoofRemovalItem.Status | Should -Be 'Failed'
+            Assert-Same $victimBefore $victimAfter
+        }
+
+        It 'GUEST-ABU-11: en ukjent konto-ID med adressen til en annen gjest gir ikke Removed' {
+            $abuse['GUEST-ABU-11'].Status | Should -Be 'PartiallyRemoved' -Because 'Removed ville skjult at gjesten fortsatt har tilgang'
+            $abuse['GUEST-ABU-11'].Message | Should -Match 'samme adresse'
             Assert-Same $victimBefore $victimAfter
         }
     }

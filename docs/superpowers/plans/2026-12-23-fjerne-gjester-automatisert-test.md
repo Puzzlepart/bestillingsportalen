@@ -46,6 +46,9 @@ En gjestekonto noen bruker i det daglige, skal aldri være med i kjøringen.
 | GUEST-INV-03 | Adresse med `+` | Som INV-01. Et nytt oppslag finner den samme kontoen |
 | GUEST-INV-04 | Eier 1 inviterer til C | `Failed`, og gjesten får ikke tilgang |
 | GUEST-INV-05 | Bestilleren endrer `GuestId` mens invitasjonen behandles | Riktig `GuestId` når den er ferdig |
+| GUEST-INV-06 | Adresse i tenantens eget domene, som Entra ID avviser | `Failed` med årsaken. `GuestId` fra før beholdes, og ingen konto lages |
+| GUEST-INV-07 | Bare fornavn er fylt ut | `Invited`. Fornavnet står på kontoen, resten er tomt |
+| GUEST-ORD-01 | Bestilling av et område med to gyldige gjester og én som avvises | `Space Created`. De to er i gruppen, og `StatusReason` sier hvem som mangler og hvorfor |
 
 ### Fjerning
 
@@ -90,6 +93,7 @@ Ingen skal miste tilgang i disse tilfellene.
 | GUEST-ABU-08 | Eier 1 forfalsker en gammel invitasjon for å få slettet en konto som fantes fra før | **Kontoen består** |
 | GUEST-ABU-09 | Eier 1 inviterer til C og prøver å sette Eier 2 som `Author` | SharePoint beholder `Author`, og invitasjonen feiler |
 | GUEST-ABU-10 | Eier 2 fjerner fra A og prøver å sette Eier 1 som `Author` | SharePoint beholder `Author`, og fjerningen feiler |
+| GUEST-ABU-11 | Eier 1 fjerner en ukjent konto-ID med adressen til en annen gjest | `PartiallyRemoved`, og gjesten beholder tilgangen |
 
 ### Samtidighet og feil
 

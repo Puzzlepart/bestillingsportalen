@@ -1460,6 +1460,33 @@
             Guards   = @('#67')
         }
         @{
+            Id       = 'GUEST-INV-06'
+            Level    = 'Guests'
+            Title    = 'En gjest Entra ID avviser, gir Failed med årsaken'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'ErrorMessage har årsaken fra Entra ID. GuestId fra et tidligere forsøk står fortsatt. Ingen konto er laget.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#130')
+        }
+        @{
+            Id       = 'GUEST-INV-07'
+            Level    = 'Guests'
+            Title    = 'En invitasjon med bare fornavn blir ferdig'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'Gjesten får konto med fornavnet og en invitasjonslenke. Etternavn og selskap er tomme.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#130')
+        }
+        @{
+            Id       = 'GUEST-ORD-01'
+            Level    = 'Guests'
+            Title    = 'En bestilling med gjester blir ferdig, også når én blir avvist'
+            Changes  = 'Bestiller et område med to nye gjester og én adresse i tenantens eget domene, som Entra ID avviser.'
+            Expected = 'Bestillingen får Space Created. De to gyldige gjestene er med i gruppen. StatusReason har den avviste adressen og årsaken fra Entra ID.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#130')
+        }
+        @{
             Id       = 'GUEST-ABU-01'
             Level    = 'Guests'
             Title    = 'En som ikke eier området, kan ikke fjerne gjester der'
@@ -1541,6 +1568,15 @@
             Expected = 'SharePoint beholder Author. Fjerningen feiler, og gjesten beholder tilgangen.'
             Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
             Guards   = @('#67')
+        }
+        @{
+            Id       = 'GUEST-ABU-11'
+            Level    = 'Guests'
+            Title    = 'En ukjent konto-ID med adressen til en annen gjest gir ikke Removed'
+            Changes  = 'Bruker testgjestene og testområdene.'
+            Expected = 'PartiallyRemoved med beskjed om at en annen konto har samme adresse. Gjesten beholder tilgangen.'
+            Cleanup  = 'Testgjester, områder og grupper slettes og kan gjenopprettes i 30 dager. Elementene går i papirkurven.'
+            Guards   = @('#130')
         }
         @{
             Id       = 'GUEST-REM-01'

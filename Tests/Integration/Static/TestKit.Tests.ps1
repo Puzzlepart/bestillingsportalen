@@ -352,6 +352,7 @@ throw 'skal ikke kjøres'
         $run = New-FakeRun
         foreach ($k in $good.Keys) { $run.Config[$k] = $good[$k] }
         Get-BpGuestAddress 'inv' | Should -Be 'navn-bp12121530inv@example.com'
+        Get-BpRefusedAddress 'inv' | Should -Be 'bptest-bp12121530inv@contoso.com' -Because 'Entra ID avviser adresser i tenantens eget domene'
         foreach ($ok in 'navn-bp12121530inv@example.com', 'fast@example.com') { { Assert-BpTestGuest $ok } | Should -Not -Throw }
         foreach ($bad in 'navn@example.com', 'navn-bp12121529inv@example.com', 'annen-bp12121530inv@example.com', "$(Get-BpGuestAddress 'inv').contoso.com", '') {
             { Assert-BpTestGuest $bad } | Should -Throw -Because "'$bad' er ikke en testgjest"
