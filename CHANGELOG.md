@@ -2,7 +2,7 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
-## Uutgitt
+## Ikke utgitt
 
 ### Ny funksjonalitet
 
@@ -24,6 +24,8 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 ### Feilrettinger
 
+- **Teams admin center avviste Teams-appen**: Opplastingen av `bestillingsportalen-teams-app.zip` feilet. Meldingen sa at `validDomains` ikke kan ha jokertegn i vertsnavnet, og ikke domener organisasjonen ikke styrer. Manifestet hadde standardlisten fra SPFx: `*.sharepoint.com`, `*.login.microsoftonline.com`, `*.sharepoint-df.com` og fire domener organisasjonen ikke styrer. Nå har `validDomains` bare to domener: tenantens egen SharePoint-adresse og `login.microsoftonline.com`. `deploy.ps1` setter inn adressen fra `spoTenantName` i parameterfilen. Publiseringen via Graph sender den samme zip-en.
+  - **Zip-en er ikke lenger med i installasjonspakken:** Den må ha tenantens egen adresse, så `deploy.ps1` lager den ved hver kjøring, i samme mappe som før. Med `-SkipSPFxDeploy` lages ingen zip. Se [Teams-appen](./Deployment-guide.md#teams-appen).
 - **Nye gjester uten fornavn, etternavn eller selskap fikk ikke invitasjonslenken**: Var minst ett av feltene fylt ut og et annet tomt, avviste Entra ID profilen, og `ProcessGuests` stoppet etter at kontoen var laget. Neste forsøk behandlet gjesten som en som fantes fra før. Gjesten fikk tilgang, men ikke lenken for å godta invitasjonen, og Bestillingsportalen kunne ikke se at den selv hadde laget kontoen. Nå hoppes tomme felt over, og en feil i profilen stopper ikke invitasjonen.
 - **Avviste gjesteinvitasjoner sa ikke hvorfor**: Når Entra ID avviste invitasjonen, fikk bestilleren bare beskjed om at brukeren ikke ble funnet. Nå står årsaken fra Entra ID i `ErrorMessage`, og `ProcessGuestRequest` stopper før gjesten skal få tilgang.
 - **En gjest Entra ID avviste, stoppet hele bestillingen**: Bestillingen fikk `Space Creation Failed` uten den egentlige årsaken, selv om området var laget. Nå blir bestillingen ferdig uten gjesten. `StatusReason` sier hvem som ikke ble invitert, og hvorfor. Inviter gjesten på nytt med webdelen Gjesteinvitasjon. Andre feil i invitasjonen gir fortsatt `Space Creation Failed`. Se [Gjester som ikke blir invitert](./Error-handling.md#gjester-som-ikke-blir-invitert).

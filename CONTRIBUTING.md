@@ -171,8 +171,10 @@ Pakken kan også bygges lokalt med `.github/scripts/build-release-assets.ps1 -Ve
 (PowerShell 7 og Node.js; `-SkipSPFxBuild` pakker en allerede bygd `.sppkg`). Den havner i
 `release-assets/`. Pakken inneholder det en installasjon trenger: skriptene, malene,
 ARM-malene, runbookene, ressursene og dokumentasjonen, med den
-bygde `.sppkg`-fila og Teams-app-zipen på plass under `sharepoint/solution/`. SPFx-kildekoden,
-bildene til dokumentasjonen og GitHub-innstillingene er ikke med.
+bygde `.sppkg`-fila på plass under `sharepoint/solution/`. SPFx-kildekoden,
+bildene til dokumentasjonen og GitHub-innstillingene er ikke med. Teams-app-zipen er heller ikke
+med: manifestet må ha tenantens egen SharePoint-adresse i `validDomains`, så `deploy.ps1` lager
+zip-en for hver tenant.
 
 Ved installasjon stempler `deploy.ps1` versjonen inn i miljøet på to steder — se
 [Upgrade.md](Upgrade.md#hvilken-versjon-kjører-miljøet).
