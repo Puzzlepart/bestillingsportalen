@@ -58,6 +58,37 @@ Describe 'Logic Apps' -Tag Static {
         }
     }
 
+    It 'STAT-DESC-01: beskrivelsen til Microsoft 365 er alltid 1-1024 tegn' {
+        # Graph answers 400 InvalidLength for an empty description and for one over 1024 characters
+        $expression = (Get-Action 'processprovisionrequest' 'Compose_space_description').Action.inputs
+        function Get-Description($Text, [bool]$Naming = $false) {
+            Invoke-BpLogicAppExpression $expression -Variables @{ UseNamingConventions = $Naming } -Trigger @{
+                Title = 'Innkjøp'; Prefix = 'T-'; Suffix = $null; Description = $Text
+            }
+        }
+        Get-Description 'Team for innkjøp' | Should -BeExactly 'Team for innkjøp'
+
+        # Empty: the name of the space, with the prefix and suffix the space itself gets
+        foreach ($blank in '', $null, '   ', "`r`n") { Get-Description $blank | Should -BeExactly 'Innkjøp' }
+        Get-Description '' $true | Should -BeExactly 'T-Innkjøp'
+
+        # Too long: cut to 1024 characters, with an ellipsis. Exactly 1024 is not changed.
+        Get-Description ('a' * 1024) | Should -BeExactly ('a' * 1024)
+        Get-Description ('a' * 1025) | Should -BeExactly (('a' * 1021) + '...')
+        Get-Description ('a' * 5000) | Should -BeExactly (('a' * 1021) + '...')
+    }
+
+    It 'STAT-DESC-02: alle kall som lager gruppe, team eller fellesskap, bruker den gyldige beskrivelsen' {
+        foreach ($name in 'Set_MembersRequestBody_variable', 'Set_MembersRequestBody_variable_-_no_members', 'Clone_team', 'Create_Viva_engage_community') {
+            $text = (Get-Action 'processprovisionrequest' $name).Action.inputs | ConvertTo-Json -Depth 30 -EscapeHandling Default
+            $text | Should -Match "outputs\('Compose_space_description'\)" -Because $name
+            $text | Should -Not -Match "triggerBody\(\)\?\['Description'\]" -Because $name
+        }
+        # The step has run before the space is created
+        $create = Get-Action 'processprovisionrequest' 'Check_space_type'
+        @($create.Action.runAfter['Compose_space_description']) | Should -Be @('Succeeded')
+    }
+
     It 'STAT-USER-01: eiere og medlemmer slås opp på påloggingsnavnet fra Claims' {
         foreach ($loop in @(
                 @{ Name = 'Loop_through_Owners'; Lookup = 'Get_owner_user_profile' }

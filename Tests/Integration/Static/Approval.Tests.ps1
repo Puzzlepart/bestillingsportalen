@@ -151,6 +151,71 @@ Describe 'Godkjenning' -Tag Static {
         }
     }
 
+    It 'STAT-APPR-06: Kanalen for Teams-kortet kommer fra typen, ellers fra innstillingene' {
+        function Get-Step([string]$Name) {
+            $found = @($approval | Where-Object Name -eq $Name)
+            $found.Count | Should -Be 1 -Because "$Name skal finnes nøyaktig én gang"
+            return $found[0]
+        }
+        # The type is found by its title in all rows: the value on the order is never put in an
+        # OData filter
+        $get = Get-Step 'Get_provisioning_types'
+        $get.Action.inputs.path | Should -Match "parameters\('provisioningTypesListId'\)"
+        $get.Action.inputs.queries.Contains('$filter') | Should -BeFalse
+        # Both names must match the same row: the requester can edit them separately, and
+        # ProcessProvisionRequest creates what SpaceTypeInternal says
+        $where = (Get-Step 'Filter_provisioning_types_by_requested_type').Action.inputs.where
+        $where | Should -BeLike '@and(*'
+        $where | Should -Match "equals\(toLower\(trim\(coalesce\(item\(\)\?\['Title'\], ''\)\)\), toLower\(trim\(coalesce\(triggerBody\(\)\?\['SpaceType'\]\?\['Value'\], ''"
+        $where | Should -Match "equals\(toLower\(trim\(coalesce\(item\(\)\?\['InternalTitle'\], ''\)\)\), toLower\(trim\(coalesce\(triggerBody\(\)\?\['SpaceTypeInternal'\], ''"
+
+        # The channel comes from the row, not from the order: the requester can edit the order
+        $type = "first\(body\('Filter_provisioning_types_by_requested_type'\)\)"
+        foreach ($set in @(
+                @{ Step = 'Set_ChannelID_variable_-_from_type'; Variable = 'ChannelID'; Field = 'TeamsChannelID' }
+                @{ Step = 'Set_TeamID_variable_-_from_type'; Variable = 'TeamID'; Field = 'TeamsTeamID' })) {
+            $step = Get-Step $set.Step
+            $step.Action.inputs.name | Should -Be $set.Variable
+            $step.Action.inputs.value | Should -Match "$type\?\['$($set.Field)'\]"
+        }
+        @($approval | Where-Object { (Get-OwnText $_.Action) -match "triggerBody\(\)\?\['Teams(Channel|Team)ID'\]" } | ForEach-Object Path) | Should -BeNullOrEmpty
+
+        # A team without a channel is not used: the default channel is not in that team
+        $channel = Get-Step 'Check_if_the_type_has_its_own_channel'
+        (Get-OwnText $channel.Action) | Should -Match "TeamsChannelID"
+        (Get-Step 'Check_if_the_type_has_its_own_team').Path | Should -BeLike "$($channel.Path)/*"
+
+        # The lookup runs before the card, and only when approvals go to Teams
+        $uses = Get-Step 'Check_if_approvals_are_posted_to_Teams'
+        (Get-OwnText $uses.Action) | Should -Match "variables\('PostToTeams'\)"
+        $get.Path | Should -BeLike "$($uses.Path)/*"
+        @((Get-Step 'Check_if_we_are_posting_to_Teams').Action.runAfter.Keys) | Should -Be @('Check_if_approvals_are_posted_to_Teams')
+
+        # A lookup that fails, or a type that is not in the list, must not send the order to the approvers in the default channel
+        $handler = Get-Step 'Handle_type_lookup_error'
+        $known = Get-Step 'Check_if_the_approvers_are_known'
+        @($known.Action.runAfter['Get_the_Teams_channel_for_the_type']) | Should -Be @('Succeeded', 'Failed', 'TimedOut')
+        $expr = Get-OwnText $known.Action
+        $expr | Should -Match "actions\('Get_the_Teams_channel_for_the_type'\)\?\['status'\]`",`"Succeeded"
+        $expr | Should -Match "greater\(length\(coalesce\(body\('Filter_provisioning_types_by_requested_type'\)"
+        $expr | Should -Match "equals\(length\(coalesce\(body\('Filter_provisioning_types_with_a_channel'\)"
+        $handler.Path | Should -Be "$($known.Path)/else/Handle_type_lookup_error"
+        (Get-Step 'Update_status_to_Not_Submitted_-_from_type_lookup').Action.inputs.body.Status.Value | Should -Be 'Not Submitted'
+        $end = Get-Step 'Terminate_-_type_lookup_error'
+        $end.Path | Should -BeLike "$($handler.Path)/*"
+        $end.Action.inputs.runStatus | Should -Be 'Failed'
+
+        # deploy.ps1 reads the list id in every way through the site step, and passes it on
+        $deploy = Get-Content -LiteralPath (Join-Path $source 'Scripts' 'deploy.ps1') -Raw -Encoding utf8
+        $ids = { param($Name) [regex]::Matches($deploy, "(?m)^\s+\`$global:$Name = \`$\w+\.Id").Count }
+        (& $ids 'provisioningTypesListId') | Should -Be (& $ids 'requestsSettingsListId')
+        @($deploy -split "`n" | Where-Object { $_ -match 'processapprovalrequest\.json' -and $_ -match '"provisioningTypesListId=\$global:provisioningTypesListId"' }).Count | Should -Be 1
+
+        # The columns are in the list template
+        [xml]$types = Get-Content -LiteralPath (Join-Path $source 'Templates' 'Objects' 'Lists' 'Provisioning Types.xml') -Raw -Encoding utf8
+        foreach ($field in 'TeamsChannelID', 'TeamsTeamID') { @($types.GetElementsByTagName('Field') | Where-Object { $_.Name -eq $field -or $_.GetAttribute('Name') -eq $field }).Count | Should -Be 1 -Because "$field skal være i malen" }
+    }
+
     It 'STAT-APPR-03: Teams-malen og teamet som klones, kommer fra Teams Templates' {
         $resolve = @($provision | Where-Object { $_.Path -like 'Resolve_Teams_template/*' })
         $get = @($resolve | Where-Object Name -eq 'Get_Teams_templates')

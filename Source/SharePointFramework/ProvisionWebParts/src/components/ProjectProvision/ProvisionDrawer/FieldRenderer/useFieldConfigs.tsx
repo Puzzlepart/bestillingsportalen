@@ -1,6 +1,7 @@
 import React, { useContext, useRef } from 'react'
 import { Input, Switch, Dropdown, Option, Tag, Tooltip } from '@fluentui/react-components'
 import { DatePicker } from '@fluentui/react-datepicker-compat'
+import { isDescriptionTooLong, MAX_DESCRIPTION_LENGTH } from '../../../../utils/descriptionLength'
 import { format } from '../../../../utils/format'
 import strings from 'ProvisionWebPartsStrings'
 import { FieldContainer } from '../../../FieldContainer'
@@ -217,7 +218,16 @@ export function useFieldConfigs(params: UseFieldConfigsParams): Record<string, I
     )
   }
 
+  const descriptionTooLong = isDescriptionTooLong(descriptionInput.value)
   configs.description = {
+    validationState: descriptionTooLong ? 'error' : 'none',
+    validationMessage: descriptionTooLong
+      ? format(
+          strings.Provision.DescriptionTooLongMessage,
+          MAX_DESCRIPTION_LENGTH,
+          descriptionInput.value.length
+        )
+      : undefined,
     inputProps: {
       value: descriptionInput.value,
       onChange: (_: any, data: any) => descriptionInput.onChange(data.value)

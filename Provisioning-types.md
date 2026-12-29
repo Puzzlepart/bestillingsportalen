@@ -43,7 +43,8 @@ For å tilpasse en type, rediger listeelementet og oppdater verdien på én av f
 - **Default Hub** – ID-en til hub-området som områder av denne typen kobles til.
 
   > **Sett Default Hub når Join Hub er på.** Uten Default Hub bruker webdelen hub-området til området der webdelen ligger. Ligger webdelen på et område utenfor et hub-område, får bestillingen ingen hub-ID, og det nye området blir ikke koblet til noe hub-område. `ConfigureSpace` hopper da over steget og sier hvorfor. ID-en til hub-området står i kolonnen `HubSiteId` i listen `Hub Sites`, som Logic Appen `GetHubSites` fyller.
-- **Teams Channel ID** – Standard Teams-kanal-ID knyttet til denne områdetypen (brukes for intern kanal-funksjonalitet).
+- **Teams Channel ID** – Teams-kanalen der bestillinger av denne typen godkjennes. Blank = `TeamsChannelID` i `Provisioning Request Settings`. Brukes bare når `PostToTeams` er `true`. Se [Egen Teams-kanal per områdetype](/Configuration-guide.md#egen-teams-kanal-per-områdetype).
+- **Teams Team ID** – Teamet kanalen i `Teams Channel ID` ligger i. Blank = `TeamsTeamID` i `Provisioning Request Settings`. Brukes ikke uten `Teams Channel ID`.
 
 **Legg ikke til nye elementer i denne listen – de vil ikke fungere.**
 

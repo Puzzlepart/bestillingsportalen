@@ -99,6 +99,16 @@
       <pnp:DataValue FieldName="Description">Firmanavn som skal vises i invitasjons-e-poster til eksterne gjester.</pnp:DataValue>
     </pnp:DataRow>
     <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">EnableGuestRemoval</pnp:DataValue>
+      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Slår på fjerning av gjester. Eiere av et område kan da fjerne gjester fra en gruppe eller fra hele området med webdelen Gjesteinvitasjon. Fjerningene logges i listen Guest Removals.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
+      <pnp:DataValue FieldName="Title">EnableGuestAccountDeletion</pnp:DataValue>
+      <pnp:DataValue FieldName="Value">false</pnp:DataValue>
+      <pnp:DataValue FieldName="Description">Eiere kan også fjerne en gjest fra virksomheten og slette kontoen. Virker bare når EnableGuestRemoval også er true. En administrator kan gjenopprette en slettet konto i 30 dager.</pnp:DataValue>
+    </pnp:DataRow>
+    <pnp:DataRow>
       <pnp:DataValue FieldName="Title">SiteClassifications</pnp:DataValue>
       <pnp:DataValue FieldName="Description">Kommaseparert liste over klasser bestilleren kan velge i bestillingsskjemaet, for eksempel Åpen,Intern,Fortrolig. Tom verdi skjuler feltet. Kan fylles ut for hånd. Har Entra ID en ikke-tom ClassificationList, overskriver SyncGroupSettings verdien med den hver uke. Se Configuration-guide.md.</pnp:DataValue>
     </pnp:DataRow>

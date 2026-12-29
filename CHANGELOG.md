@@ -4,6 +4,52 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 
 ## Ikke utgitt
 
+### Ny funksjonalitet
+
+- **Eiere kan se og fjerne gjester ([#67](https://github.com/Puzzlepart/bestillingsportalen/issues/67))**: Webdelen Gjesteinvitasjon har fått listen «Gjester med tilgang». Eieren kan fjerne en gjest fra en gruppe, fra hele området eller fra hele virksomheten med kontoen. Funksjonen er slått av som standard.
+  - **To innstillinger:** `EnableGuestRemoval` slår på fjerning. `EnableGuestAccountDeletion` slår på sletting av kontoer, og virker bare når begge er `true`. Avklar sletting med dem som drifter Entra ID først.
+  - **Prøv i en testtenant først:** Det er ikke bekreftet at personlige delingslenker slutter å virke når gjesten fjernes, særlig lenker gjesten ikke har åpnet. Det nye skriptet `Source/Diagnostics/Test-GuestRemoval.ps1` prøver det.
+  - **Kontroll på serversiden:** Den nye runbooken `RemoveGuestFromSite` fjerner bare gjester, og bare når den som ba om det, eier området. Tittelen på elementet må være en adresse til gjesten, så ingen kan lure en eier til å fjerne en annen. Etterpå leser den tilgangen tilbake.
+  - **Gjesteinvitasjonen:** `ProcessGuestRequest` skriver `GuestId` og `InviteRedeemUrl` på nytt når statusen blir `Invited`, og `GuestId` når den blir `Failed`. Endrer bestilleren feltene mens invitasjonen behandles, blir endringen skrevet over.
+  - **Sletting av konto:** Kontoen slettes bare når eieren eier alle kjente områder gjesten har tilgang til, ingen invitasjon er under behandling, og Bestillingsportalen opprettet kontoen. Ellers fjernes gjesten bare fra området, og eieren blir bedt om å kontakte administrator.
+  - **Den felles gjestegruppen** (`guestEntraGroup`) beholdes så lenge gjesten har et annet kjent område eller en invitasjon under behandling, og når det er usikkert.
+  - **Logg:** Den nye listen `Guest Removals` viser hvem som fjernet hvem, når og med hvilket resultat. Sluttbrukerne får det nye tillatelsesnivået **Legg til uten å endre**, så de ikke kan endre loggen.
+  - **Resultatet** navngir alltid kontoen. Det sier fra når området er delt med alle, når en invitasjon kan gi tilgangen tilbake, og når kontoen ikke lenger finnes i Entra ID.
+  - **Lange lister:** Kolonnene webdelen søker i, har fått indeks i `Guest Requests` og `Guest Removals`, så søkene virker også når listene har over 5000 elementer. Lister som finnes fra før, får indeksene når malen anvendes.
+  - **Webdelen:** Den nye egenskapen `showGuestAccess` («Vis gjester med tilgang») skjuler listen på ett område.
+  - **Tillatelser:** Ingen nye Graph- eller SharePoint-tillatelser.
+  - **`Test-Installation.ps1`** sjekker listen, runbooken, Logic Appen og tillatelsene på `Guest Removals`.
+  - **Oppgradering:** Listen, innstillingene og den nye Logic Appen `ProcessGuestRemoval` kommer bare når PnP-malen anvendes, det vil si når du svarer `y` på spørsmålet om å anvende malen. Se [Oppgradere: Fjerning av gjester](./Upgrade.md#fjerning-av-gjester-ny-liste-og-logic-app).
+  - **Mer informasjon:** Se [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester) og [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
+
+### Feilrettinger
+
+- **Nye gjester uten fornavn, etternavn eller selskap fikk ikke invitasjonslenken**: Var minst ett av feltene fylt ut og et annet tomt, avviste Entra ID profilen, og `ProcessGuests` stoppet etter at kontoen var laget. Neste forsøk behandlet gjesten som en som fantes fra før. Gjesten fikk tilgang, men ikke lenken for å godta invitasjonen, og Bestillingsportalen kunne ikke se at den selv hadde laget kontoen. Nå hoppes tomme felt over, og en feil i profilen stopper ikke invitasjonen.
+- **Avviste gjesteinvitasjoner sa ikke hvorfor**: Når Entra ID avviste invitasjonen, fikk bestilleren bare beskjed om at brukeren ikke ble funnet. Nå står årsaken fra Entra ID i `ErrorMessage`, og `ProcessGuestRequest` stopper før gjesten skal få tilgang.
+- **En gjest Entra ID avviste, stoppet hele bestillingen**: Bestillingen fikk `Space Creation Failed` uten den egentlige årsaken, selv om området var laget. Nå blir bestillingen ferdig uten gjesten. `StatusReason` sier hvem som ikke ble invitert, og hvorfor. Inviter gjesten på nytt med webdelen Gjesteinvitasjon. Andre feil i invitasjonen gir fortsatt `Space Creation Failed`. Se [Gjester som ikke blir invitert](./Error-handling.md#gjester-som-ikke-blir-invitert).
+  - **Bestilleren ser årsaken:** Webdelen viser `StatusReason` når bestilleren holder musepekeren over statusen, også når området er laget. `StatusReason` tømmes når bestillingen blir ferdig og alle er invitert. Bestillinger som ble ferdige før oppgraderingen, kan vise en feil fra et tidligere forsøk.
+  - **Oppgradering:** `ProcessProvisionRequest` og `ProcessGuests` må oppgraderes sammen.
+- **Bestillinger med flere gjester feilet**: Skjemaet sender gjestene som én tekst med semikolon mellom adressene, og `ProcessProvisionRequest` behandlet teksten som én adresse. Nå inviteres hver gjest for seg.
+- **Gjesteinvitasjon og fjerning av gjester feilet når SharePoint ikke svarte**: `AddGuestToSite` og `RemoveGuestFromSite` prøver nå et lesekall opptil tre ganger før de gir opp.
+- **Bestillingen feilet når beskrivelsen var tom eller for lang**: Microsoft 365 godtar bare beskrivelser på 1–1024 tegn. `ProcessProvisionRequest` sendte beskrivelsen videre uten å sjekke lengden, og bestillingen stoppet med «Invalid value specified for property 'description' of resource 'Group'». Det gjaldt grupper, team og Viva Engage-fellesskap.
+  - **Tom beskrivelse:** Området får navnet sitt som beskrivelse. Det skjer for eksempel når feltet er skjult i webdelen, eller når bestillingen er lagt rett i listen.
+  - **Over 1024 tegn:** Beskrivelsen kortes ned og avsluttes med «...». Hele teksten står fortsatt i `Description` på bestillingen.
+  - **Skjemaet** viser en feilmelding når beskrivelsen er over 1024 tegn, og bestillingen kan ikke sendes før den er kortet ned. Grensen gjelder alle områdetyper.
+
+## 1.3.2 - 28.12.2026
+
+### Viktig før oppgradering
+
+- **`Teams Channel ID` på typene blir tatt i bruk**: Har en type i `Provisioning Types` en verdi i `Teams Channel ID`, går godkjenningskortet nå til den kanalen. Kolonnen har ligget i malen uten å være i bruk, så sjekk verdiene før oppgraderingen. Er feltet tomt på alle typer, endres ingenting. Se [Oppgradere til 1.3.2](./Upgrade.md#oppgradere-til-132-egen-teams-kanal-per-områdetype).
+
+### Forbedringer
+
+- **Egen Teams-kanal for godkjenning per områdetype**: Prosjektområder kan nå godkjennes i én kanal og for eksempel team i en annen. Sett `Teams Channel ID` på typen i `Provisioning Types`. Typer uten egen kanal bruker `TeamsChannelID` og `TeamsTeamID` i `Provisioning Request Settings`, som før.
+  - **Annet team:** Ligger kanalen i et annet team, setter dere den nye kolonnen `Teams Team ID` på typen.
+  - **Kanalen leses fra typen, ikke fra bestillingen.** Bestilleren kan redigere bestillingen, og skal ikke kunne velge hvem som godkjenner.
+  - **Stemmer ikke typen på bestillingen** med noen type i listen, eller kan ikke listen leses, får bestillingen status `Not Submitted` med årsaken i `Comments`. Den sendes ikke til standardkanalen, for den kan ha andre godkjennere.
+  - **`Test-Installation.ps1`** har fått punktet `SharePoint: approval channels per type`. Det viser kanalene og gir `WARNING` når et team mangler kanal, en kanal mangler team, eller `PostToTeams` er av.
+
 ### Feilrettinger
 
 - **Teams admin center avviste Teams-appen**: Opplastingen av `bestillingsportalen-teams-app.zip` feilet. Meldingen sa at `validDomains` ikke kan ha jokertegn i vertsnavnet, og ikke domener organisasjonen ikke styrer. Manifestet hadde standardlisten fra SPFx: `*.sharepoint.com`, `*.login.microsoftonline.com`, `*.sharepoint-df.com` og fire domener organisasjonen ikke styrer. Nå har `validDomains` bare to domener: tenantens egen SharePoint-adresse og `login.microsoftonline.com`. `deploy.ps1` setter inn adressen fra `spoTenantName` i parameterfilen. Publiseringen via Graph sender den samme zip-en.

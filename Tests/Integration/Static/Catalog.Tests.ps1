@@ -5,8 +5,8 @@ Describe 'Testkatalogen' -Tag Static {
     BeforeAll {
         $root = Split-Path -Parent $PSScriptRoot
         $catalog = Import-PowerShellDataFile -LiteralPath (Join-Path $root 'Catalog.psd1')
-        $levels = @{ Static = 'STAT'; Install = 'INST'; Provisioning = 'PROV'; Upgrade = 'UPG'; Manual = 'MAN' }
-        $folders = @{ Static = 'Static'; Install = 'Install'; Provisioning = 'Provisioning' }
+        $levels = @{ Static = 'STAT'; Install = 'INST'; Provisioning = 'PROV'; Guests = 'GUEST'; Upgrade = 'UPG'; Manual = 'MAN' }
+        $folders = @{ Static = 'Static'; Install = 'Install'; Provisioning = 'Provisioning'; Guests = 'Guests' }
 
         # Every It in the test files: its name, the file's level folder, and the tags of the
         # Describe and Context blocks around it.
@@ -39,7 +39,7 @@ Describe 'Testkatalogen' -Tag Static {
             if (@($c.Guards | Where-Object { "$_".Trim() }).Count -eq 0) { "$($c.Id): Guards mangler" }
             if ($c.Level -notin $levels.Keys) { "$($c.Id): ukjent nivå '$($c.Level)'" }
             elseif ($c.Id -notmatch "^$($levels[$c.Level])-[A-Z0-9]+-\d{2}$") { "$($c.Id): ID-en passer ikke til nivået $($c.Level)" }
-            foreach ($t in @($c.Tags)) { if ($t -and $t -notin 'Disruptive', 'TenantWide') { "$($c.Id): ukjent tagg '$t'" } }
+            foreach ($t in @($c.Tags)) { if ($t -and $t -notin 'Disruptive', 'TenantWide', 'AccountDeletion', 'Attended') { "$($c.Id): ukjent tagg '$t'" } }
             foreach ($g in @($c.Guards)) { if ("$g" -notmatch '^(F\d+|#\d+|GHSA(-[0-9a-z]{4}){3}|testsettet)$') { "$($c.Id): ukjent funn eller PR '$g'" } }
             if ($c.Level -in 'Upgrade', 'Manual' -and -not $c.Planned) { "$($c.Id): $($c.Level) er ikke automatisert ennå, så raden må ha Planned = `$true" }
         }
@@ -57,7 +57,7 @@ Describe 'Testkatalogen' -Tag Static {
             foreach ($t in @($c.Level) + @($c.Tags | Where-Object { $_ })) {
                 if ($t -notin $found[0].Tags) { $problems += "$($c.Id): blokken rundt mangler taggen $t" }
             }
-            foreach ($t in @($found[0].Tags | Where-Object { $_ -in 'Disruptive', 'TenantWide' })) {
+            foreach ($t in @($found[0].Tags | Where-Object { $_ -in 'Disruptive', 'TenantWide', 'AccountDeletion', 'Attended' })) {
                 if ($t -notin @($c.Tags)) { $problems += "$($c.Id): har taggen $t, men katalogen har den ikke" }
             }
         }

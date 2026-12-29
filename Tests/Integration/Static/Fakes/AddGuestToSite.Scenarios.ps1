@@ -65,6 +65,7 @@ function New-State {
             [pscustomobject]@{ Id = 1073741826; Name = 'Lese'; RoleTypeKind = 2; BasePermissions = [pscustomobject]$PermRead }
             [pscustomobject]@{ Id = 1073741900; Name = 'Tilgangsstyrer'; RoleTypeKind = 0; BasePermissions = [pscustomobject]$PermManagePerms }
         )
+        Timeouts          = 0   # so many calls to SharePoint get no answer before the rest do
         Granted           = [System.Collections.Generic.List[string]]::new()
         Connected         = [System.Collections.Generic.List[string]]::new()
     }
@@ -77,8 +78,11 @@ function global:Get-PnPSite { param($Includes, $Connection)
     if ($Connection) { return [pscustomobject]@{ Id = $global:S.RequestsSiteId } }
     return [pscustomobject]@{ Id = $global:S.TargetSiteId; GroupId = $global:S.GroupId } }
 function global:Get-PnPWeb { param($Includes) [pscustomobject]@{ WebTemplate = $global:S.WebTemplate } }
+# Waiting before a new attempt takes no time in the tests
+function global:Start-Sleep { }
 function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
     $s = $global:S
+    if ($s.Timeouts -gt 0) { $s.Timeouts--; throw 'One or more errors occurred. (A task was canceled.)' }
     switch -Regex ($Url) {
         "items\(\d+\)" { return $s.Item }
         'siteusers\?' { return [pscustomobject]@{ value = @($s.SiteAdmins | ForEach-Object { [pscustomobject]@{ LoginName = $_ } }) } }
@@ -251,3 +255,8 @@ Test-Scenario 'RequestedBy is someone else' { & $asM365Owner; $S.Item.RequestedB
 Test-Scenario 'RequestedBy empty is fine' { & $asM365Owner; $S.Item.RequestedById = $null; $S.Item.M365GroupRole = 'Member' } -ExpectGranted @("m365:$M365GroupId")
 Test-Scenario 'Outdated Logic App (no item id)' { } -ExpectError 'older than this runbook' -Overrides @{ requestItemId = '' }
 Test-Scenario 'Item id not a number' { } -ExpectError 'not a list item id' -Overrides @{ requestItemId = '7) or (1' }
+
+# --- SharePoint does not answer. Reading again is safe, and one lost answer must not stop an invitation.
+$GuestGroup = 'STAT-GUEST-23'
+Test-Scenario 'The first call gets no answer' { & $asM365Owner; $S.Item.M365GroupRole = 'Member'; $S.Timeouts = 1 } -ExpectGranted @("m365:$M365GroupId")
+Test-Scenario 'SharePoint never answers' { & $asM365Owner; $S.Item.M365GroupRole = 'Member'; $S.Timeouts = 99 } -ExpectError 'A task was canceled'
