@@ -54,7 +54,7 @@ tenant, `https://<tenant>.sharepoint.com/_layouts/workbench.aspx`, og legg til w
 
 | Kommando | Gjør |
 | --- | --- |
-| `npm test` | Kjører Jest-testene (`*.test.ts`) |
+| `npm test` | Kjører Jest-testene (`*.test.ts` og `*.test.tsx`). Finner Jest ingen tester, feiler kommandoen |
 | `npm run lint` / `npm run lint:check` | ESLint med og uten autofiks |
 | `npm run format` | Prettier + ESLint på hele kildekoden |
 | `npm run build` | Tester, bygger for produksjon og pakker `sharepoint/solution/bp-provision-web-parts.sppkg` |
