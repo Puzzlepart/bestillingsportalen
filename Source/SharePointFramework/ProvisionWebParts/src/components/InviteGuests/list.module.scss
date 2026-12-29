@@ -1,0 +1,175 @@
+// The look of the lists of guests: the invitations, the guests with access and the
+// removed guests.
+
+// Each row becomes a card, so nothing is scrolled out of sight.
+@mixin cards {
+  // Still there for screen readers, and shown when the keyboard reaches it, so
+  // the headings and the sorting can be used.
+  .header:not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .header:focus-within > [role='row'] {
+    flex-wrap: wrap;
+
+    > [role='columnheader'] {
+      flex: none;
+      width: auto;
+    }
+  }
+
+  .row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .cell,
+  .nameCell,
+  .actionsCell,
+  .resultCell {
+    flex: none;
+    padding: 4px 0;
+  }
+
+  .cell {
+    display: grid;
+    grid-template-columns: 104px 1fr;
+    gap: 8px;
+
+    &::before {
+      content: attr(data-label);
+      color: var(--colorNeutralForeground3, #707070);
+    }
+  }
+
+  .guest ~ .cell {
+    padding-top: 4px;
+  }
+
+  .actionsCell {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// The rows stick out 8px on each side. That gives the hovered row air around the
+// text, which still stands in line with the headings above and below.
+.table {
+  position: relative;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+
+  [role='row'] {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  // Fluent gives the cells a fixed height, which leaves gaps in rows that wrap.
+  .row .cell,
+  .row .nameCell,
+  .row .actionsCell,
+  .row .resultCell {
+    height: auto;
+    min-height: 0;
+  }
+
+  .cell,
+  .nameCell {
+    align-items: flex-start;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .nameCell {
+    flex-direction: column;
+    font-weight: 600;
+  }
+
+  // Lines the first line of text up with the name beside the 28px avatar.
+  .guest ~ .cell {
+    padding-top: 12px;
+  }
+
+  .wide {
+    flex-grow: 2;
+  }
+
+  // In line with the headings above and below the table.
+  [role='row'] > :first-child {
+    padding-left: 0;
+  }
+
+  // Gets its room first: the name is what tells the guests apart.
+  .guest {
+    flex: 1 1 130px;
+  }
+
+  .date {
+    flex: 0 0 96px;
+  }
+
+  .status {
+    flex: 0 0 88px;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .actionsCell {
+    display: flex;
+    // Two buttons stand under each other, so the column never has to grow.
+    flex: 0 0 96px;
+    flex-direction: column;
+    align-items: flex-end;
+    padding-right: 0;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  // On its own line under the guest, so a long result does not squeeze the columns.
+  .resultCell {
+    flex: 1 0 100%;
+    padding-left: 0;
+    padding-bottom: 8px;
+  }
+}
+
+// The same width for every list, so they never look different side by side.
+@container (max-width: 700px) {
+  .table {
+    @include cards;
+  }
+}
+
+// Only when the page shows more columns than the default.
+@container (max-width: 1000px) {
+  .manyColumns {
+    @include cards;
+  }
+}

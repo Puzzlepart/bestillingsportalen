@@ -1,14 +1,15 @@
 import * as React from 'react'
 import {
+  Button,
   createTableColumn,
-  type DataGridProps,
-  type TableColumnDefinition,
-  type TableColumnId
+  Spinner,
+  type TableColumnDefinition
 } from '@fluentui/react-components'
 
 import * as strings from 'ProvisionWebPartsStrings'
 import { useInviteGuestsContext } from '../context'
 import { CopyButton } from '../CopyButton'
+import { DateText } from '../DateText'
 import { GroupName } from '../GroupName'
 import { GuestPersona } from '../GuestPersona'
 import { getInvitedName } from './invitedName'
@@ -19,12 +20,6 @@ import type {
   SPPermissionLevelStored
 } from '../../../models/IGuestRequest'
 import type { InviteStatusRow } from './types'
-
-const formatDate = (iso: string): string => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return d.toLocaleString()
-}
 
 // Takes the STORED type: rows created before the guest-role lock can still
 // hold 'Member'/'Owner', and the grid must keep rendering them truthfully.
@@ -71,17 +66,18 @@ const spPermissionLabel = (level: SPPermissionLevelStored | undefined): string =
   }
 }
 
-export interface IUseColumnsResult {
-  columns: TableColumnDefinition<InviteStatusRow>[]
-  /** The heading of a column, for the narrow layout where the header row is hidden. */
-  getColumnLabel: (columnId: TableColumnId) => string | undefined
-  defaultSortState: DataGridProps['defaultSortState']
-  getCellFocusMode: (columnId: TableColumnId) => 'none' | 'group' | 'cell' | undefined
+interface IUseColumnsArgs {
+  onRetry: (id: number) => void
+  retryingId: number | undefined
 }
 
-export function useColumns(): IUseColumnsResult {
+export function useColumns({
+  onRetry,
+  retryingId
+}: IUseColumnsArgs): TableColumnDefinition<InviteStatusRow>[] {
   const {
     showCopyRedeemUrl,
+    showRetryButton,
     showColumnM365Role,
     showColumnSPGroupAction,
     showColumnSPGroupName,
@@ -91,140 +87,122 @@ export function useColumns(): IUseColumnsResult {
     getGroupLabel
   } = useInviteGuestsContext()
 
-  return React.useMemo<IUseColumnsResult>(() => {
-    const cols: TableColumnDefinition<InviteStatusRow>[] = [
+  const cols: TableColumnDefinition<InviteStatusRow>[] = [
+    createTableColumn<InviteStatusRow>({
+      columnId: 'guest',
+      compare: (a, b) => (getInvitedName(a) || a.Title).localeCompare(getInvitedName(b) || b.Title),
+      renderHeaderCell: () => strings.ColumnGuest,
+      renderCell: (item) => (
+        <GuestPersona name={getInvitedName(item)} email={item.Title} company={item.Company} />
+      )
+    }),
+    createTableColumn<InviteStatusRow>({
+      columnId: 'status',
+      compare: (a, b) => a.Status.localeCompare(b.Status),
+      renderHeaderCell: () => strings.ColumnStatus,
+      renderCell: (item) => <StatusBadge status={item.Status} errorMessage={item.ErrorMessage} />
+    })
+  ]
+
+  if (showColumnM365Role) {
+    cols.push(
       createTableColumn<InviteStatusRow>({
-        columnId: 'guest',
+        columnId: 'm365Role',
         compare: (a, b) =>
-          (getInvitedName(a) || a.Title).localeCompare(getInvitedName(b) || b.Title),
-        renderHeaderCell: () => strings.ColumnGuest,
-        renderCell: (item) => (
-          <GuestPersona name={getInvitedName(item)} email={item.Title} company={item.Company} />
-        )
-      }),
-      createTableColumn<InviteStatusRow>({
-        columnId: 'status',
-        compare: (a, b) => a.Status.localeCompare(b.Status),
-        renderHeaderCell: () => strings.ColumnStatus,
-        renderCell: (item) => <StatusBadge status={item.Status} errorMessage={item.ErrorMessage} />
+          m365RoleLabel(a.M365GroupRole).localeCompare(m365RoleLabel(b.M365GroupRole)),
+        renderHeaderCell: () => strings.ColumnM365GroupRole,
+        renderCell: (item) => m365RoleLabel(item.M365GroupRole)
       })
-    ]
+    )
+  }
 
-    if (showColumnM365Role) {
-      cols.push(
-        createTableColumn<InviteStatusRow>({
-          columnId: 'm365Role',
-          compare: (a, b) =>
-            m365RoleLabel(a.M365GroupRole).localeCompare(m365RoleLabel(b.M365GroupRole)),
-          renderHeaderCell: () => strings.ColumnM365GroupRole,
-          renderCell: (item) => m365RoleLabel(item.M365GroupRole)
-        })
-      )
-    }
+  if (showColumnSPGroupAction) {
+    cols.push(
+      createTableColumn<InviteStatusRow>({
+        columnId: 'spGroupAction',
+        compare: (a, b) =>
+          spActionLabel(a.SPGroupAction).localeCompare(spActionLabel(b.SPGroupAction)),
+        renderHeaderCell: () => strings.ColumnSPGroupAction,
+        renderCell: (item) => spActionLabel(item.SPGroupAction)
+      })
+    )
+  }
 
-    if (showColumnSPGroupAction) {
-      cols.push(
-        createTableColumn<InviteStatusRow>({
-          columnId: 'spGroupAction',
-          compare: (a, b) =>
-            spActionLabel(a.SPGroupAction).localeCompare(spActionLabel(b.SPGroupAction)),
-          renderHeaderCell: () => strings.ColumnSPGroupAction,
-          renderCell: (item) => spActionLabel(item.SPGroupAction)
-        })
-      )
-    }
+  if (showColumnSPGroupName) {
+    const groupLabel = (item: InviteStatusRow): string =>
+      item.SPGroupName ? getGroupLabel(item.SPGroupName).label : ''
+    cols.push(
+      createTableColumn<InviteStatusRow>({
+        columnId: 'spGroupName',
+        compare: (a, b) => groupLabel(a).localeCompare(groupLabel(b)),
+        renderHeaderCell: () => strings.ColumnSPGroupName,
+        renderCell: (item) => (item.SPGroupName ? <GroupName title={item.SPGroupName} /> : '')
+      })
+    )
+  }
 
-    if (showColumnSPGroupName) {
-      const groupLabel = (item: InviteStatusRow): string =>
-        item.SPGroupName ? getGroupLabel(item.SPGroupName).label : ''
-      cols.push(
-        createTableColumn<InviteStatusRow>({
-          columnId: 'spGroupName',
-          compare: (a, b) => groupLabel(a).localeCompare(groupLabel(b)),
-          renderHeaderCell: () => strings.ColumnSPGroupName,
-          renderCell: (item) => (item.SPGroupName ? <GroupName title={item.SPGroupName} /> : '')
-        })
-      )
-    }
+  if (showColumnSPPermissionLevel) {
+    cols.push(
+      createTableColumn<InviteStatusRow>({
+        columnId: 'spPermissionLevel',
+        compare: (a, b) =>
+          spPermissionLabel(a.SPPermissionLevel).localeCompare(
+            spPermissionLabel(b.SPPermissionLevel)
+          ),
+        renderHeaderCell: () => strings.ColumnSPPermissionLevel,
+        renderCell: (item) => spPermissionLabel(item.SPPermissionLevel)
+      })
+    )
+  }
 
-    if (showColumnSPPermissionLevel) {
-      cols.push(
-        createTableColumn<InviteStatusRow>({
-          columnId: 'spPermissionLevel',
-          compare: (a, b) =>
-            spPermissionLabel(a.SPPermissionLevel).localeCompare(
-              spPermissionLabel(b.SPPermissionLevel)
-            ),
-          renderHeaderCell: () => strings.ColumnSPPermissionLevel,
-          renderCell: (item) => spPermissionLabel(item.SPPermissionLevel)
-        })
-      )
-    }
+  if (showColumnRequestedBy) {
+    cols.push(
+      createTableColumn<InviteStatusRow>({
+        columnId: 'requestedBy',
+        compare: (a, b) => (a.RequestedBy?.Title ?? '').localeCompare(b.RequestedBy?.Title ?? ''),
+        renderHeaderCell: () => strings.ColumnRequestedBy,
+        renderCell: (item) => item.RequestedBy?.Title ?? ''
+      })
+    )
+  }
 
-    if (showColumnRequestedBy) {
-      cols.push(
-        createTableColumn<InviteStatusRow>({
-          columnId: 'requestedBy',
-          compare: (a, b) => (a.RequestedBy?.Title ?? '').localeCompare(b.RequestedBy?.Title ?? ''),
-          renderHeaderCell: () => strings.ColumnRequestedBy,
-          renderCell: (item) => item.RequestedBy?.Title ?? ''
-        })
-      )
-    }
+  if (showColumnCreated) {
+    cols.push(
+      createTableColumn<InviteStatusRow>({
+        columnId: 'created',
+        compare: (a, b) => new Date(a.Created).getTime() - new Date(b.Created).getTime(),
+        renderHeaderCell: () => strings.ColumnCreated,
+        renderCell: (item) => <DateText iso={item.Created} />
+      })
+    )
+  }
 
-    if (showColumnCreated) {
-      cols.push(
-        createTableColumn<InviteStatusRow>({
-          columnId: 'created',
-          compare: (a, b) => new Date(a.Created).getTime() - new Date(b.Created).getTime(),
-          renderHeaderCell: () => strings.ColumnCreated,
-          renderCell: (item) => formatDate(item.Created)
-        })
-      )
-    }
+  if (showCopyRedeemUrl || showRetryButton) {
+    cols.push(
+      createTableColumn<InviteStatusRow>({
+        columnId: 'actions',
+        renderHeaderCell: () => strings.GuestAccess.ColumnActions,
+        renderCell: (item) => {
+          if (showCopyRedeemUrl && item.Status === 'Invited' && item.InviteRedeemUrl) {
+            return <CopyButton text={item.InviteRedeemUrl} label={strings.CopyRedeemUrlLabel} />
+          }
+          if (showRetryButton && item.Status === 'Failed') {
+            return (
+              <Button
+                size='small'
+                aria-label={`${strings.RetryButton}: ${getInvitedName(item) || item.Title}`}
+                disabledFocusable={retryingId !== undefined}
+                icon={retryingId === item.Id ? <Spinner size='extra-tiny' /> : undefined}
+                onClick={() => onRetry(item.Id)}>
+                {strings.RetryButton}
+              </Button>
+            )
+          }
+          return null
+        }
+      })
+    )
+  }
 
-    if (showCopyRedeemUrl) {
-      cols.push(
-        createTableColumn<InviteStatusRow>({
-          columnId: 'redeemUrl',
-          renderHeaderCell: () => '',
-          renderCell: (item) =>
-            item.Status === 'Invited' && item.InviteRedeemUrl ? (
-              <CopyButton text={item.InviteRedeemUrl} label={strings.CopyRedeemUrlLabel} />
-            ) : null
-        })
-      )
-    }
-
-    const labels: Record<string, string> = {
-      m365Role: strings.ColumnM365GroupRole,
-      spGroupAction: strings.ColumnSPGroupAction,
-      spGroupName: strings.ColumnSPGroupName,
-      spPermissionLevel: strings.ColumnSPPermissionLevel,
-      requestedBy: strings.ColumnRequestedBy,
-      created: strings.ColumnCreated
-    }
-    const getColumnLabel = (columnId: TableColumnId): string | undefined => labels[columnId]
-
-    const defaultSortState: DataGridProps['defaultSortState'] = {
-      sortColumn: 'created',
-      sortDirection: 'descending'
-    }
-
-    const getCellFocusMode = (columnId: TableColumnId): 'none' | 'group' | 'cell' | undefined => {
-      if (columnId === 'redeemUrl' || columnId === 'guest') return 'group'
-      return 'none'
-    }
-
-    return { columns: cols, getColumnLabel, defaultSortState, getCellFocusMode }
-  }, [
-    showCopyRedeemUrl,
-    showColumnM365Role,
-    showColumnSPGroupAction,
-    showColumnSPGroupName,
-    showColumnSPPermissionLevel,
-    showColumnRequestedBy,
-    showColumnCreated,
-    getGroupLabel
-  ])
+  return cols
 }

@@ -6,15 +6,15 @@ import {
   TableCell,
   TableHeader,
   TableHeaderCell,
-  TableRow,
-  Tooltip
+  TableRow
 } from '@fluentui/react-components'
 
 import * as strings from 'ProvisionWebPartsStrings'
-import styles from './GuestAccess.module.scss'
-import { formatDateTime, RemovalResult } from './RemovalHistory'
+import { RemovalResult } from './RemovalHistory'
 import { canRetry, getRemovalState } from './removeChoices'
+import list from '../list.module.scss'
 import { useInviteGuestsContext } from '../context'
+import { DateText } from '../DateText'
 import { GroupName } from '../GroupName'
 import { GuestPersona } from '../GuestPersona'
 import { format } from '../../../utils/format'
@@ -28,9 +28,6 @@ interface IGuestTableProps {
   onRemove: (row: IGuestRow) => void
   onRetry: (row: IGuestRow) => void
 }
-
-const formatDay = (iso: string): string =>
-  new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 const renderAccess = (row: IGuestRow, isGroupConnected: boolean): React.ReactNode => {
   const s = strings.GuestAccess
@@ -69,20 +66,20 @@ export const GuestTable: React.FC<IGuestTableProps> = ({
   } = useInviteGuestsContext()
   const s = strings.GuestAccess
   return (
-    <Table noNativeElements aria-label={s.Header} className={styles.table}>
-      <TableHeader className={styles.header}>
+    <Table noNativeElements aria-label={s.Header} className={list.table}>
+      <TableHeader className={list.header}>
         <TableRow>
-          <TableHeaderCell className={styles.guest}>{s.ColumnName}</TableHeaderCell>
+          <TableHeaderCell className={list.guest}>{s.ColumnName}</TableHeaderCell>
           {showGuestColumnCompany && <TableHeaderCell>{s.ColumnCompany}</TableHeaderCell>}
           {showGuestColumnAccess && (
-            <TableHeaderCell className={styles.wide}>{s.ColumnAccess}</TableHeaderCell>
+            <TableHeaderCell className={list.wide}>{s.ColumnAccess}</TableHeaderCell>
           )}
           {showGuestColumnInvited && (
-            <TableHeaderCell className={styles.date}>{s.ColumnInvited}</TableHeaderCell>
+            <TableHeaderCell className={list.date}>{s.ColumnInvited}</TableHeaderCell>
           )}
           {showGuestColumnInvitedBy && <TableHeaderCell>{s.ColumnInvitedBy}</TableHeaderCell>}
-          <TableHeaderCell className={styles.actionsCell}>
-            <span className={styles.visuallyHidden}>{s.ColumnActions}</span>
+          <TableHeaderCell className={list.actionsCell}>
+            <span className={list.visuallyHidden}>{s.ColumnActions}</span>
           </TableHeaderCell>
         </TableRow>
       </TableHeader>
@@ -90,40 +87,31 @@ export const GuestTable: React.FC<IGuestTableProps> = ({
         {rows.map((row) => {
           const state = getRemovalState(row, now)
           return (
-            <TableRow key={row.key} className={styles.row}>
-              <TableCell className={`${styles.nameCell} ${styles.guest}`}>
+            <TableRow key={row.key} className={list.row}>
+              <TableCell className={`${list.nameCell} ${list.guest}`}>
                 <GuestPersona name={row.name} email={row.email} company={row.company} />
               </TableCell>
               {showGuestColumnCompany && (
-                <TableCell className={styles.cell} data-label={s.ColumnCompany}>
+                <TableCell className={list.cell} data-label={s.ColumnCompany}>
                   <span>{row.company || s.NoValue}</span>
                 </TableCell>
               )}
               {showGuestColumnAccess && (
-                <TableCell className={`${styles.cell} ${styles.wide}`} data-label={s.ColumnAccess}>
+                <TableCell className={`${list.cell} ${list.wide}`} data-label={s.ColumnAccess}>
                   <span>{renderAccess(row, isGroupConnected)}</span>
                 </TableCell>
               )}
               {showGuestColumnInvited && (
-                <TableCell className={`${styles.cell} ${styles.date}`} data-label={s.ColumnInvited}>
-                  {row.invited ? (
-                    <Tooltip
-                      content={formatDateTime(row.invited)}
-                      relationship='description'
-                      withArrow>
-                      <span tabIndex={0}>{formatDay(row.invited)}</span>
-                    </Tooltip>
-                  ) : (
-                    <span>{s.NoValue}</span>
-                  )}
+                <TableCell className={`${list.cell} ${list.date}`} data-label={s.ColumnInvited}>
+                  {row.invited ? <DateText iso={row.invited} /> : <span>{s.NoValue}</span>}
                 </TableCell>
               )}
               {showGuestColumnInvitedBy && (
-                <TableCell className={styles.cell} data-label={s.ColumnInvitedBy}>
+                <TableCell className={list.cell} data-label={s.ColumnInvitedBy}>
                   <span>{row.invitedBy || s.NoValue}</span>
                 </TableCell>
               )}
-              <TableCell className={styles.actionsCell}>
+              <TableCell className={list.actionsCell}>
                 {canRetry(row, settings, now) && (
                   <Button
                     size='small'
@@ -145,7 +133,7 @@ export const GuestTable: React.FC<IGuestTableProps> = ({
                 </Button>
               </TableCell>
               {state !== 'none' && row.latestRemoval && (
-                <TableCell className={styles.resultCell}>
+                <TableCell className={list.resultCell}>
                   <RemovalResult removal={row.latestRemoval} now={now} />
                 </TableCell>
               )}

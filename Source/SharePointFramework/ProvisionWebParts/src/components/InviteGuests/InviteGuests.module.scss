@@ -18,11 +18,8 @@
   gap: 8px;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.inviteButton {
+  align-self: flex-start;
 }
 
 .empty {

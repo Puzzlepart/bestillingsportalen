@@ -14,7 +14,7 @@ import { useColumns } from './useColumns'
 const getColumnIds = (settings: Partial<IInviteGuestsContext>): unknown[] => {
   let ids: unknown[] = []
   const Probe = (): null => {
-    ids = useColumns().columns.map((c) => c.columnId)
+    ids = useColumns({ onRetry: () => undefined, retryingId: undefined }).map((c) => c.columnId)
     return null
   }
   const container = document.createElement('div')
@@ -29,6 +29,15 @@ const getColumnIds = (settings: Partial<IInviteGuestsContext>): unknown[] => {
 }
 
 describe('useColumns', () => {
+  it('has one column for the actions, when there are any', () => {
+    expect(getColumnIds({ showRetryButton: true })).toEqual(['guest', 'status', 'actions'])
+    expect(getColumnIds({ showCopyRedeemUrl: true, showRetryButton: true })).toEqual([
+      'guest',
+      'status',
+      'actions'
+    ])
+  })
+
   it('always shows the guest and the status', () => {
     expect(getColumnIds({})).toEqual(['guest', 'status'])
   })

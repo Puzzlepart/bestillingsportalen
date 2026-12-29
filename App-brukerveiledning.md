@@ -179,6 +179,8 @@ Innhold som er delt på mappe- eller filnivå, kommer ikke med i e-posten. Del s
 
 ### 4. Følg status
 
+Invitasjonene står i listen «Invitasjoner». Velg overskriften for å åpne eller lukke listen. Tallet i parentes er antall invitasjoner, og merkene ved siden av viser hvor mange som venter eller har feilet.
+
 | Status  | Betydning                                                               |
 | ------- | ----------------------------------------------------------------------- |
 | Pending | Forespørselen venter på behandling.                                     |
@@ -188,8 +190,8 @@ Innhold som er delt på mappe- eller filnivå, kommer ikke med i e-posten. Del s
 Avhengig av konfigurasjonen kan du:
 
 - kopiere innløsningslenken for en fullført invitasjon
-- prøve en mislykket forespørsel på nytt
-- søke etter gjestens e-postadresse
+- velge **Prøv på nytt** på raden til en mislykket forespørsel
+- søke etter gjestens navn eller e-postadresse
 - oppdatere statuslisten manuelt
 
 Når du prøver på nytt, opprettes en ny forespørsel. Den gamle mislykkede forespørselen flyttes til papirkurven.

@@ -22,12 +22,14 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **Oppgradering:** Listen, innstillingene og den nye Logic Appen `ProcessGuestRemoval` kommer bare når PnP-malen anvendes, det vil si når du svarer `y` på spørsmålet om å anvende malen. Se [Oppgradere: Fjerning av gjester](./Upgrade.md#fjerning-av-gjester-ny-liste-og-logic-app).
   - **Mer informasjon:** Se [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester) og [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
 
-- **Ryddigere gjestelister**: «Gjester med tilgang» og Invitasjonsstatus viser gjesten med personikon og navn. Hold musepekeren over eller velg gjesten for å se e-postadresse og selskap. Adressen kan kopieres.
-  - **Tilpasset bredden:** Kolonnene deler plassen, og hver rad blir et kort når det er trangt. Lange e-postadresser flyter ikke lenger inn i neste kolonne. Kolonnene i Invitasjonsstatus kan ikke lenger dras i bredden.
-  - **Kolonnevalg:** I webdelens egenskaper kan du skjule Selskap, Tilgang via, Invitert og Invitert av i «Gjester med tilgang», og Forespurt av og Sendt i Invitasjonsstatus. Alle er på som standard, unntatt Selskap.
+- **Ryddigere gjestelister**: Webdelen Gjesteinvitasjon viser «Invitasjoner» (før «Invitasjonsstatus») og «Gjester med tilgang» på samme måte. Begge åpnes og lukkes fra overskriften, som viser antallet. Merker ved overskriften viser invitasjoner som venter eller har feilet, og fjerninger som mislyktes.
+  - **Ingen dialog:** Invitasjonene vises på siden, ikke lenger i en dialog. Webdelens egenskaper styrer om listen er åpen eller lukket når siden åpnes. Sider som viste hele tabellen, har listen åpen.
+  - **Prøv på nytt** står på raden til invitasjonen som feilet. Du trenger ikke lenger velge raden først.
+  - **Gjesten** vises med personikon og navn. Hold musepekeren over eller velg gjesten for å se e-postadresse og selskap. Adressen kan kopieres.
+  - **Tilpasset bredden:** Kolonnene deler plassen, og hver rad blir et kort når det er trangt. Lange e-postadresser flyter ikke lenger inn i neste kolonne. Kolonnene i «Invitasjoner» kan ikke lenger dras i bredden.
+  - **Kolonnevalg:** I webdelens egenskaper kan du skjule Selskap, Tilgang via, Invitert og Invitert av i «Gjester med tilgang», og Invitert av (før «Forespurt av») og Sendt i «Invitasjoner». Alle er på som standard, unntatt Selskap.
   - **Samarbeidsparter:** Parter vises med ikon og kort navn, som i invitasjonsskjemaet. Hold musepekeren over navnet for å se parttypen. Andre grupper vises uten områdenavnet foran.
-  - **Søket** i Invitasjonsstatus finner også navn.
-  - **Mindre plass:** «Se invitasjonsstatus» og tellerne står ved siden av «Inviter gjester». Hjelpeteksten til «Gjester med tilgang» ligger bak informasjonsikonet ved overskriften. Listen er lukket når siden åpnes, og overskriften viser antall gjester. Velg overskriften for å åpne den. Et rødt merke ved overskriften viser hvor mange fjerninger som mislyktes.
+  - **Søket** i «Invitasjoner» finner også navn.
 
 ### Feilrettinger
 

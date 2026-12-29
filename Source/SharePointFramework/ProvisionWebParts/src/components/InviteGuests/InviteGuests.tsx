@@ -288,17 +288,15 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
           <div className={styles.inviteGuests}>
             <div className={styles.titleRow}>
               <WebPartTitle title={title} description={description} />
-              <div className={styles.actions}>
-                <Button
-                  appearance='primary'
-                  icon={<PersonAdd24Regular />}
-                  iconPosition='before'
-                  onClick={() => setDrawerOpen(true)}
-                  aria-haspopup='dialog'>
-                  {strings.InviteButton}
-                </Button>
-                {displayMode !== 'inline' && <InviteStatus mode='dialog' />}
-              </div>
+              <Button
+                appearance='primary'
+                icon={<PersonAdd24Regular />}
+                iconPosition='before'
+                onClick={() => setDrawerOpen(true)}
+                className={styles.inviteButton}
+                aria-haspopup='dialog'>
+                {strings.InviteButton}
+              </Button>
             </div>
 
             {state.error && (
@@ -307,7 +305,7 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
               </div>
             )}
 
-            {displayMode === 'inline' && <InviteStatus mode='inline' />}
+            <InviteStatus mode={displayMode} />
 
             {showGuestAccess && <GuestAccess />}
 

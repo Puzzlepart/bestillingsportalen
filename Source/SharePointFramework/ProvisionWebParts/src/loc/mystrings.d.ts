@@ -92,12 +92,8 @@ declare interface IProvisionWebPartsStrings {
   PerGuestProfileLabel: string
   PerGuestRoleLabel: string
   ViewSettingsLabel: string
-  ViewStatusButton: string
-  StatusDialogTitle: string
-  StatusSummaryTotal: string
   StatusSummaryPending: string
   StatusSummaryFailed: string
-  CloseButton: string
   GuestRequestListTitleFieldLabel: string
   GuestRequestListTitleFieldDescription: string
   GuestRequestSiteUrlFieldLabel: string
@@ -145,6 +141,7 @@ declare interface IProvisionWebPartsStrings {
   SendInvitationsButton: string
   RefreshButton: string
   RetryButton: string
+  RetryFailedMessage: string
 
   StatusHeader: string
   StatusEmpty: string
