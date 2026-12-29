@@ -111,6 +111,12 @@ export class SiteService {
     }
   }
 
+  /** What every group on the site is called and says about itself. */
+  public async getGroupDescriptions(): Promise<{ Title: string; Description?: string }[]> {
+    const groups = await this.sp.web.siteGroups.select('Title', 'Description').top(5000)()
+    return groups
+  }
+
   public async getSiteGroups(
     hiddenTerms: string[] = [],
     allowedTerms: string[] = []

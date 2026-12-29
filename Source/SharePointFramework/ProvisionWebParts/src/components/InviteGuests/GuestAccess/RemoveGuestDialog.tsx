@@ -24,6 +24,7 @@ import {
   isGroupChoice,
   type IRemoveChoice
 } from './removeChoices'
+import { useInviteGuestsContext } from '../context'
 import type { IOtherSite } from './useGuestAccess'
 import { format } from '../../../utils/format'
 import { getGuestAddress, type IGuestRemovalSettings, type IGuestRow } from '../../../services'
@@ -38,21 +39,25 @@ interface IRemoveGuestDialogProps {
   onClose: () => void
 }
 
-const groupName = (choice: IRemoveChoice): string =>
+const groupName = (choice: IRemoveChoice, spGroupLabel: string): string =>
   choice.scope === 'M365Group'
     ? strings.GuestAccess.M365GroupInText
-    : format(strings.GuestAccess.QuotedTemplate, choice.spGroupName)
+    : format(strings.GuestAccess.QuotedTemplate, spGroupLabel)
 
 const joinNames = (names: string[]): string =>
   names.length < 2
     ? names.join('')
     : `${names.slice(0, -1).join(', ')} ${strings.GuestAccess.And} ${names[names.length - 1]}`
 
-const choiceLabel = (choice: IRemoveChoice, recommendSite: boolean): string => {
+const choiceLabel = (
+  choice: IRemoveChoice,
+  spGroupLabel: string,
+  recommendSite: boolean
+): string => {
   const s = strings.GuestAccess
   switch (choice.scope) {
     case 'SPGroup':
-      return format(s.FromGroup, choice.spGroupName)
+      return format(s.FromGroup, spGroupLabel)
     case 'M365Group':
       return s.FromM365Group
     case 'Account':
@@ -72,6 +77,10 @@ export const RemoveGuestDialog: React.FC<IRemoveGuestDialogProps> = ({
   onClose
 }) => {
   const s = strings.GuestAccess
+  const { getGroupLabel } = useInviteGuestsContext()
+  // Only what is shown. The removal itself always gets the full title.
+  const labelOf = (c: IRemoveChoice): string =>
+    c.spGroupName ? getGroupLabel(c.spGroupName).label : ''
   const known = getRemoveChoices(row, settings)
   const choices = retry ? [retry] : known
   const groups = known.filter(isGroupChoice)
@@ -133,9 +142,9 @@ export const RemoveGuestDialog: React.FC<IRemoveGuestDialogProps> = ({
       )
       return (
         <p>
-          {format(s.GroupText, row.name, groupName(choice))}
+          {format(s.GroupText, row.name, groupName(choice, labelOf(choice)))}
           {others.length > 0 &&
-            ` ${format(s.StillInText, row.name, joinNames(others.map(groupName)))}`}
+            ` ${format(s.StillInText, row.name, joinNames(others.map((g) => groupName(g, labelOf(g)))))}`}
         </p>
       )
     }
@@ -181,7 +190,7 @@ export const RemoveGuestDialog: React.FC<IRemoveGuestDialogProps> = ({
                 runbook checks against the account. */}
             <div className={styles.email}>{getGuestAddress(row)}</div>
             {retry ? (
-              <p className={styles.listHeading}>{choiceLabel(retry, false)}</p>
+              <p className={styles.listHeading}>{choiceLabel(retry, labelOf(retry), false)}</p>
             ) : (
               <Field label={format(s.ChoiceLabel, row.name)}>
                 <RadioGroup
@@ -195,7 +204,7 @@ export const RemoveGuestDialog: React.FC<IRemoveGuestDialogProps> = ({
                     <Radio
                       key={`${c.scope}-${c.spGroupName || ''}`}
                       value={String(i)}
-                      label={choiceLabel(c, groups.length === 1)}
+                      label={choiceLabel(c, labelOf(c), groups.length === 1)}
                     />
                   ))}
                 </RadioGroup>

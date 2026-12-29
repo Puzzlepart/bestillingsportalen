@@ -31,20 +31,17 @@ export const InviteStatus: React.FC<IInviteStatusProps> = ({ mode }) => {
   }
 
   return (
-    <section className={styles.container}>
-      <h3 className={styles.heading}>{strings.StatusHeader}</h3>
-      <div className={styles.dialogTrigger}>
-        {showStatusSummary && <StatusSummary />}
-        <Button
-          appearance='secondary'
-          icon={<Open24Regular />}
-          iconPosition='before'
-          onClick={() => setDialogOpen(true)}
-          className={styles.viewStatusButton}
-          aria-haspopup='dialog'>
-          {strings.ViewStatusButton}
-        </Button>
-      </div>
+    // Stands in the row of buttons at the top of the web part.
+    <>
+      <Button
+        appearance='secondary'
+        icon={<Open24Regular />}
+        iconPosition='before'
+        onClick={() => setDialogOpen(true)}
+        aria-haspopup='dialog'>
+        {strings.ViewStatusButton}
+      </Button>
+      {showStatusSummary && <StatusSummary />}
       <Dialog
         modalType='modal'
         open={dialogOpen}
@@ -69,6 +66,6 @@ export const InviteStatus: React.FC<IInviteStatusProps> = ({ mode }) => {
           </DialogBody>
         </DialogSurface>
       </Dialog>
-    </section>
+    </>
   )
 }

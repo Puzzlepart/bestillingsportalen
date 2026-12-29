@@ -7,7 +7,8 @@ import {
   DataGridHeaderCell,
   DataGridRow,
   Spinner,
-  type DataGridProps
+  type DataGridProps,
+  type TableColumnId
 } from '@fluentui/react-components'
 
 import * as strings from 'ProvisionWebPartsStrings'
@@ -18,8 +19,18 @@ import { useColumns } from './useColumns'
 import { useInviteStatus } from './useInviteStatus'
 import type { InviteStatusRow } from './types'
 
+const CLASS_BY_COLUMN: Record<string, string> = {
+  guest: styles.guest,
+  status: styles.status,
+  spGroupAction: styles.wide,
+  spGroupName: styles.wide,
+  created: styles.date,
+  redeemUrl: styles.copy
+}
+const cellClass = (columnId: TableColumnId): string => CLASS_BY_COLUMN[columnId] || ''
+
 export const StatusGrid: React.FC = () => {
-  const { columns, columnSizingOptions, defaultSortState, getCellFocusMode } = useColumns()
+  const { columns, getColumnLabel, defaultSortState, getCellFocusMode } = useColumns()
   const { showRetryButton } = useInviteGuestsContext()
   const {
     rows,
@@ -67,23 +78,23 @@ export const StatusGrid: React.FC = () => {
           showRetryButton={showRetryButton}
         />
       )}
-      <div className={styles.gridScroll}>
+      <div className={styles.gridContainer}>
         <DataGrid
           items={rows}
           columns={columns}
           defaultSortState={defaultSortState}
           sortable
-          resizableColumns
-          columnSizingOptions={columnSizingOptions}
-          resizableColumnsOptions={{ autoFitColumns: false }}
+          className={styles.grid}
           selectionMode='single'
           selectedItems={selectedItems}
           onSelectionChange={onSelectionChange}
           getRowId={(item: InviteStatusRow) => item.Id}>
-          <DataGridHeader>
+          <DataGridHeader className={styles.header}>
             <DataGridRow>
-              {({ renderHeaderCell }) => (
-                <DataGridHeaderCell>{renderHeaderCell()}</DataGridHeaderCell>
+              {({ renderHeaderCell, columnId }) => (
+                <DataGridHeaderCell className={cellClass(columnId)}>
+                  {renderHeaderCell()}
+                </DataGridHeaderCell>
               )}
             </DataGridRow>
           </DataGridHeader>
@@ -96,9 +107,12 @@ export const StatusGrid: React.FC = () => {
           ) : (
             <DataGridBody<InviteStatusRow>>
               {({ item, rowId }) => (
-                <DataGridRow<InviteStatusRow> key={rowId}>
+                <DataGridRow<InviteStatusRow> key={rowId} className={styles.row}>
                   {({ renderCell, columnId }) => (
-                    <DataGridCell focusMode={getCellFocusMode(columnId)}>
+                    <DataGridCell
+                      focusMode={getCellFocusMode(columnId)}
+                      className={`${styles.cell} ${cellClass(columnId)}`}
+                      data-label={getColumnLabel(columnId)}>
                       {renderCell(item)}
                     </DataGridCell>
                   )}

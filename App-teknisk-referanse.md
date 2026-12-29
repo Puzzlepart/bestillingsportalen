@@ -761,6 +761,19 @@ URL-parameteren `?inviteGroup=<gruppe-ID>` åpner panelet med gruppen valgt, hvi
 | `showColumnSPGroupAction`     | Viser gruppehandling i status.          |
 | `showColumnSPGroupName`       | Viser gruppenavn i status.              |
 | `showColumnSPPermissionLevel` | Viser tillatelsesnivå i status.         |
+| `showColumnRequestedBy`       | Viser hvem som sendte invitasjonen i status. Standard er på. |
+| `showColumnCreated`           | Viser når invitasjonen ble sendt i status. Standard er på. |
+
+### Kolonner i «Gjester med tilgang»
+
+Alle unntatt `showGuestColumnCompany` er på som standard, også på sider som er lagret før egenskapene kom. Gjesten og «Fjern» vises alltid.
+
+| Egenskap                   | Betydning                             |
+| -------------------------- | ------------------------------------- |
+| `showGuestColumnCompany`   | Viser selskapet. Standard er av.      |
+| `showGuestColumnAccess`    | Viser hva gjesten har tilgang via.    |
+| `showGuestColumnInvited`   | Viser når gjesten ble invitert.       |
+| `showGuestColumnInvitedBy` | Viser hvem som inviterte gjesten.     |
 
 ## 11. `ExternalParties`-arkitektur (Samarbeidsparter)
 

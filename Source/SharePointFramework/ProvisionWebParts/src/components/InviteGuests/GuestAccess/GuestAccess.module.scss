@@ -14,6 +14,44 @@
   font-weight: 600;
 }
 
+.headingRow {
+  display: flex;
+  align-items: center;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2, #000);
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
 .description {
   font-size: 14px;
   color: var(--colorNeutralForeground2, #424242);
@@ -37,8 +75,6 @@
 }
 
 .message {
-  padding: 24px 16px;
-  text-align: center;
   color: var(--colorNeutralForeground3, #707070);
   font-size: 14px;
 }
@@ -53,11 +89,22 @@
   white-space: nowrap;
 }
 
+// The rows stick out 8px on each side. That gives the hovered row air around the
+// text, which still stands in line with the headings above and below.
 .table {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+
+  [role='row'] {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
   .row {
     align-items: flex-start;
     flex-wrap: wrap;
-    padding: 4px 0;
+    padding-top: 4px;
+    padding-bottom: 4px;
   }
 
   // Fluent gives the cells a fixed height, which leaves gaps in rows that wrap.
@@ -83,21 +130,44 @@
     font-weight: 600;
   }
 
+  // Lines the first line of text up with the name beside the 28px avatar.
+  .guest ~ .cell {
+    padding-top: 12px;
+  }
+
   .wide {
-    flex-grow: 1.6;
+    flex-grow: 2;
+  }
+
+  // In line with the headings above and below the table.
+  [role='row'] > :first-child {
+    padding-left: 0;
+  }
+
+  // Gets its room first: the name is what tells the guests apart.
+  .guest {
+    flex: 1 1 130px;
+  }
+
+  .date {
+    flex: 0 0 96px;
   }
 
   .actionsCell {
     display: flex;
-    flex: 0 0 164px;
-    justify-content: flex-end;
+    // Two buttons stand under each other, so the column never has to grow.
+    flex: 0 0 84px;
+    flex-direction: column;
+    align-items: flex-end;
+    padding-right: 0;
     gap: 8px;
-    padding-top: 6px;
+    padding-top: 8px;
   }
 
   // On its own line under the guest, so a long result does not squeeze the columns.
   .resultCell {
     flex: 1 0 100%;
+    padding-left: 0;
     padding-bottom: 8px;
   }
 }
@@ -178,7 +248,8 @@
       flex-direction: column;
       flex-wrap: nowrap;
       align-items: stretch;
-      padding: 8px 0;
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
 
     .cell,
@@ -200,15 +271,13 @@
       }
     }
 
-    .actionsCell {
-      justify-content: flex-start;
+    .guest ~ .cell {
+      padding-top: 4px;
     }
-  }
-}
 
-@media (max-width: 600px) {
-  .message {
-    padding: 16px 8px;
-    font-size: 13px;
+    .actionsCell {
+      flex-direction: row;
+      align-items: center;
+    }
   }
 }

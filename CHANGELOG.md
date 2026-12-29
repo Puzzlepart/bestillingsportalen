@@ -22,8 +22,16 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **Oppgradering:** Listen, innstillingene og den nye Logic Appen `ProcessGuestRemoval` kommer bare når PnP-malen anvendes, det vil si når du svarer `y` på spørsmålet om å anvende malen. Se [Oppgradere: Fjerning av gjester](./Upgrade.md#fjerning-av-gjester-ny-liste-og-logic-app).
   - **Mer informasjon:** Se [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester) og [begrensningene](./Data-access-security.md#kjente-begrensninger-ved-fjerning-av-gjester).
 
+- **Ryddigere gjestelister**: «Gjester med tilgang» og Invitasjonsstatus viser gjesten med personikon og navn. Hold musepekeren over eller velg gjesten for å se e-postadresse og selskap. Adressen kan kopieres.
+  - **Tilpasset bredden:** Kolonnene deler plassen, og hver rad blir et kort når det er trangt. Lange e-postadresser flyter ikke lenger inn i neste kolonne. Kolonnene i Invitasjonsstatus kan ikke lenger dras i bredden.
+  - **Kolonnevalg:** I webdelens egenskaper kan du skjule Selskap, Tilgang via, Invitert og Invitert av i «Gjester med tilgang», og Forespurt av og Sendt i Invitasjonsstatus. Alle er på som standard, unntatt Selskap.
+  - **Samarbeidsparter:** Parter vises med ikon og kort navn, som i invitasjonsskjemaet. Hold musepekeren over navnet for å se parttypen. Andre grupper vises uten områdenavnet foran.
+  - **Søket** i Invitasjonsstatus finner også navn.
+  - **Mindre plass:** «Se invitasjonsstatus» og tellerne står ved siden av «Inviter gjester». Hjelpeteksten til «Gjester med tilgang» ligger bak informasjonsikonet ved overskriften. Listen er lukket når siden åpnes, og overskriften viser antall gjester. Velg overskriften for å åpne den.
+
 ### Feilrettinger
 
+- **Brytere i Gjesteinvitasjon måtte slås på to ganger**: På sider som var lagret før en bryter kom, sto den som «Av» i webdelens egenskaper, selv om den gjaldt som «På». Nå viser egenskapene det som gjelder.
 - **Teams admin center avviste Teams-appen**: Opplastingen av `bestillingsportalen-teams-app.zip` feilet. Meldingen sa at `validDomains` ikke kan ha jokertegn i vertsnavnet, og ikke domener organisasjonen ikke styrer. Manifestet hadde standardlisten fra SPFx: `*.sharepoint.com`, `*.login.microsoftonline.com`, `*.sharepoint-df.com` og fire domener organisasjonen ikke styrer. Nå har `validDomains` bare to domener: tenantens egen SharePoint-adresse og `login.microsoftonline.com`. `deploy.ps1` setter inn adressen fra `spoTenantName` i parameterfilen. Publiseringen via Graph sender den samme zip-en.
   - **Zip-en er ikke lenger med i installasjonspakken:** Den må ha tenantens egen adresse, så `deploy.ps1` lager den ved hver kjøring, i samme mappe som før. Med `-SkipSPFxDeploy` lages ingen zip. Se [Teams-appen](./Deployment-guide.md#teams-appen).
 - **Nye gjester uten fornavn, etternavn eller selskap fikk ikke invitasjonslenken**: Var minst ett av feltene fylt ut og et annet tomt, avviste Entra ID profilen, og `ProcessGuests` stoppet etter at kontoen var laget. Neste forsøk behandlet gjesten som en som fantes fra før. Gjesten fikk tilgang, men ikke lenken for å godta invitasjonen, og Bestillingsportalen kunne ikke se at den selv hadde laget kontoen. Nå hoppes tomme felt over, og en feil i profilen stopper ikke invitasjonen.

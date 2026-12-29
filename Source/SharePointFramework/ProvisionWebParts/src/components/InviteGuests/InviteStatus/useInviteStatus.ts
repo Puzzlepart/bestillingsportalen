@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useInviteGuestsContext } from '../context'
+import { getInvitedName } from './invitedName'
 import type { InviteStatusRow } from './types'
 
 interface IUseInviteStatusResult {
@@ -22,7 +23,7 @@ export function useInviteStatus(): IUseInviteStatusResult {
   const rows = React.useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return ctx.requests
-    return ctx.requests.filter((r) => r.Title.toLowerCase().includes(q))
+    return ctx.requests.filter((r) => `${getInvitedName(r)} ${r.Title}`.toLowerCase().includes(q))
   }, [ctx.requests, search])
 
   const selectedRow = React.useMemo(

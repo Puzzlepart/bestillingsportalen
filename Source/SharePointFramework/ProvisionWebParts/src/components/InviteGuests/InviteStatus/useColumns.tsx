@@ -1,17 +1,17 @@
 import * as React from 'react'
 import {
-  Button,
-  Tooltip,
   createTableColumn,
   type DataGridProps,
   type TableColumnDefinition,
-  type TableColumnId,
-  type TableColumnSizingOptions
+  type TableColumnId
 } from '@fluentui/react-components'
-import { Checkmark16Regular, Copy16Regular } from '@fluentui/react-icons'
 
 import * as strings from 'ProvisionWebPartsStrings'
 import { useInviteGuestsContext } from '../context'
+import { CopyButton } from '../CopyButton'
+import { GroupName } from '../GroupName'
+import { GuestPersona } from '../GuestPersona'
+import { getInvitedName } from './invitedName'
 import { StatusBadge } from './StatusBadge'
 import type {
   M365GroupRoleStored,
@@ -71,35 +71,10 @@ const spPermissionLabel = (level: SPPermissionLevelStored | undefined): string =
   }
 }
 
-const CopyRedeemUrlButton: React.FC<{ url: string }> = ({ url }) => {
-  const [copied, setCopied] = React.useState(false)
-  const onClick = React.useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      /* clipboard API not available in this context — silent no-op */
-    }
-  }, [url])
-  return (
-    <Tooltip
-      content={copied ? strings.CopyRedeemUrlCopied : strings.CopyRedeemUrlLabel}
-      relationship='label'>
-      <Button
-        appearance='subtle'
-        size='small'
-        icon={copied ? <Checkmark16Regular /> : <Copy16Regular />}
-        onClick={onClick}
-        aria-label={strings.CopyRedeemUrlLabel}
-      />
-    </Tooltip>
-  )
-}
-
 export interface IUseColumnsResult {
   columns: TableColumnDefinition<InviteStatusRow>[]
-  columnSizingOptions: TableColumnSizingOptions
+  /** The heading of a column, for the narrow layout where the header row is hidden. */
+  getColumnLabel: (columnId: TableColumnId) => string | undefined
   defaultSortState: DataGridProps['defaultSortState']
   getCellFocusMode: (columnId: TableColumnId) => 'none' | 'group' | 'cell' | undefined
 }
@@ -110,16 +85,22 @@ export function useColumns(): IUseColumnsResult {
     showColumnM365Role,
     showColumnSPGroupAction,
     showColumnSPGroupName,
-    showColumnSPPermissionLevel
+    showColumnSPPermissionLevel,
+    showColumnRequestedBy,
+    showColumnCreated,
+    getGroupLabel
   } = useInviteGuestsContext()
 
   return React.useMemo<IUseColumnsResult>(() => {
     const cols: TableColumnDefinition<InviteStatusRow>[] = [
       createTableColumn<InviteStatusRow>({
-        columnId: 'email',
-        compare: (a, b) => a.Title.localeCompare(b.Title),
-        renderHeaderCell: () => strings.ColumnEmail,
-        renderCell: (item) => item.Title
+        columnId: 'guest',
+        compare: (a, b) =>
+          (getInvitedName(a) || a.Title).localeCompare(getInvitedName(b) || b.Title),
+        renderHeaderCell: () => strings.ColumnGuest,
+        renderCell: (item) => (
+          <GuestPersona name={getInvitedName(item)} email={item.Title} company={item.Company} />
+        )
       }),
       createTableColumn<InviteStatusRow>({
         columnId: 'status',
@@ -154,12 +135,14 @@ export function useColumns(): IUseColumnsResult {
     }
 
     if (showColumnSPGroupName) {
+      const groupLabel = (item: InviteStatusRow): string =>
+        item.SPGroupName ? getGroupLabel(item.SPGroupName).label : ''
       cols.push(
         createTableColumn<InviteStatusRow>({
           columnId: 'spGroupName',
-          compare: (a, b) => (a.SPGroupName ?? '').localeCompare(b.SPGroupName ?? ''),
+          compare: (a, b) => groupLabel(a).localeCompare(groupLabel(b)),
           renderHeaderCell: () => strings.ColumnSPGroupName,
-          renderCell: (item) => item.SPGroupName ?? ''
+          renderCell: (item) => (item.SPGroupName ? <GroupName title={item.SPGroupName} /> : '')
         })
       )
     }
@@ -178,20 +161,27 @@ export function useColumns(): IUseColumnsResult {
       )
     }
 
-    cols.push(
-      createTableColumn<InviteStatusRow>({
-        columnId: 'requestedBy',
-        compare: (a, b) => (a.RequestedBy?.Title ?? '').localeCompare(b.RequestedBy?.Title ?? ''),
-        renderHeaderCell: () => strings.ColumnRequestedBy,
-        renderCell: (item) => item.RequestedBy?.Title ?? ''
-      }),
-      createTableColumn<InviteStatusRow>({
-        columnId: 'created',
-        compare: (a, b) => new Date(a.Created).getTime() - new Date(b.Created).getTime(),
-        renderHeaderCell: () => strings.ColumnCreated,
-        renderCell: (item) => formatDate(item.Created)
-      })
-    )
+    if (showColumnRequestedBy) {
+      cols.push(
+        createTableColumn<InviteStatusRow>({
+          columnId: 'requestedBy',
+          compare: (a, b) => (a.RequestedBy?.Title ?? '').localeCompare(b.RequestedBy?.Title ?? ''),
+          renderHeaderCell: () => strings.ColumnRequestedBy,
+          renderCell: (item) => item.RequestedBy?.Title ?? ''
+        })
+      )
+    }
+
+    if (showColumnCreated) {
+      cols.push(
+        createTableColumn<InviteStatusRow>({
+          columnId: 'created',
+          compare: (a, b) => new Date(a.Created).getTime() - new Date(b.Created).getTime(),
+          renderHeaderCell: () => strings.ColumnCreated,
+          renderCell: (item) => formatDate(item.Created)
+        })
+      )
+    }
 
     if (showCopyRedeemUrl) {
       cols.push(
@@ -200,23 +190,21 @@ export function useColumns(): IUseColumnsResult {
           renderHeaderCell: () => '',
           renderCell: (item) =>
             item.Status === 'Invited' && item.InviteRedeemUrl ? (
-              <CopyRedeemUrlButton url={item.InviteRedeemUrl} />
+              <CopyButton text={item.InviteRedeemUrl} label={strings.CopyRedeemUrlLabel} />
             ) : null
         })
       )
     }
 
-    const columnSizingOptions: TableColumnSizingOptions = {
-      email: { idealWidth: 242, minWidth: 198 },
-      status: { idealWidth: 110, minWidth: 90 },
-      m365Role: { idealWidth: 120, minWidth: 100 },
-      spGroupAction: { idealWidth: 140, minWidth: 120 },
-      spGroupName: { idealWidth: 160, minWidth: 120 },
-      spPermissionLevel: { idealWidth: 130, minWidth: 100 },
-      requestedBy: { idealWidth: 160, minWidth: 120 },
-      created: { idealWidth: 160, minWidth: 130 },
-      redeemUrl: { idealWidth: 50, minWidth: 40, defaultWidth: 50 }
+    const labels: Record<string, string> = {
+      m365Role: strings.ColumnM365GroupRole,
+      spGroupAction: strings.ColumnSPGroupAction,
+      spGroupName: strings.ColumnSPGroupName,
+      spPermissionLevel: strings.ColumnSPPermissionLevel,
+      requestedBy: strings.ColumnRequestedBy,
+      created: strings.ColumnCreated
     }
+    const getColumnLabel = (columnId: TableColumnId): string | undefined => labels[columnId]
 
     const defaultSortState: DataGridProps['defaultSortState'] = {
       sortColumn: 'created',
@@ -224,16 +212,19 @@ export function useColumns(): IUseColumnsResult {
     }
 
     const getCellFocusMode = (columnId: TableColumnId): 'none' | 'group' | 'cell' | undefined => {
-      if (columnId === 'redeemUrl') return 'group'
+      if (columnId === 'redeemUrl' || columnId === 'guest') return 'group'
       return 'none'
     }
 
-    return { columns: cols, columnSizingOptions, defaultSortState, getCellFocusMode }
+    return { columns: cols, getColumnLabel, defaultSortState, getCellFocusMode }
   }, [
     showCopyRedeemUrl,
     showColumnM365Role,
     showColumnSPGroupAction,
     showColumnSPGroupName,
-    showColumnSPPermissionLevel
+    showColumnSPPermissionLevel,
+    showColumnRequestedBy,
+    showColumnCreated,
+    getGroupLabel
   ])
 }

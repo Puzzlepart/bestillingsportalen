@@ -1,3 +1,4 @@
+import type { GetGroupLabel } from '../../services/parties/groupLabels'
 import type { ServiceScope } from '@microsoft/sp-core-library'
 import type {
   GraphService,
@@ -47,6 +48,12 @@ export interface IInviteGuestsProps {
   showColumnSPGroupAction: boolean
   showColumnSPGroupName: boolean
   showColumnSPPermissionLevel: boolean
+  showColumnRequestedBy: boolean
+  showColumnCreated: boolean
+  showGuestColumnCompany: boolean
+  showGuestColumnAccess: boolean
+  showGuestColumnInvited: boolean
+  showGuestColumnInvitedBy: boolean
   showM365GroupRoleSection: boolean
   showSPGroupSection: boolean
   hiddenSpGroups: string
@@ -92,6 +99,12 @@ export interface IInviteGuestsContext {
   showColumnSPGroupAction: boolean
   showColumnSPGroupName: boolean
   showColumnSPPermissionLevel: boolean
+  showColumnRequestedBy: boolean
+  showColumnCreated: boolean
+  showGuestColumnCompany: boolean
+  showGuestColumnAccess: boolean
+  showGuestColumnInvited: boolean
+  showGuestColumnInvitedBy: boolean
   showM365GroupRoleSection: boolean
   showSPGroupSection: boolean
   hiddenSpGroups: string
@@ -104,6 +117,7 @@ export interface IInviteGuestsContext {
   guestAccessService: GuestAccessService
   guestRemovalService: GuestRemovalService
   requests: IGuestRequest[]
+  getGroupLabel: GetGroupLabel
   loading: boolean
   error: string | undefined
   refresh: () => Promise<void>

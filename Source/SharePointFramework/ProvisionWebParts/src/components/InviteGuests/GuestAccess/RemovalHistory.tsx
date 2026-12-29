@@ -18,7 +18,9 @@ import {
 import * as strings from 'ProvisionWebPartsStrings'
 import styles from './GuestAccess.module.scss'
 import { isAwaitingResult } from './removeChoices'
+import { useInviteGuestsContext } from '../context'
 import { format } from '../../../utils/format'
+import type { GetGroupLabel } from '../../../services/parties/groupLabels'
 import type { GuestRemovalStatus, IGuestRemoval } from '../../../models/IGuestRemoval'
 
 const COLOR_BY_STATUS: Record<
@@ -101,10 +103,13 @@ export const RemovalResult: React.FC<{ removal: IGuestRemoval; now: number }> = 
   )
 }
 
-const scopeLabel = (removal: IGuestRemoval): string => {
+const scopeLabel = (removal: IGuestRemoval, getGroupLabel: GetGroupLabel): string => {
   switch (removal.RemovalScope) {
     case 'SPGroup':
-      return format(strings.GuestAccess.GroupTemplate, removal.SPGroupName)
+      return format(
+        strings.GuestAccess.GroupTemplate,
+        removal.SPGroupName && getGroupLabel(removal.SPGroupName).label
+      )
     case 'M365Group':
       return strings.GuestAccess.M365Group
     case 'Account':
@@ -128,6 +133,7 @@ export const RemovalHistory: React.FC<{ removals: IGuestRemoval[]; now: number }
   removals,
   now
 }) => {
+  const { getGroupLabel } = useInviteGuestsContext()
   if (removals.length === 0) return null
   const s = strings.GuestAccess
   return (
@@ -152,7 +158,7 @@ export const RemovalHistory: React.FC<{ removals: IGuestRemoval[]; now: number }
                     {removal.GuestName || removal.Title}
                   </TableCell>
                   <TableCell className={styles.cell} data-label={s.ColumnScope}>
-                    <span>{scopeLabel(removal)}</span>
+                    <span>{scopeLabel(removal, getGroupLabel)}</span>
                   </TableCell>
                   <TableCell className={styles.cell} data-label={s.ColumnRemovedBy}>
                     <span>{removal.Author?.Title || s.NoValue}</span>

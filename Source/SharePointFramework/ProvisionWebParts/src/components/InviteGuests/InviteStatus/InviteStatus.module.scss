@@ -17,11 +17,6 @@
   line-height: 1.4;
 }
 
-.viewStatusButton {
-  align-self: flex-start;
-  justify-content: flex-start;
-}
-
 .dialogBody {
   max-height: calc(100vh - 236px);
 }
@@ -31,16 +26,9 @@
 }
 
 .message {
-  padding: 24px 16px;
-  text-align: center;
+  padding: 16px 0;
   color: var(--colorNeutralForeground3, #707070);
   font-size: 14px;
-}
-
-.dialogTrigger {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .summary {
@@ -63,10 +51,82 @@
   overflow-y: auto;
 }
 
-.gridScroll {
-  overflow-x: auto;
+.gridContainer {
   min-width: 0;
-  max-width: 100%;
+  // The grid stands in a dialog or in the web part, so it follows the width of
+  // its container and not of the window.
+  container-type: inline-size;
+}
+
+.grid {
+  .cell {
+    height: auto;
+    min-height: 44px;
+    min-width: 0;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  // Gets its room first: the name is what tells the guests apart.
+  .guest {
+    flex: 1 1 160px;
+  }
+
+  .wide {
+    flex-grow: 1.4;
+  }
+
+  .status {
+    flex: 0 0 104px;
+  }
+
+  .date {
+    flex: 0 0 156px;
+  }
+
+  .copy {
+    flex: 0 0 48px;
+  }
+}
+
+// Narrow: each invitation becomes a card, with the radio button to the left.
+@container (max-width: 800px) {
+  .grid {
+    .header {
+      display: none;
+    }
+
+    .row {
+      position: relative;
+      flex-direction: column;
+      align-items: stretch;
+      padding: 8px 0 8px 44px;
+    }
+
+    .row > :global(.fui-TableSelectionCell) {
+      position: absolute;
+      top: 10px;
+      left: 0;
+    }
+
+    .cell {
+      flex: none;
+      min-height: 0;
+      padding: 4px 0;
+    }
+
+    .cell[data-label] {
+      display: grid;
+      grid-template-columns: 128px 1fr;
+      gap: 8px;
+
+      &::before {
+        content: attr(data-label);
+        color: var(--colorNeutralForeground3, #707070);
+      }
+    }
+  }
 }
 
 @media (max-width: 600px) {
@@ -76,10 +136,5 @@
 
   .dialogSurface {
     max-width: 100vw;
-  }
-
-  .message {
-    padding: 16px 8px;
-    font-size: 13px;
   }
 }

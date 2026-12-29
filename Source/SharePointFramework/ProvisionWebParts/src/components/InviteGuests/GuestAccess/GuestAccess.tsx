@@ -1,5 +1,13 @@
 import * as React from 'react'
-import { MessageBar, MessageBarBody, MessageBarTitle, Spinner } from '@fluentui/react-components'
+import {
+  InfoLabel,
+  MessageBar,
+  MessageBarBody,
+  MessageBarTitle,
+  Spinner,
+  useId
+} from '@fluentui/react-components'
+import { ChevronDown20Regular, ChevronRight20Regular } from '@fluentui/react-icons'
 
 import * as strings from 'ProvisionWebPartsStrings'
 import styles from './GuestAccess.module.scss'
@@ -14,7 +22,10 @@ import type { IGuestRow } from '../../../services'
 
 const guestName = (removal: IGuestRemoval): string => removal.GuestName || removal.Title
 
-/** «Gjester med tilgang». Renders nothing unless guest removal is on and can be read. */
+/**
+ * «Gjester med tilgang», closed until the owner opens it. Renders nothing unless
+ * guest removal is on and can be read.
+ */
 export const GuestAccess: React.FC = () => {
   const {
     settings,
@@ -30,14 +41,16 @@ export const GuestAccess: React.FC = () => {
     getOtherSites
   } = useGuestAccess()
   const [dialog, setDialog] = React.useState<{ row: IGuestRow; retry?: IRemoveChoice }>()
+  const [open, setOpen] = React.useState(false)
+  const panelId = useId('guest-access')
   const section = React.useRef<HTMLElement>(null)
-  const heading = React.useRef<HTMLHeadingElement>(null)
+  const toggle = React.useRef<HTMLButtonElement>(null)
   // The button that had focus, and the guest it is for.
   const lastFocus = React.useRef<{ button: HTMLElement; key: string } | undefined>(undefined)
 
   // Gives focus back when the dialog closes, and when the row that had focus is
   // gone because the guest is removed. The retry button is gone after a retry, so
-  // then it goes to the remove button of the guest, or to the heading.
+  // then it goes to the remove button of the guest, or to the button in the heading.
   React.useEffect(() => {
     const last = lastFocus.current
     if (dialog || !last) return
@@ -46,11 +59,11 @@ export const GuestAccess: React.FC = () => {
     const removeButton = Array.from(
       section.current?.querySelectorAll<HTMLElement>('[data-remove-guest]') || []
     ).find((b) => b.dataset.removeGuest === last.key)
-    const target = last.button.isConnected ? last.button : removeButton || heading.current
+    const target = last.button.isConnected ? last.button : removeButton || toggle.current
     target?.focus()
   }, [dialog, rows])
 
-  const open = (row: IGuestRow, retry?: IRemoveChoice): void => {
+  const openDialog = (row: IGuestRow, retry?: IRemoveChoice): void => {
     lastFocus.current = { button: document.activeElement as HTMLElement, key: row.key }
     setDialog({ row, retry })
   }
@@ -62,10 +75,26 @@ export const GuestAccess: React.FC = () => {
   const warning = !rows || rows.length === 0 ? s.LoadFailed : s.RefreshFailed
   return (
     <section className={styles.container} ref={section}>
-      <h3 className={styles.heading} ref={heading} tabIndex={-1}>
-        {s.Header}
-      </h3>
-      <div className={styles.description}>{s.Description}</div>
+      <div className={styles.headingRow}>
+        <h3 className={styles.heading}>
+          <button
+            type='button'
+            className={styles.toggle}
+            ref={toggle}
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            onClick={() => setOpen(!open)}>
+            {open ? <ChevronDown20Regular /> : <ChevronRight20Regular />}
+            {s.Header}
+            {/* A number is only right when everything could be read. */}
+            {rows && !unread && ` (${rows.length})`}
+          </button>
+        </h3>
+        <InfoLabel
+          info={s.Description}
+          infoButton={{ 'aria-label': format(strings.WebPartTitleInfoLabelTitle, s.Header) }}
+        />
+      </div>
       <div aria-live='polite' className={styles.messages}>
         {sentFor && <span className={styles.visuallyHidden}>{format(s.SentText, sentFor)}</span>}
         {finished.map((removal) =>
@@ -84,43 +113,49 @@ export const GuestAccess: React.FC = () => {
           )
         )}
       </div>
-      {unread && (
-        <MessageBar intent='warning' layout='multiline'>
-          <MessageBarBody>{warning}</MessageBarBody>
-        </MessageBar>
+      {open && (
+        <div id={panelId} className={styles.panel}>
+          {unread && (
+            <MessageBar intent='warning' layout='multiline'>
+              <MessageBarBody>{warning}</MessageBarBody>
+            </MessageBar>
+          )}
+          {rows ? (
+            rows.length === 0 ? (
+              // Nobody found is only true when everything could be read.
+              !unread && (
+                <div className={styles.message}>
+                  {s.Empty}
+                  {isGroupConnected && ` ${s.TeamsHint}`}
+                </div>
+              )
+            ) : (
+              <GuestTable
+                rows={rows}
+                settings={settings}
+                now={readAt}
+                isGroupConnected={isGroupConnected}
+                onRemove={(row) => openDialog(row)}
+                onRetry={(row) =>
+                  row.latestRemoval &&
+                  openDialog(row, {
+                    scope: row.latestRemoval.RemovalScope,
+                    spGroupName: row.latestRemoval.SPGroupName
+                  })
+                }
+              />
+            )
+          ) : (
+            !loadFailed && (
+              <Spinner size='extra-tiny' label={s.Loading} className={styles.spinner} />
+            )
+          )}
+          {isGroupConnected && rows && rows.length > 0 && (
+            <div className={styles.description}>{s.TeamsHint}</div>
+          )}
+          <RemovalHistory removals={removals} now={readAt} />
+        </div>
       )}
-      {rows ? (
-        rows.length === 0 ? (
-          // Nobody found is only true when everything could be read.
-          !unread && (
-            <div className={styles.message}>
-              {s.Empty}
-              {isGroupConnected && ` ${s.TeamsHint}`}
-            </div>
-          )
-        ) : (
-          <GuestTable
-            rows={rows}
-            settings={settings}
-            now={readAt}
-            isGroupConnected={isGroupConnected}
-            onRemove={(row) => open(row)}
-            onRetry={(row) =>
-              row.latestRemoval &&
-              open(row, {
-                scope: row.latestRemoval.RemovalScope,
-                spGroupName: row.latestRemoval.SPGroupName
-              })
-            }
-          />
-        )
-      ) : (
-        !loadFailed && <Spinner size='extra-tiny' label={s.Loading} className={styles.spinner} />
-      )}
-      {isGroupConnected && rows && rows.length > 0 && (
-        <div className={styles.description}>{s.TeamsHint}</div>
-      )}
-      <RemovalHistory removals={removals} now={readAt} />
       {dialog && (
         <RemoveGuestDialog
           row={dialog.row}

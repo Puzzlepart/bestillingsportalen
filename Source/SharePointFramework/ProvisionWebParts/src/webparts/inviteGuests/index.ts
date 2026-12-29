@@ -31,6 +31,7 @@ import {
   SiteService
 } from '../../services'
 import { getTenantDefaultProvisionUrl } from '../../services/provisionInstances'
+import { setDefaultOn } from '../../utils/defaultOn'
 import { normalizeSiteUrl } from '../../utils/siteUrl'
 
 export interface IInviteGuestsWebPartProps {
@@ -68,6 +69,12 @@ export interface IInviteGuestsWebPartProps {
   showColumnSPGroupAction: boolean
   showColumnSPGroupName: boolean
   showColumnSPPermissionLevel: boolean
+  showColumnRequestedBy: boolean
+  showColumnCreated: boolean
+  showGuestColumnCompany: boolean
+  showGuestColumnAccess: boolean
+  showGuestColumnInvited: boolean
+  showGuestColumnInvitedBy: boolean
   showM365GroupRoleSection: boolean
   showSPGroupSection: boolean
   hiddenSpGroups: string
@@ -77,6 +84,27 @@ export interface IInviteGuestsWebPartProps {
   guestRequestListTitle: string
   guestRequestSiteUrl: string
 }
+
+/** Every switch render() reads as on when the page has no value for it. */
+const DEFAULT_ON = [
+  'showSpActionNone',
+  'showSpActionAddToExisting',
+  'showSpActionCreateNew',
+  'showSpActionPreset',
+  'autoSelectVisitorGroup',
+  'showAccessPreview',
+  'showStatusSummary',
+  'showCopyRedeemUrl',
+  'showRetryButton',
+  'showColumnRequestedBy',
+  'showColumnCreated',
+  'showGuestColumnAccess',
+  'showGuestColumnInvited',
+  'showGuestColumnInvitedBy',
+  'showM365GroupRoleSection',
+  'showSPGroupSection',
+  'showGuestAccess'
+] as const
 
 export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGuestsWebPartProps> {
   private _service!: GuestRequestService
@@ -108,6 +136,7 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
   }
 
   protected async onInit(): Promise<void> {
+    setDefaultOn(this.properties, DEFAULT_ON)
     const currentSp: SPFI = spfi(this.context.pageContext.web.absoluteUrl).using(SPFx(this.context))
 
     // Empty property -> tenant registry default -> conventional default
@@ -180,6 +209,12 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
       showColumnSPGroupAction: this.properties.showColumnSPGroupAction === true,
       showColumnSPGroupName: this.properties.showColumnSPGroupName === true,
       showColumnSPPermissionLevel: this.properties.showColumnSPPermissionLevel === true,
+      showColumnRequestedBy: this.properties.showColumnRequestedBy !== false,
+      showColumnCreated: this.properties.showColumnCreated !== false,
+      showGuestColumnCompany: this.properties.showGuestColumnCompany === true,
+      showGuestColumnAccess: this.properties.showGuestColumnAccess !== false,
+      showGuestColumnInvited: this.properties.showGuestColumnInvited !== false,
+      showGuestColumnInvitedBy: this.properties.showGuestColumnInvitedBy !== false,
       showM365GroupRoleSection: this.properties.showM365GroupRoleSection !== false,
       showSPGroupSection: this.properties.showSPGroupSection !== false,
       hiddenSpGroups: this.properties.hiddenSpGroups || '',
@@ -496,7 +531,44 @@ export default class InviteGuestsWebPart extends BaseClientSideWebPart<IInviteGu
                   onText: strings.BooleanOn,
                   offText: strings.BooleanOff
                 }),
+                PropertyPaneToggle('showColumnRequestedBy', {
+                  label: strings.ShowColumnRequestedByFieldLabel,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
+                PropertyPaneToggle('showColumnCreated', {
+                  label: strings.ShowColumnCreatedFieldLabel,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
                 paneDescription('statusColumnsDescription', strings.StatusColumnsDescription)
+              ]
+            },
+            {
+              groupName: strings.GuestAccessShowHideGroupName,
+              isCollapsed: true,
+              groupFields: [
+                PropertyPaneToggle('showGuestColumnCompany', {
+                  label: strings.ShowGuestColumnCompanyFieldLabel,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
+                PropertyPaneToggle('showGuestColumnAccess', {
+                  label: strings.ShowGuestColumnAccessFieldLabel,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
+                PropertyPaneToggle('showGuestColumnInvited', {
+                  label: strings.ShowGuestColumnInvitedFieldLabel,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
+                PropertyPaneToggle('showGuestColumnInvitedBy', {
+                  label: strings.ShowGuestColumnInvitedByFieldLabel,
+                  onText: strings.BooleanOn,
+                  offText: strings.BooleanOff
+                }),
+                paneDescription('guestColumnsDescription', strings.GuestColumnsDescription)
               ]
             },
             {

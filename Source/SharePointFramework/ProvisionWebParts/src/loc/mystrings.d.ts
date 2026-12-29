@@ -8,6 +8,7 @@ declare interface IProvisionWebPartsStrings {
   ShowHideGroupName: string
   DrawerShowHideGroupName: string
   StatusShowHideGroupName: string
+  GuestAccessShowHideGroupName: string
   AdvancedGroupName: string
   BooleanOn: string
   BooleanOff: string
@@ -48,6 +49,13 @@ declare interface IProvisionWebPartsStrings {
   ShowColumnSPGroupActionFieldLabel: string
   ShowColumnSPGroupNameFieldLabel: string
   ShowColumnSPPermissionLevelFieldLabel: string
+  ShowColumnRequestedByFieldLabel: string
+  ShowColumnCreatedFieldLabel: string
+  ShowGuestColumnCompanyFieldLabel: string
+  ShowGuestColumnAccessFieldLabel: string
+  ShowGuestColumnInvitedFieldLabel: string
+  ShowGuestColumnInvitedByFieldLabel: string
+  GuestColumnsDescription: string
   ShowM365GroupRoleSectionFieldLabel: string
   ShowSPGroupSectionFieldLabel: string
   TitleFieldLabel: string
@@ -146,13 +154,14 @@ declare interface IProvisionWebPartsStrings {
   StatusDialogNoSearchResultsLabel: string
   StatusDialogSpinnerLabel: string
 
-  ColumnEmail: string
+  ColumnGuest: string
   ColumnStatus: string
   ColumnRequestedBy: string
   ColumnCreated: string
   ColumnError: string
   CopyRedeemUrlLabel: string
-  CopyRedeemUrlCopied: string
+  CopyEmailLabel: string
+  CopiedLabel: string
 
   StatusPending: string
   StatusInvited: string
