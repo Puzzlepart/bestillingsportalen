@@ -723,6 +723,74 @@ function Get-BpLogicAppActions {
     return , $result.ToArray()
 }
 
+# Evaluates a Logic App expression ("@if(...)") without a tenant, so a test can check what it
+# gives and not only how it is written. Knows only the functions below: an unknown one throws.
+# $Trigger is what triggerBody() returns, $Variables what variables() reads.
+function Invoke-BpLogicAppExpression {
+    param([Parameter(Mandatory)][string]$Expression, [hashtable]$Trigger = @{}, [hashtable]$Variables = @{})
+    $tokens = @([regex]::Matches($Expression.TrimStart('@'), "'(?:[^']|'')*'|\?\[|[\[\](),]|-?\d+|\w+|\S") | ForEach-Object Value)
+    $state = @{ Pos = 0 }
+    $parse = $null
+    $parse = {
+        $token = $tokens[$state.Pos++]
+        if ($token[0] -eq "'") { $node = @{ Value = $token.Substring(1, $token.Length - 2).Replace("''", "'") } }
+        elseif ($token -match '^-?\d+$') { $node = @{ Value = [int]$token } }
+        elseif ($token -in 'true', 'false') { $node = @{ Value = ($token -eq 'true') } }
+        elseif ($token -eq 'null') { $node = @{ Value = $null } }
+        elseif ($tokens[$state.Pos] -eq '(') {
+            $state.Pos++
+            $list = [System.Collections.Generic.List[object]]::new()
+            while ($tokens[$state.Pos] -ne ')') {
+                $list.Add((& $parse))
+                if ($tokens[$state.Pos] -eq ',') { $state.Pos++ }
+                elseif ($tokens[$state.Pos] -ne ')') { throw "Uventet '$($tokens[$state.Pos])' i uttrykket" }
+            }
+            $state.Pos++
+            $node = @{ Call = $token.ToLowerInvariant(); Args = $list }
+        }
+        else { throw "Uventet '$token' i uttrykket" }
+        while ($state.Pos -lt $tokens.Count -and $tokens[$state.Pos] -in '?[', '[') {
+            $state.Pos++
+            $key = & $parse
+            if ($tokens[$state.Pos++] -ne ']') { throw 'Mangler ] i uttrykket' }
+            $node = @{ Call = 'item'; Args = @($node, $key) }
+        }
+        return $node
+    }
+    $eval = $null
+    $eval = {
+        param($Node)
+        if (-not $Node.ContainsKey('Call')) { return $Node.Value }
+        # if() evaluates only the branch it returns
+        if ($Node.Call -eq 'if') {
+            if (& $eval $Node.Args[0]) { return (& $eval $Node.Args[1]) } else { return (& $eval $Node.Args[2]) }
+        }
+        $v = [object[]]::new($Node.Args.Count)
+        for ($i = 0; $i -lt $v.Count; $i++) { $v[$i] = & $eval $Node.Args[$i] }
+        switch ($Node.Call) {
+            'triggerbody' { return $Trigger }
+            'variables' { return $Variables[$v[0]] }
+            'item' { if ($null -eq $v[0]) { return $null } else { return $v[0][$v[1]] } }
+            'coalesce' { foreach ($x in $v) { if ($null -ne $x) { return $x } }; return $null }
+            'string' { return [string]$v[0] }
+            'empty' { return [string]::IsNullOrEmpty([string]$v[0]) }
+            'trim' { return ([string]$v[0]).Trim() }
+            'length' { return ([string]$v[0]).Length }
+            'greater' { return $v[0] -gt $v[1] }
+            'equals' { return $v[0] -ceq $v[1] }
+            'and' { return $v -notcontains $false }
+            'concat' { return $v -join '' }
+            'replace' { return ([string]$v[0]).Replace([string]$v[1], [string]$v[2]) }
+            'substring' { return ([string]$v[0]).Substring($v[1], $v[2]) }
+            'decodeuricomponent' { return [uri]::UnescapeDataString($v[0]) }
+            default { throw "Invoke-BpLogicAppExpression kjenner ikke funksjonen $($Node.Call)()" }
+        }
+    }
+    $tree = & $parse
+    if ($state.Pos -ne $tokens.Count) { throw "Uventet '$($tokens[$state.Pos])' etter uttrykket" }
+    return (& $eval $tree)
+}
+
 # ---------------------------------------------------------------------------
 # Test-Installation.ps1
 # ---------------------------------------------------------------------------
@@ -1230,7 +1298,7 @@ Export-ModuleMember -Function @(
     'Add-BpLedgerEntry', 'Get-BpLedger', 'Get-BpCleanupPlan', 'Format-BpCleanupPlan', 'Find-BpTestLeftovers', 'Invoke-BpTestCleanup',
     'Import-BpCatalog', 'Get-BpCaseId', 'Get-BpSetupErrors', 'Export-BpTestReport',
     'Get-BpSnapshot', 'Save-BpSnapshot', 'Read-BpSnapshot', 'Compare-BpSnapshot',
-    'Get-BpScriptText', 'Get-BpLogicAppActions',
+    'Get-BpScriptText', 'Get-BpLogicAppActions', 'Invoke-BpLogicAppExpression',
     'ConvertFrom-BpChecklist', 'Invoke-BpTestInstallation',
     'Connect-BpTestSite', 'Get-BpConnection', 'Connect-BpSpace', 'Invoke-BpGraph', 'Invoke-BpEntraGraph', 'Invoke-BpAzCli', 'Get-BpAzAccount', 'Get-BpAzToken', 'Invoke-BpArm',
     'Get-BpClassificationList', 'Set-BpClassificationList', 'Set-BpGroupSettingValue',

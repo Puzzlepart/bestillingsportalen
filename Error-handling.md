@@ -223,6 +223,10 @@ Når en forespørsel får status "Space Creation Failed":
 #### "The Teams template '...' is not in the Teams Templates list"
 - Malen bestillingen viser til, står ikke i `Teams Templates`. Legg malen inn igjen, eller bestill på nytt med en annen mal. Se [Teams Templates](Teams-templates.md).
 
+#### "Invalid value specified for property 'description' of resource 'Group'"
+- Gjelder 1.3.2 og eldre: beskrivelsen på bestillingen er tom eller over 1024 tegn. Skriv en beskrivelse på 1–1024 tegn i `Description`, og sett `Status` til `Submitted`. Da starter en ny godkjenningsrunde. Ikke bruk **Resubmit** på kjøringen i Azure Portal, for den bruker den gamle beskrivelsen.
+- Nyere versjoner bruker navnet på området når beskrivelsen er tom, og korter ned en beskrivelse som er for lang.
+
 #### "Failed to check if space exists"
 - Problem med tilkobling til SharePoint
 - Manglende app-roller på user-assigned managed identity (se [Datatilgang og sikkerhet](Data-access-security.md) for hele rollelista, og `AssignPermissionsToManagedIdentity.ps1` for reparasjon)
