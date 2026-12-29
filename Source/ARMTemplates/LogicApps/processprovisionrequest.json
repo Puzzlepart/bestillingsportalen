@@ -3384,9 +3384,26 @@
                                 ]
                             }
                         },
-                        "Initialize_Guests_variable": {
+                        "Initialize_GuestsNotInvited_variable": {
                             "runAfter": {
                                 "Initialize_TenantName_variable": [
+                                    "Succeeded"
+                                ]
+                            },
+                            "type": "InitializeVariable",
+                            "inputs": {
+                                "variables": [
+                                    {
+                                        "name": "GuestsNotInvited",
+                                        "type": "Array"
+                                    }
+                                ]
+                            },
+                            "description": "The guests Entra ID refused, with the reason. Goes into StatusReason."
+                        },
+                        "Initialize_Guests_variable": {
+                            "runAfter": {
+                                "Initialize_GuestsNotInvited_variable": [
                                     "Succeeded"
                                 ]
                             },
@@ -4030,104 +4047,148 @@
                                     "actions": {
                                         "Check_Guests_column_is_populated": {
                                             "actions": {
+                                                "Filter_guest_addresses": {
+                                                    "runAfter": {},
+                                                    "type": "Query",
+                                                    "description": "The form sends the guests as one text with semicolons between the addresses. ProcessGuests takes one address.",
+                                                    "inputs": {
+                                                        "from": "@split(triggerBody()?['Guests'], ';')",
+                                                        "where": "@not(empty(trim(item())))"
+                                                    }
+                                                },
                                                 "Loop_through_Guests_-_invite": {
-                                                    "foreach": "@body('Parse_Guests_JSON')",
+                                                    "foreach": "@body('Filter_guest_addresses')",
                                                     "actions": {
-                                                        "Append_guest_to_MembersGraph_variable": {
-                                                            "runAfter": {
-                                                                "Append_guest_to_Members_variable": [
-                                                                    "Succeeded"
-                                                                ]
-                                                            },
-                                                            "type": "AppendToArrayVariable",
-                                                            "inputs": {
-                                                                "name": "MembersGraph",
-                                                                "value": "https://graph.microsoft.com/v1.0/users/@{items('Loop_through_Guests_-_invite')['GuestId']}\n"
-                                                            }
-                                                        },
-                                                        "Append_guest_to_Members_variable": {
+                                                        "Process_Guests": {
                                                             "runAfter": {},
-                                                            "type": "AppendToArrayVariable",
+                                                            "type": "Workflow",
                                                             "inputs": {
-                                                                "name": "Members",
-                                                                "value": "@items('Loop_through_Guests_-_invite')['GuestEmail']"
-                                                            }
-                                                        },
-                                                        "Append_guests_to_Guests_variable": {
-                                                            "runAfter": {
-                                                                "Append_guest_to_MembersGraph_variable": [
-                                                                    "Succeeded"
-                                                                ]
-                                                            },
-                                                            "type": "AppendToArrayVariable",
-                                                            "inputs": {
-                                                                "name": "Guests",
-                                                                "value": {
-                                                                    "GuestEmail": "@{items('Loop_through_Guests_-_invite')['GuestEmail']}",
-                                                                    "InviteRedeemUrl": "@{items('Loop_through_Guests_-_invite')['InviteRedeemUrl']}"
+                                                                "body": {
+                                                                    "CompanyName": "@variables('CompanyName')",
+                                                                    "EmailAccentColor": "@variables('EmailAccentColor')",
+                                                                    "Guests": "@trim(items('Loop_through_Guests_-_invite'))",
+                                                                    "LogoPath": "@variables('LogoPath')",
+                                                                    "SiteTitle": "@triggerBody()?['Title']",
+                                                                    "SiteUrl": "@{if(or(equals(triggerBody()?['Teamify'],true),equals(triggerBody()?['SpaceTypeInternal'],'Microsoft Teams Team')),variables('TeamURL'),variables('EffectiveSiteURL'))}"
+                                                                },
+                                                                "host": {
+                                                                    "triggerName": "manual",
+                                                                    "workflow": {
+                                                                        "id": "[concat('/subscriptions/',parameters('subscriptionId'),'/resourceGroups/',parameters('resourceGroupName'),'/providers/Microsoft.Logic/workflows/ProcessGuests')]"
+                                                                    }
                                                                 }
                                                             }
-                                                        }
-                                                    },
-                                                    "runAfter": {
-                                                        "Parse_Guests_JSON": [
-                                                            "Succeeded"
-                                                        ]
-                                                    },
-                                                    "type": "Foreach"
-                                                },
-                                                "Parse_Guests_JSON": {
-                                                    "runAfter": {
-                                                        "Process_Guests": [
-                                                            "Succeeded"
-                                                        ]
-                                                    },
-                                                    "type": "ParseJson",
-                                                    "inputs": {
-                                                        "content": "@body('Process_Guests')",
-                                                        "schema": {
-                                                            "items": {
-                                                                "properties": {
-                                                                    "GuestEmail": {
-                                                                        "type": "string"
+                                                        },
+                                                        "Parse_Guests_JSON": {
+                                                            "runAfter": {
+                                                                "Process_Guests": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "type": "ParseJson",
+                                                            "inputs": {
+                                                                "content": "@body('Process_Guests')",
+                                                                "schema": {
+                                                                    "items": {
+                                                                        "properties": {
+                                                                            "GuestEmail": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "GuestId": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "InviteRedeemUrl": {
+                                                                                "type": "string"
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "GuestEmail",
+                                                                            "GuestId",
+                                                                            "InviteRedeemUrl"
+                                                                        ],
+                                                                        "type": "object"
                                                                     },
-                                                                    "GuestId": {
-                                                                        "type": "string"
+                                                                    "type": "array"
+                                                                }
+                                                            }
+                                                        },
+                                                        "Check_if_the_guest_has_an_account": {
+                                                            "actions": {
+                                                                "Append_guest_to_MembersGraph_variable": {
+                                                                    "runAfter": {
+                                                                        "Append_guest_to_Members_variable": [
+                                                                            "Succeeded"
+                                                                        ]
                                                                     },
-                                                                    "InviteRedeemUrl": {
-                                                                        "type": "string"
+                                                                    "type": "AppendToArrayVariable",
+                                                                    "inputs": {
+                                                                        "name": "MembersGraph",
+                                                                        "value": "https://graph.microsoft.com/v1.0/users/@{first(body('Parse_Guests_JSON'))?['GuestId']}\n"
                                                                     }
                                                                 },
-                                                                "required": [
-                                                                    "GuestEmail",
-                                                                    "GuestId",
-                                                                    "InviteRedeemUrl"
-                                                                ],
-                                                                "type": "object"
+                                                                "Append_guest_to_Members_variable": {
+                                                                    "runAfter": {},
+                                                                    "type": "AppendToArrayVariable",
+                                                                    "inputs": {
+                                                                        "name": "Members",
+                                                                        "value": "@first(body('Parse_Guests_JSON'))?['GuestEmail']"
+                                                                    }
+                                                                },
+                                                                "Append_guests_to_Guests_variable": {
+                                                                    "runAfter": {
+                                                                        "Append_guest_to_MembersGraph_variable": [
+                                                                            "Succeeded"
+                                                                        ]
+                                                                    },
+                                                                    "type": "AppendToArrayVariable",
+                                                                    "inputs": {
+                                                                        "name": "Guests",
+                                                                        "value": {
+                                                                            "GuestEmail": "@{first(body('Parse_Guests_JSON'))?['GuestEmail']}",
+                                                                            "GuestId": "@{first(body('Parse_Guests_JSON'))?['GuestId']}",
+                                                                            "InviteRedeemUrl": "@{first(body('Parse_Guests_JSON'))?['InviteRedeemUrl']}"
+                                                                        }
+                                                                    }
+                                                                }
                                                             },
-                                                            "type": "array"
+                                                            "runAfter": {
+                                                                "Parse_Guests_JSON": [
+                                                                    "Succeeded"
+                                                                ]
+                                                            },
+                                                            "else": {
+                                                                "actions": {
+                                                                    "Append_guest_to_GuestsNotInvited_variable": {
+                                                                        "runAfter": {},
+                                                                        "type": "AppendToArrayVariable",
+                                                                        "inputs": {
+                                                                            "name": "GuestsNotInvited",
+                                                                            "value": "@{trim(items('Loop_through_Guests_-_invite'))} (@{coalesce(first(body('Parse_Guests_JSON'))?['Error'], 'ProcessGuests returned no guest account')})"
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            "expression": {
+                                                                "equals": [
+                                                                    "@empty(first(body('Parse_Guests_JSON'))?['GuestId'])",
+                                                                    false
+                                                                ]
+                                                            },
+                                                            "type": "If",
+                                                            "description": "Without a GuestId, Entra ID refused the invitation. The order continues without the guest, and StatusReason gets the reason."
                                                         }
-                                                    }
-                                                },
-                                                "Process_Guests": {
-                                                    "runAfter": {},
-                                                    "type": "Workflow",
-                                                    "inputs": {
-                                                        "body": {
-                                                            "CompanyName": "@variables('CompanyName')",
-                                                            "EmailAccentColor": "@variables('EmailAccentColor')",
-                                                            "Guests": "@triggerBody()?['Guests']",
-                                                            "LogoPath": "@variables('LogoPath')",
-                                                            "SiteTitle": "@triggerBody()?['Title']",
-                                                            "SiteUrl": "@{if(or(equals(triggerBody()?['Teamify'],true),equals(triggerBody()?['SpaceTypeInternal'],'Microsoft Teams Team')),variables('TeamURL'),variables('EffectiveSiteURL'))}"
-                                                        },
-                                                        "host": {
-                                                            "triggerName": "manual",
-                                                            "workflow": {
-                                                                "id": "[concat('/subscriptions/',parameters('subscriptionId'),'/resourceGroups/',parameters('resourceGroupName'),'/providers/Microsoft.Logic/workflows/ProcessGuests')]"
-                                                            }
+                                                    },
+                                                    "runAfter": {
+                                                        "Filter_guest_addresses": [
+                                                            "Succeeded"
+                                                        ]
+                                                    },
+                                                    "runtimeConfiguration": {
+                                                        "concurrency": {
+                                                            "repetitions": 1
                                                         }
-                                                    }
+                                                    },
+                                                    "type": "Foreach"
                                                 }
                                             },
                                             "runAfter": {},
@@ -4145,49 +4206,31 @@
                                         },
                                         "Check_space_type_-_invite_guests": {
                                             "actions": {
-                                                "Check_Guests_JSON_is_not_null": {
+                                                "Loop_through_guests_with_an_account": {
+                                                    "foreach": "@variables('Guests')",
                                                     "actions": {
-                                                        "Loop_through_guests_in_Guests_JSON": {
-                                                            "foreach": "@body('Parse_Guests_JSON')",
-                                                            "actions": {
-                                                                "Add_guest_members_to_group": {
-                                                                    "runAfter": {},
-                                                                    "type": "Http",
-                                                                    "inputs": {
-                                                                        "authentication": {
-                                                                            "audience": "https://graph.microsoft.com",
-                                                                            "identity": "[variables('uamiId')]",
-                                                                            "type": "ManagedServiceIdentity"
-                                                                        },
-                                                                        "body": {
-                                                                            "@@odata.id": "https://graph.microsoft.com/v1.0/directoryObjects/@{items('Loop_through_guests_in_Guests_JSON')['GuestId']}"
-                                                                        },
-                                                                        "headers": {
-                                                                            "content-type": "application/json"
-                                                                        },
-                                                                        "method": "POST",
-                                                                        "uri": "@{variables('GraphURL')}/groups/@{body('Parse_Group_JSON')?['id']}/members/$ref"
-                                                                    }
-                                                                }
-                                                            },
+                                                        "Add_guest_members_to_group": {
                                                             "runAfter": {},
-                                                            "type": "Foreach"
+                                                            "type": "Http",
+                                                            "inputs": {
+                                                                "authentication": {
+                                                                    "audience": "https://graph.microsoft.com",
+                                                                    "identity": "[variables('uamiId')]",
+                                                                    "type": "ManagedServiceIdentity"
+                                                                },
+                                                                "body": {
+                                                                    "@@odata.id": "https://graph.microsoft.com/v1.0/directoryObjects/@{items('Loop_through_guests_with_an_account')['GuestId']}"
+                                                                },
+                                                                "headers": {
+                                                                    "content-type": "application/json"
+                                                                },
+                                                                "method": "POST",
+                                                                "uri": "@{variables('GraphURL')}/groups/@{body('Parse_Group_JSON')?['id']}/members/$ref"
+                                                            }
                                                         }
                                                     },
                                                     "runAfter": {},
-                                                    "expression": {
-                                                        "and": [
-                                                            {
-                                                                "not": {
-                                                                    "equals": [
-                                                                        "@body('Parse_Guests_JSON')",
-                                                                        "@null"
-                                                                    ]
-                                                                }
-                                                            }
-                                                        ]
-                                                    },
-                                                    "type": "If"
+                                                    "type": "Foreach"
                                                 }
                                             },
                                             "runAfter": {
@@ -6354,6 +6397,7 @@
                                     "Status": {
                                         "Value": "Space Created"
                                     },
+                                    "StatusReason": "@{if(empty(variables('GuestsNotInvited')), '', concat('The space was created, but these guests were not invited: ', join(variables('GuestsNotInvited'), '; '), ' Use the guest invitation web part on the site to invite them again.'))}",
                                     "Teamify": "@triggerBody()?['Teamify']",
                                     "TeamsURL": "@{if(or(equals(triggerBody()?['Teamify'], true),equals(triggerBody()?['SpaceTypeInternal'], 'Microsoft Teams Team')),variables('TeamURL'),'')}",
                                     "Title": "@triggerBody()?['Title']",

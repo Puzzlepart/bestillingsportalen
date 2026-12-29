@@ -31,7 +31,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | ConfidentialData | Yes/No | Indikerer om området skal inneholde konfidensielle data. |
 | ExternalSharingRequired | Yes/No | Indikerer om ekstern deling er påkrevd. |
 | ExternalSharingJustification | Note | Begrunnelse for ekstern deling. |
-| Guests | Note | Liste over gjestebrukere som skal inviteres (lagret som tekst). |
+| Guests | Note | Liste over gjestebrukere som skal inviteres (lagret som tekst, med semikolon mellom adressene). |
 | SiteURL | Hyperlink | URL til det opprettede SharePoint-området. |
 | SiteAlias | Text | Alias brukt i URL-en til området. |
 | TeamsURL | Hyperlink | URL til det opprettede Teams-teamet. |
@@ -68,7 +68,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | ExpirationDate | DateTime | Utløpsdato for området. |
 | Stage | Choice | Gjeldende steg i bestillingsflyten: `Requirements`, `Recommendation`, `Data Classification`, `Choose Template`, `Information`, `External Sharing`, `Join Hub`, `Review and Submit`, `Submitted`. |
 | Status | Choice | Status på bestillingen: `Not Submitted`, `Submitted`, `Pending Approval`, `Approved`, `Rejected`, `Space Creation`, `Space Created`, `Space Creation Failed`, `Space Already Exists`, `Team Requested`. |
-| StatusReason | Note | Begrunnelse/detaljer knyttet til statusen (f.eks. feilmelding ved `Space Creation Failed`). |
+| StatusReason | Note | Begrunnelse/detaljer knyttet til statusen (f.eks. feilmelding ved `Space Creation Failed`, eller gjester som ikke ble invitert ved `Space Created`). |
 | Comments | Note | Kommentar fra godkjenner eller administrator. |
 | RequestKey | Text | Unik nøkkel brukt for å identifisere bestillingen i integrasjoner. |
 | Metadata | Note | JSON-objekt som lagrer prosjektinformasjon og property bag-verdier. Struktur: `{ "projectProperties": [...], "propertyBagProps": [...] }`. |
@@ -96,6 +96,26 @@ Denne listen lagrer gjesteforespørsler opprettet via `InviteGuests`-webdelen. H
 | SPPermissionLevel | Choice | `Read`/`Contribute`/`Edit`/`Full Control` — tilgangsnivå når `SPGroupAction = CreateNew`. `Full Control` finnes bare for eldre elementer: `AddGuestToSite` avviser verdien. |
 
 Listen har elementnivåtillatelser: brukere med Bidra kan lese alle elementer, men bare endre og slette sine egne (`WriteSecurity=2`). Tillatelsene på listen avgjør ikke hvem som kan invitere gjester. `AddGuestToSite` leser hvert element og kontrollerer at den som opprettet det, eier området i `SiteUrl`. Se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden).
+
+### Guest Removals
+
+Denne listen er både kø og logg for fjerning av gjester. `InviteGuests`-webdelen oppretter ett element per fjerning, også når eieren prøver igjen. Logic Appen `ProcessGuestRemoval` starter runbooken `RemoveGuestFromSite` og skriver resultatet tilbake. Elementene slettes ikke automatisk. Listen har versjonering.
+
+| Kolonnenavn | Type | Beskrivelse |
+|---|---|---|
+| Title | Single line of text | E-postadressen til gjesten, eller UPN-en når adressen mangler. Må stemme med kontoen i `GuestUserId`, ellers avvises fjerningen. |
+| GuestUserId | Text | Brukernavnet (UPN) eller objekt-ID-en til gjesten i Entra ID. |
+| GuestName | Text | Navnet på gjesten. |
+| SiteUrl | Text | URL til området gjesten fjernes fra. |
+| SiteTitle | Text | Tittel på området. |
+| RemovalScope | Choice | Hva gjesten fjernes fra: `SPGroup` (én SharePoint-gruppe), `M365Group` (områdets Microsoft 365-gruppe), `Site` (hele området) eller `Account` (alle kjente områder, og kontoen slettes). |
+| SPGroupName | Text | Navnet på SharePoint-gruppen når `RemovalScope = SPGroup`. |
+| Status | Choice | `Pending` (under behandling), `Removed` (fjernet), `PartiallyRemoved` (noe gjenstår) eller `Failed` (avvist eller stoppet). |
+| ResultMessage | Note | Hva som skjedde, og hva som gjenstår. Vises i webdelen. |
+
+`Created By` viser hvem som ba om fjerningen, og `Created` når. Runbooken kontrollerer at den som opprettet elementet, eier området i `SiteUrl`. Se [Fjerning av gjester](./App-teknisk-referanse.md#fjerning-av-gjester).
+
+Listen har egne tillatelser. Sluttbrukerne har nivået **Legg til uten å endre**, så de ikke kan endre eller slette loggen. Se [Tillatelsene på Guest Removals](./Configuration-guide.md#tillatelsene-på-guest-removals).
 
 ### Provisioning Request Settings
 

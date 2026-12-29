@@ -6,7 +6,7 @@
     Static runs without a tenant: it reads the source and runs the scripts against fakes.
     CI runs it on every pull request.
 
-    Install and Provisioning run against a test tenant, from tests.local.psd1. Before
+    Install, Provisioning and Guests run against a test tenant, from tests.local.psd1. Before
     anything is changed the script:
     - stops unless PnP and the Azure CLI are signed in to the tenant, site and subscription
       in the configuration
@@ -17,14 +17,14 @@
     folder under reports/; at the end you get the list, and it is moved to a recycle bin only
     if you type 'ja'.
 
-    Provisioning always runs Install too: the snapshot before the run and the check after
+    Provisioning and Guests always run Install too: the snapshot before the run and the check after
     it are in Install.
 
 .PARAMETER Config
     The configuration for the test tenant. Default: tests.local.psd1 in this folder.
 
 .PARAMETER Tag
-    Static, Install and/or Provisioning. Default: Static.
+    Static, Install, Provisioning and/or Guests. Default: Static.
 
 .PARAMETER ExcludeTag
     Tags to leave out, for example Disruptive.
@@ -32,6 +32,13 @@
 .PARAMETER AllowTenantWide
     Also run the TenantWide cases, which change ClassificationList in Entra ID for the whole
     tenant for a few minutes.
+
+.PARAMETER AllowAccountDeletion
+    Also run the AccountDeletion cases in Guests, which ask Bestillingsportalen to delete the
+    accounts of the test guests. You must also type 'ja'.
+
+.PARAMETER Attended
+    Also run the Attended cases in Guests, which stop and ask you to do something.
 
 .PARAMETER RunId
     The run id (MMddHHmm). Default: now. With -Cleanup: the run to clean up.
@@ -61,9 +68,11 @@
 [CmdletBinding()]
 param(
     [string]$Config = (Join-Path $PSScriptRoot 'tests.local.psd1'),
-    [ValidateSet('Static', 'Install', 'Provisioning')][string[]]$Tag = @('Static'),
+    [ValidateSet('Static', 'Install', 'Provisioning', 'Guests')][string[]]$Tag = @('Static'),
     [string[]]$ExcludeTag = @(),
     [switch]$AllowTenantWide,
+    [switch]$AllowAccountDeletion,
+    [switch]$Attended,
     [ValidatePattern('^\d{8}$')][string]$RunId,
     [switch]$Cleanup,
     [string]$ReportRoot = (Join-Path $PSScriptRoot 'reports')
@@ -71,6 +80,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $kit = Join-Path $PSScriptRoot 'BP.TestKit.psm1'
+Import-Module (Join-Path $PSScriptRoot 'BP.GuestKit.psm1') -Force
 
 # Pester 5.5 or later 5.x: Pester 3, which comes with Windows, and Pester 6 run the tests differently
 $pester = Get-Module Pester -ListAvailable | Where-Object { $_.Version -ge [version]'5.5' -and $_.Version.Major -eq 5 } | Sort-Object Version -Descending | Select-Object -First 1
@@ -106,6 +116,10 @@ function New-PesterRun([string[]]$Path, [string[]]$Include, [string[]]$Exclude, 
 # The test tenant: configuration, PnP, Azure CLI, and the check that it is the right one
 function Connect-BpTestTenant {
     $config = Import-BpTestConfig -Path $Config
+    if ($Tag -contains 'Guests') {
+        $problems = @(Test-BpGuestConfig -Config $config)
+        if ($problems) { throw "Oppsettet kan ikke brukes til Guests:`n- $($problems -join "`n- ")" }
+    }
     if ($config.PnPModulePath) { Import-Module $config.PnPModulePath -DisableNameChecking }
     else { Import-Module PnP.PowerShell -MinimumVersion 3.2 -DisableNameChecking }
     if (-not (Get-Command az -ErrorAction SilentlyContinue)) { throw 'Azure CLI (az) mangler.' }
@@ -152,6 +166,8 @@ try {
         $include = @('Install') + @($tenantTags | Where-Object { $_ -ne 'Install' })
         $exclude = @($ExcludeTag)
         if (-not $AllowTenantWide) { $exclude += 'TenantWide' }
+        if (-not $AllowAccountDeletion) { $exclude += 'AccountDeletion' }
+        if (-not $Attended) { $exclude += 'Attended' }
         $run = Connect-BpTestTenant
         # Not $config: names in PowerShell ignore case, so $config is the [string]$Config parameter,
         # and the hashtable would turn into the text 'System.Collections.Hashtable'
@@ -174,8 +190,14 @@ try {
             if ((Read-Host 'Skriv ja for å ta dem med').Trim() -cne 'ja') { Write-Host 'Avbrutt. Ingenting er endret.' -ForegroundColor Yellow; exit 1 }
         }
 
+        if (@($cases | Where-Object { 'AccountDeletion' -in @($_.Tags) })) {
+            Write-Host "`nAccountDeletion-tilfellene ber Bestillingsportalen slette kontoene til testgjestene. $(if ($cfg.ExistingGuestAddress) { "Gjesten som fantes fra før, $($cfg.ExistingGuestAddress), skal bestå, men kan bli slettet hvis løsningen har en feil. Den kan gjenopprettes i 30 dager." })" -ForegroundColor Red
+            if ((Read-Host 'Skriv ja for å ta dem med').Trim() -cne 'ja') { Write-Host 'Avbrutt. Ingenting er endret.' -ForegroundColor Yellow; exit 1 }
+        }
+
         $paths = @(Join-Path $PSScriptRoot 'Install' 'Install.Tests.ps1')
         if ('Provisioning' -in $include) { $paths += Join-Path $PSScriptRoot 'Provisioning' 'Provisioning.Tests.ps1' }
+        if ('Guests' -in $include) { $paths += Join-Path $PSScriptRoot 'Guests' 'Guests.Tests.ps1' }
         $paths += Join-Path $PSScriptRoot 'Install' 'AfterRun.Tests.ps1'
 
         $tenant = $null
@@ -200,6 +222,7 @@ try {
         if ($tenant) {
             $tenant.Tests | ForEach-Object { $allTests.Add($_) }
             $failed += $tenant.FailedCount
+            Get-BpSetupErrors -Result $tenant | ForEach-Object { $notes.Add($_) }
         }
         $notes.Add("Tenant: $($cfg.TenantName). Opprettet: created.jsonl. Endringer: changes.json.")
 
