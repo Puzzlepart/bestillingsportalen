@@ -31,7 +31,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | ConfidentialData | Yes/No | Indikerer om området skal inneholde konfidensielle data. |
 | ExternalSharingRequired | Yes/No | Indikerer om ekstern deling er påkrevd. |
 | ExternalSharingJustification | Note | Begrunnelse for ekstern deling. |
-| Guests | Note | Liste over gjestebrukere som skal inviteres (lagret som tekst). |
+| Guests | Note | Liste over gjestebrukere som skal inviteres (lagret som tekst, med semikolon mellom adressene). |
 | SiteURL | Hyperlink | URL til det opprettede SharePoint-området. |
 | SiteAlias | Text | Alias brukt i URL-en til området. |
 | TeamsURL | Hyperlink | URL til det opprettede Teams-teamet. |
@@ -68,7 +68,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | ExpirationDate | DateTime | Utløpsdato for området. |
 | Stage | Choice | Gjeldende steg i bestillingsflyten: `Requirements`, `Recommendation`, `Data Classification`, `Choose Template`, `Information`, `External Sharing`, `Join Hub`, `Review and Submit`, `Submitted`. |
 | Status | Choice | Status på bestillingen: `Not Submitted`, `Submitted`, `Pending Approval`, `Approved`, `Rejected`, `Space Creation`, `Space Created`, `Space Creation Failed`, `Space Already Exists`, `Team Requested`. |
-| StatusReason | Note | Begrunnelse/detaljer knyttet til statusen (f.eks. feilmelding ved `Space Creation Failed`). |
+| StatusReason | Note | Begrunnelse/detaljer knyttet til statusen (f.eks. feilmelding ved `Space Creation Failed`, eller gjester som ikke ble invitert ved `Space Created`). |
 | Comments | Note | Kommentar fra godkjenner eller administrator. |
 | RequestKey | Text | Unik nøkkel brukt for å identifisere bestillingen i integrasjoner. |
 | Metadata | Note | JSON-objekt som lagrer prosjektinformasjon og property bag-verdier. Struktur: `{ "projectProperties": [...], "propertyBagProps": [...] }`. |

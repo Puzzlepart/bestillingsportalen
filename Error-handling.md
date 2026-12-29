@@ -24,7 +24,7 @@ Følgende steg har automatisk feilhåndtering:
 6. **Process_Team** - Oppsett av Team-innstillinger
 7. **Apply_Site_Template** - Anvendelse av nettstedmal
 8. **Set_external_sharing** - Konfigurasjon av ekstern deling
-9. **Invite_guests** - Invitasjon av gjestebrukere
+9. **Invite_guests** - Invitasjon av gjestebrukere. En gjest Entra ID avviser, stopper ikke bestillingen, se [Gjester som ikke blir invitert](#gjester-som-ikke-blir-invitert)
 10. **Store_expiration_date** - Lagring av utløpsdato
 11. **Configure_space** - Konfigurering via Azure Automation runbook
 
@@ -62,6 +62,20 @@ For `Configure_space` brukes ikke `result()` (det er en connector-action, ikke e
 ```
 Failed to configure space using runbook: An error occured: One or more configuration steps failed: ApplyTheme failed: ...
 ```
+
+### Gjester som ikke blir invitert
+
+`Invite_guests` kaller `ProcessGuests` én gang for hver adresse i feltet `Guests`. Kan ikke Entra ID invitere en gjest, fortsetter bestillingen uten gjesten:
+
+- `ProcessGuests` svarer uten `GuestId`, og med årsaken i `Error`.
+- `Invite_guests` legger adressen og årsaken i variabelen `GuestsNotInvited`. Gjesten blir ikke lagt til i gruppen. De andre gjestene behandles som vanlig.
+- `Update_status_to_Space_Created` setter `Space Created` og skriver gjestene og årsakene i `StatusReason`. Ble alle invitert, blir `StatusReason` tømt.
+
+```
+The space was created, but these guests were not invited: guest@example.com (<årsak fra Entra ID>) Use the guest invitation web part on the site to invite them again.
+```
+
+Dette gjelder alle feil på selve invitasjonen, også når tillatelsen mangler eller Graph ikke svarer. Andre feil i `Invite_guests` gir `Space Creation Failed`, for eksempel når `ProcessGuests` ikke svarer, eller når en gjest med konto ikke kan legges til i gruppen.
 
 ### Runbook-jobber som feiler med HTTP 200
 
