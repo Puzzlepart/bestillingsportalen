@@ -13,7 +13,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
 | Title | Single line of text | Tittel på bestillingen (vises som navn på samarbeidsområdet). |
-| Description | Note | Beskrivelse av bestillingen. |
+| Description | Note | Beskrivelse av bestillingen. Grupper, team og Viva Engage-fellesskap får høyst 1024 tegn av den, og navnet på området når den er tom. |
 | BusinessJustification | Note | Forretningsmessig begrunnelse for hvorfor området trengs. |
 | AdditionalInfo | Note | Ekstra informasjon som brukeren oppgir i bestillingen. |
 | Requirements | Note | Kravene brukeren har valgt i anbefalingssteget. |

@@ -362,6 +362,24 @@
             Guards   = @('F10', '#100')
         }
         @{
+            Id       = 'STAT-DESC-01'
+            Level    = 'Static'
+            Title    = 'Beskrivelsen til Microsoft 365 er alltid 1-1024 tegn'
+            Changes  = 'Ingenting'
+            Expected = 'Compose_space_description gir navnet på området når beskrivelsen er tom eller bare har mellomrom, korter ned en beskrivelse over 1024 tegn og endrer ikke andre beskrivelser.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#138')
+        }
+        @{
+            Id       = 'STAT-DESC-02'
+            Level    = 'Static'
+            Title    = 'Gruppe, team og fellesskap bruker den gyldige beskrivelsen'
+            Changes  = 'Ingenting'
+            Expected = 'Gruppen, det klonede teamet og Viva Engage-fellesskapet får beskrivelsen fra Compose_space_description, som kjører før Check_space_type.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#138')
+        }
+        @{
             Id       = 'STAT-USER-01'
             Level    = 'Static'
             Title    = 'Eiere og medlemmer slås opp på påloggingsnavnet'

@@ -256,6 +256,7 @@ declare interface IProvisionWebPartsStrings {
     MemberFieldLabel: string
     MemberFieldDescription: string
     DuplicateOwnerMemberMessage: string
+    DescriptionTooLongMessage: string
     MinimumOwnersMessage: string
     RequestedByFieldLabel: string
     RequestedByFieldDescription: string

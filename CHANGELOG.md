@@ -2,6 +2,15 @@
 
 Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/releases) for høydepunkter og mer detaljert endringslogg for siste hovedversjon.
 
+## Ikke utgitt
+
+### Feilrettinger
+
+- **Bestillingen feilet når beskrivelsen var tom eller for lang**: Microsoft 365 godtar bare beskrivelser på 1–1024 tegn. `ProcessProvisionRequest` sendte beskrivelsen videre uten å sjekke lengden, og bestillingen stoppet med «Invalid value specified for property 'description' of resource 'Group'». Det gjaldt grupper, team og Viva Engage-fellesskap.
+  - **Tom beskrivelse:** Området får navnet sitt som beskrivelse. Det skjer for eksempel når feltet er skjult i webdelen, eller når bestillingen er lagt rett i listen.
+  - **Over 1024 tegn:** Beskrivelsen kortes ned og avsluttes med «...». Hele teksten står fortsatt i `Description` på bestillingen.
+  - **Skjemaet** viser en feilmelding når beskrivelsen er over 1024 tegn, og bestillingen kan ikke sendes før den er kortet ned. Grensen gjelder alle områdetyper.
+
 ## 1.3.2 - 28.12.2026
 
 ### Viktig før oppgradering
