@@ -41,4 +41,15 @@ describe('createGroupLabels', () => {
     expect(getLabel('Nytt bygg – Drift').label).toBe('Nytt bygg – Drift')
     expect(getLabel('Drift').label).toBe('Drift')
   })
+
+  it('keeps the full title of a deleted group that looks like another one', () => {
+    const drift = createGroupLabels([{ Title: 'Drift' }], SITE)
+    expect(drift('Nytt bygg – Drift').label).toBe('Nytt bygg – Drift')
+  })
+
+  it('keeps every full title while the groups are not read', () => {
+    const unread = createGroupLabels(undefined, SITE)
+    expect(unread('Nytt bygg – Drift')).toEqual({ label: 'Nytt bygg – Drift' })
+    expect(unread('Drift')).toEqual({ label: 'Drift' })
+  })
 })

@@ -52,6 +52,7 @@
 }
 
 .gridContainer {
+  position: relative;
   min-width: 0;
   // The grid stands in a dialog or in the web part, so it follows the width of
   // its container and not of the window.
@@ -93,8 +94,24 @@
 // Narrow: each invitation becomes a card, with the radio button to the left.
 @container (max-width: 800px) {
   .grid {
-    .header {
-      display: none;
+    // Still there for screen readers, and shown when the keyboard reaches it, so
+    // the headings and the sorting can be used.
+    .header:not(:focus-within) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .header:focus-within > [role='row'] {
+      flex-wrap: wrap;
+
+      > [role='columnheader'] {
+        flex: none;
+        width: auto;
+      }
     }
 
     .row {

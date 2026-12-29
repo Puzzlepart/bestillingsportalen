@@ -14,29 +14,32 @@ export type GetGroupLabel = (title: string) => IGroupLabel
 /**
  * How to show the groups of a site, by title: without «<site title> – », and with
  * the icon of a party. The same names as in the group picker. A group that is not
- * in `groups`, for example a deleted one, only loses the prefix. Two groups that
- * would look the same keep their full titles, so the owner never removes a guest
- * from the wrong one.
+ * in `groups`, for example a deleted one, only loses the prefix. A group that would
+ * look like another one keeps its full title, so the owner never removes a guest
+ * from the wrong one. That cannot be known without `groups`, so then every group
+ * keeps its full title.
  */
 export const createGroupLabels = (
-  groups: { Title: string; Description?: string }[],
+  groups: { Title: string; Description?: string }[] | undefined,
   siteTitle: string
 ): GetGroupLabel => {
+  if (!groups) return (title) => ({ label: title })
   const prefix = siteTitle ? resolveGroupPrefix(DEFAULT_GROUP_PREFIX, siteTitle) : ''
   const shortName = (title: string): string => stripGroupPrefix(title, prefix)
-  const byTitle = new Map<string, { Title: string; Description?: string }>()
-  const uses = new Map<string, number>()
+  const descriptions = new Map<string, string | undefined>()
+  const titlesByShortName = new Map<string, string[]>()
   for (const group of groups) {
-    byTitle.set(group.Title.toLowerCase(), group)
-    const key = shortName(group.Title).toLowerCase()
-    uses.set(key, (uses.get(key) || 0) + 1)
+    const title = group.Title.toLowerCase()
+    const short = shortName(title)
+    descriptions.set(title, group.Description)
+    titlesByShortName.set(short, [...(titlesByShortName.get(short) || []), title])
   }
   return (title) => {
-    const description = byTitle.get(title.toLowerCase())?.Description
-    const short = shortName(title)
-    const name = (uses.get(short.toLowerCase()) || 0) > 1 ? title : short
+    const key = title.toLowerCase()
+    const description = descriptions.get(key)
+    const isAmbiguous = (titlesByShortName.get(shortName(key)) || []).some((t) => t !== key)
     return {
-      label: withPartyIcon(parsePartyIcon(description), name),
+      label: withPartyIcon(parsePartyIcon(description), isAmbiguous ? title : shortName(title)),
       partyType: parsePartyType(description)
     }
   }

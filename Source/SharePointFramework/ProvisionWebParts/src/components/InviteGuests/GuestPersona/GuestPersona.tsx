@@ -27,9 +27,9 @@ export const GuestPersona: React.FC<IGuestPersonInput> = (guest) => {
       open={open}
       onOpenChange={(e, data) => {
         // A tap first counts as hovering, which opens the card. The click that
-        // follows must not close it again.
+        // follows must not close it again, only pin it. The next click closes it.
         const isTriggerClick = e.type === 'click' && !!trigger.current?.contains(e.target as Node)
-        const isOpen = isTriggerClick || data.open
+        const isOpen = isTriggerClick ? !isPinned : data.open
         setOpen(isOpen)
         setIsPinned(isOpen && (isTriggerClick || isPinned))
       }}>

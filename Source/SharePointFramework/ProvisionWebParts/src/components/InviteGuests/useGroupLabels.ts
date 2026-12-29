@@ -11,14 +11,14 @@ interface IUseGroupLabelsArgs {
   requests: unknown
 }
 
-/** Until the groups are read, or if they cannot be, the names only lose the prefix. */
+/** Until the groups are read, or if they cannot be, the names are the full titles. */
 export function useGroupLabels({
   siteService,
   siteTitle,
   enabled,
   requests
 }: IUseGroupLabelsArgs): GetGroupLabel {
-  const [groups, setGroups] = React.useState<{ Title: string; Description?: string }[]>([])
+  const [groups, setGroups] = React.useState<{ Title: string; Description?: string }[]>()
   React.useEffect(() => {
     if (!enabled) return undefined
     let cancelled = false
