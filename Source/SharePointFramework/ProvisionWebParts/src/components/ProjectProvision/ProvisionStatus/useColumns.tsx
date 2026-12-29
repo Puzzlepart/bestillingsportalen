@@ -159,9 +159,13 @@ export const useColumns = (toast: any): TableColumnDefinition<IRequestItem>[] =>
           </Tag>
         )
 
-        // The flow writes why provisioning failed to StatusReason - surface it
-        // so the requester doesn't have to ask an admin to open the run history.
-        const showReason = request.status === Status.SpaceCreationFailed && request.statusReason
+        // The flow writes to StatusReason why provisioning failed, or which guests
+        // were not invited to a space that was created - surface it so the requester
+        // doesn't have to ask an admin to open the run history.
+        const showReason =
+          (request.status === Status.SpaceCreationFailed ||
+            request.status === Status.SpaceCreated) &&
+          request.statusReason
 
         return (
           <TableCellLayout>

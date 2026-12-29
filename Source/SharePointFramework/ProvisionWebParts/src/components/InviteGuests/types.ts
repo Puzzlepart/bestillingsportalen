@@ -1,5 +1,11 @@
 import type { ServiceScope } from '@microsoft/sp-core-library'
-import type { GraphService, GuestRequestService, SiteService } from '../../services'
+import type {
+  GraphService,
+  GuestAccessService,
+  GuestRemovalService,
+  GuestRequestService,
+  SiteService
+} from '../../services'
 import type {
   FeatureToggleMode,
   IGuestInput,
@@ -47,11 +53,15 @@ export interface IInviteGuestsProps {
   allowedSpGroups: string
   /** Fixed roles shown first in the group picker, e.g. «Ekstern prosjektleder». */
   fixedRoleGroups: string
+  /** Shows «Gjester med tilgang», when the organisation has turned removal on. */
+  showGuestAccess: boolean
   siteUrl: string
   siteTitle: string
   service: GuestRequestService
   siteService: SiteService
   graphService: GraphService
+  guestAccessService: GuestAccessService
+  guestRemovalService: GuestRemovalService
   themeProvider: ServiceScope
 }
 
@@ -91,6 +101,8 @@ export interface IInviteGuestsContext {
   service: GuestRequestService
   siteService: SiteService
   graphService: GraphService
+  guestAccessService: GuestAccessService
+  guestRemovalService: GuestRemovalService
   requests: IGuestRequest[]
   loading: boolean
   error: string | undefined

@@ -56,6 +56,9 @@ export interface IGuestRequest {
     Title: string
     EMail?: string
   }
+  /** Who wrote the item first and last. Ids on the site of the list. */
+  Author?: { Id: number }
+  Editor?: { Id: number }
   Created: string
   Modified: string
 }
@@ -73,6 +76,7 @@ export interface INewGuestRequest {
   SPGroupName?: string
   SPPermissionLevel?: SPPermissionLevel
   RequestedById?: number
+  GuestId?: string
 }
 
 export interface IGuestInput {
