@@ -167,6 +167,7 @@ if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
 # from AssignPermissionsToManagedIdentity.ps1, see GetExpectedAppRoles.
 # ---------------------------------------------------------------------------
 $requestSettingsListName = "Provisioning Request Settings"
+$provisioningTypesListName = "Provisioning Types"
 $expectedLists = @(
     "Provisioning Requests",
     $requestSettingsListName,
@@ -175,7 +176,8 @@ $expectedLists = @(
     "Hub Sites",
     "Teams Templates",
     "IP Labels",
-    "Guest Requests"
+    "Guest Requests",
+    "Guest Removals"
 )
 $installedVersionSettingName = "InstalledVersion"
 $installedDateSettingName = "InstalledDate"
@@ -202,7 +204,7 @@ $runtimeEnvironmentName = "bestillingsportalen-ps74" # Keep in sync with runbook
 $uamiName = "bestillingsportalen-uami" # Overridden by the uamiName parameter in the parameter file if present
 # The runbooks DeployLocalRunbooks publishes from Source/Runbooks/. CustomerSpecific is
 # created once and customer-owned, so it is checked separately.
-$repoRunbooks = @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'CreateGroupWithLanguage')
+$repoRunbooks = @('ConfigureSpace', 'GetSiteTemplates', 'AddGuestToSite', 'RemoveGuestFromSite', 'CreateGroupWithLanguage')
 $customerRunbook = 'CustomerSpecific'
 # The four delegated connections (authorised as the service account) and the managed
 # identity connection to Azure Automation - all from apiconnections.json
@@ -210,7 +212,7 @@ $delegatedConnections = @('bestillingsportalen-o365', 'bestillingsportalen-o365u
 $automationConnection = 'bestillingsportalen-automation'
 # The logic apps DeployARMTemplates deploys. The support ones are run once by hand after
 # the installation (Configuration-guide.md Steg 3) - never having run is worth a warning.
-$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessApprovalRequest', 'SyncGroupSettings', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
+$expectedLogicApps = @('ProcessGuests', 'CheckSiteExists', 'ProcessProvisionRequest', 'ProcessGuestRequest', 'ProcessGuestRemoval', 'ProcessApprovalRequest', 'SyncGroupSettings', 'GetSiteTemplates', 'GetHubSites', 'SyncLabels', 'GetTeamsTemplates')
 $supportLogicApps = @('GetHubSites', 'GetSiteTemplates', 'GetTeamsTemplates', 'SyncGroupSettings', 'SyncLabels')
 
 $graphAppId = '00000003-0000-0000-c000-000000000000'
@@ -500,6 +502,53 @@ function CheckGuestRequestsItemSecurity {
     RecordCheck -Name $name -Status OK -Detail "Users edit only their own requests"
 }
 
+# Guest Removals is the log of removed guests: users add items, but do not change or delete
+# them - deploy.ps1 EnsureGuestRemovalsPermissions. The site's owners and members, the service
+# account and the portal's administrators (Design or Full Control on the list) can.
+function CheckGuestRemovalsPermissions {
+    $name = "SharePoint: Guest Removals permissions"
+    if (-not (RequireSiteConnection $name)) { return }
+    $list = Get-PnPList -Identity "Guest Removals" -Includes HasUniqueRoleAssignments -Connection $script:siteConnection -ErrorAction Stop
+    if ($null -eq $list) {
+        RecordCheck -Name $name -Status SKIPPED -Detail "The list does not exist"
+        return
+    }
+    $fix = "Run deploy.ps1 -Upgrade, or give the users the level 'Legg til uten å endre' (Read plus Add Items) on Guest Removals instead of the level they have."
+    if (-not $list.HasUniqueRoleAssignments) {
+        RecordCheck -Name $name -Status MISSING -Detail "The list inherits the site's permissions, so the people who order cannot remove guests, or can change the log" -Fix $fix
+        return
+    }
+    $siteGroupIds = @((Get-PnPGroup -AssociatedOwnerGroup -Connection $script:siteConnection -ErrorAction Stop).Id, (Get-PnPGroup -AssociatedMemberGroup -Connection $script:siteConnection -ErrorAction Stop).Id)
+    $requesters = @($frontPage.Languages.Values | ForEach-Object { "$($_.RequestersGroup)" })
+    $canChange = @()
+    $requestersCanAdd = $false
+    # Get-PnPProperty returns the collection as one object: foreach enumerates it, @() would not
+    $assignments = Get-PnPProperty -ClientObject $list -Property RoleAssignments -Connection $script:siteConnection
+    foreach ($assignment in $assignments) {
+        Get-PnPProperty -ClientObject $assignment -Property Member, RoleDefinitionBindings -Connection $script:siteConnection | Out-Null
+        $member = $assignment.Member
+        if ($siteGroupIds -contains $member.Id) { continue }
+        if ((IsValidParam $parameters.serviceAccountUPN) -and ("$($member.LoginName)" -split '\|')[-1] -eq $parameters.serviceAccountUPN.Value) { continue }
+        $isRequesters = $requesters -contains "$($member.Title)"
+        $roles = @($assignment.RoleDefinitionBindings)
+        if ($isRequesters -and @($roles | Where-Object { $_.BasePermissions.Has('AddListItems') }).Count -gt 0) { $requestersCanAdd = $true }
+        $changing = @($roles | Where-Object {
+                ($_.BasePermissions.Has('EditListItems') -or $_.BasePermissions.Has('DeleteListItems')) -and
+                ($isRequesters -or "$($_.RoleTypeKind)" -eq 'Editor' -or -not $_.BasePermissions.Has('ManageLists'))
+            })
+        if ($changing.Count -gt 0) { $canChange += "'$($member.Title)' ($(@($changing | ForEach-Object { $_.Name }) -join ', '))" }
+    }
+    if ($canChange.Count -gt 0) {
+        RecordCheck -Name $name -Status MISSING -Detail "Can change or delete items in the log of removed guests: $($canChange -join ', ')" -Fix $fix
+        return
+    }
+    if (-not $requestersCanAdd) {
+        RecordCheck -Name $name -Status WARNING -Detail "No group named $($requesters -join ' or ') can add items, so the people who order cannot remove guests" -Fix "Give the group the level 'Legg til uten å endre' on Guest Removals - or ignore this if the users get the level in another way."
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "Users add items, but do not change or delete them"
+}
+
 # CAML for a single settings row by Title, as deploy.ps1's SettingQuery
 function SettingQuery([string]$Title) {
     return "<View><Query><Where><Eq><FieldRef Name='Title'/><Value Type='Text'>$Title</Value></Eq></Where></Query><RowLimit>1</RowLimit></View>"
@@ -591,9 +640,24 @@ function CheckDefaultTeamSettings {
     RecordCheck -Name $name -Status OK -Detail "Set: $(if ($known.Count) { $known -join ', ' } else { 'empty object - Teams defaults' })"
 }
 
+# The types with their own approval channel settings, as ProcessApprovalRequest reads them
+function ReadTypeChannels {
+    Get-PnPListItem -List $provisioningTypesListName -PageSize 500 -Connection $script:siteConnection -ErrorAction Stop |
+        Where-Object { $null -ne $_ } |
+        ForEach-Object {
+            [pscustomobject]@{
+                Title   = "$($_.FieldValues['Title'])".Trim()
+                Allowed = $_.FieldValues['Allowed'] -eq $true
+                Channel = "$($_.FieldValues['TeamsChannelID'])".Trim()
+                Team    = "$($_.FieldValues['TeamsTeamID'])".Trim()
+            }
+        }
+}
+
 # Who ProcessApprovalRequest sends the approval to, read the way the logic app reads it:
 # - EnableAutoApproval on (anything but empty and 'false'): nobody, the request is approved
-# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel
+# - PostToTeams 'true' AND TeamsTeamID AND TeamsChannelID: a card in that Teams channel.
+#   A type with its own channel does not need them, see CheckTypeApprovalChannels
 # - otherwise an approval email to ApproverEmail
 # An email without a recipient fails at once, and the request gets status Not Submitted
 # (Approval-flow.md) - so catch it here, before the first order.
@@ -615,6 +679,19 @@ function CheckApprover {
         RecordCheck -Name $name -Status OK -Detail "Teams card in the channel in TeamsChannelID - the service account must be a member of the team"
         return
     }
+    # Without the default channel, the types that can be ordered and have no channel and team
+    # of their own go by email
+    $who = "every order"
+    if ($postToTeams) {
+        $types = @(ReadTypeChannels | Where-Object Allowed)
+        $hasDefaultTeam = $teamsMissing -notcontains 'TeamsTeamID'
+        $byEmail = @($types | Where-Object { -not $_.Channel -or -not ($_.Team -or $hasDefaultTeam) })
+        if ($types.Count -gt 0 -and $byEmail.Count -eq 0) {
+            RecordCheck -Name $name -Status OK -Detail "Teams card - every type that can be ordered has its own channel"
+            return
+        }
+        if ($byEmail.Count -lt $types.Count) { $who = "every order of type $($byEmail.Title -join ', ')" }
+    }
     $teamsText = if ($postToTeams) { "PostToTeams is on, but $($teamsMissing -join ' and ') $(if ($teamsMissing.Count -gt 1) { 'are' } else { 'is' }) empty, so approvals go by email" } else { "PostToTeams is off" }
     $teamsFix = "Set $($teamsMissing -join ' and ') $where, or set PostToTeams to false to use the approval email on purpose."
 
@@ -628,7 +705,57 @@ function CheckApprover {
         return
     }
     $fix = "Set ApproverEmail (a user or a Microsoft 365 group) $where - or set up the Teams card (PostToTeams, TeamsTeamID, TeamsChannelID), or turn on EnableAutoApproval."
-    RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - every order gets status Not Submitted" -Fix $fix
+    RecordCheck -Name $name -Status MISSING -Detail "No approver: EnableAutoApproval is off, $teamsText and ApproverEmail is empty - $who gets status Not Submitted" -Fix $fix
+}
+
+# A type can have its own channel for the approval card. ProcessApprovalRequest reads it from
+# the type before the settings: the channel from 'Teams Channel ID', and the team from
+# 'Teams Team ID' when it is set, else from TeamsTeamID. A team without a channel is not used.
+function CheckTypeApprovalChannels {
+    $name = "SharePoint: approval channels per type"
+    if (-not (RequireSiteConnection $name)) { return }
+    $guide = "(Configuration-guide.md, Steg 1)"
+    $defaultTeam = ReadSetting 'TeamsTeamID'
+    $own = @()
+    $withoutChannel = @()
+    $withoutTeam = @()
+    foreach ($type in @(ReadTypeChannels)) {
+        $title = $type.Title
+        $channel = $type.Channel
+        $team = $type.Team
+        if (-not $channel) {
+            if ($team) { $withoutChannel += $title }
+            continue
+        }
+        $own += "$title ($(if ($team) { "own team" } else { "the team in TeamsTeamID" }), channel $channel)"
+        if (-not $team -and -not $defaultTeam) { $withoutTeam += $title }
+    }
+    if ($own.Count -eq 0 -and $withoutChannel.Count -eq 0) {
+        RecordCheck -Name $name -Status OK -Detail "No type has its own channel - all types use the approver in '$requestSettingsListName'"
+        return
+    }
+
+    $problems = @()
+    $fixes = @()
+    # The logic app reads PostToTeams with bool(): 'true' in any casing is on
+    if ((ReadSetting 'PostToTeams') -ne 'true') {
+        $problems += "PostToTeams is off, so the channels on the types are not used"
+        $fixes += "Set PostToTeams to true in '$requestSettingsListName', or clear the channels on the types."
+    }
+    if ($withoutChannel.Count -gt 0) {
+        $problems += "Teams Team ID without Teams Channel ID is not used: $($withoutChannel -join ', ')"
+        $fixes += "Set Teams Channel ID on the types, or clear Teams Team ID."
+    }
+    if ($withoutTeam.Count -gt 0) {
+        $problems += "No team for the channel, so approvals go by email: $($withoutTeam -join ', ')"
+        $fixes += "Set Teams Team ID on the types, or TeamsTeamID in '$requestSettingsListName'."
+    }
+    $ownText = if ($own.Count -gt 0) { "Own channel: $($own -join ', ')" } else { "No type has its own channel" }
+    if ($problems.Count -gt 0) {
+        RecordCheck -Name $name -Status WARNING -Detail "$($problems -join '. '). $ownText" -Fix "$($fixes -join ' ') $guide"
+        return
+    }
+    RecordCheck -Name $name -Status OK -Detail "$ownText - the service account must be a member of the teams"
 }
 
 # A comma-separated list of classes, as SiteClassifications and ClassificationList hold
@@ -1759,7 +1886,6 @@ function InvokeScheduledLogicApps {
 # -TestProvision: order a space through the requests list, follow it, delete it
 # ---------------------------------------------------------------------------
 $requestsListName = "Provisioning Requests"
-$provisioningTypesListName = "Provisioning Types"
 $finalRequestStates = @('Space Created', 'Space Creation Failed', 'Space Already Exists', 'Rejected')
 # Before ProcessProvisionRequest has picked the request up - the approval states
 $unapprovedRequestStates = @('Not Submitted', 'Submitted', 'Pending Approval')
@@ -2197,9 +2323,11 @@ try {
         ConnectRequestsSite
         RunCheck "SharePoint: lists" { CheckLists }
         RunCheck "SharePoint: Guest Requests item-level permissions" { CheckGuestRequestsItemSecurity }
+        RunCheck "SharePoint: Guest Removals permissions" { CheckGuestRemovalsPermissions }
         RunCheck "SharePoint: installed version" { CheckInstalledVersion }
         RunCheck "SharePoint: $defaultTeamSettingsName" { CheckDefaultTeamSettings }
         RunCheck "SharePoint: approver" { CheckApprover }
+        RunCheck "SharePoint: approval channels per type" { CheckTypeApprovalChannels }
         RunCheck "SharePoint: classification" { CheckSiteClassification }
         RunCheck "SharePoint: removed in 1.3.0" { CheckRemovedIn130 }
         RunCheck "SharePoint: front page" { CheckFrontPage }

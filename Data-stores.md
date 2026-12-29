@@ -13,7 +13,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | Kolonnenavn | Type | Beskrivelse |
 |---|---|---|
 | Title | Single line of text | Tittel på bestillingen (vises som navn på samarbeidsområdet). |
-| Description | Note | Beskrivelse av bestillingen. |
+| Description | Note | Beskrivelse av bestillingen. Grupper, team og Viva Engage-fellesskap får høyst 1024 tegn av den, og navnet på området når den er tom. |
 | BusinessJustification | Note | Forretningsmessig begrunnelse for hvorfor området trengs. |
 | AdditionalInfo | Note | Ekstra informasjon som brukeren oppgir i bestillingen. |
 | Requirements | Note | Kravene brukeren har valgt i anbefalingssteget. |
@@ -31,7 +31,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | ConfidentialData | Yes/No | Indikerer om området skal inneholde konfidensielle data. |
 | ExternalSharingRequired | Yes/No | Indikerer om ekstern deling er påkrevd. |
 | ExternalSharingJustification | Note | Begrunnelse for ekstern deling. |
-| Guests | Note | Liste over gjestebrukere som skal inviteres (lagret som tekst). |
+| Guests | Note | Liste over gjestebrukere som skal inviteres (lagret som tekst, med semikolon mellom adressene). |
 | SiteURL | Hyperlink | URL til det opprettede SharePoint-området. |
 | SiteAlias | Text | Alias brukt i URL-en til området. |
 | TeamsURL | Hyperlink | URL til det opprettede Teams-teamet. |
@@ -42,7 +42,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | SiteTemplateStore | Text | Store-verdi for Site Template (skjult). |
 | TeamsTemplate | Text | Internt referanse-ID til valgt Teams-mal. |
 | TeamsTemplateTitle | Text | Tittel på valgt Teams-mal. |
-| TeamsChannelID | Text | ID til Teams-kanalen (brukes for intern kanal-funksjonalitet). |
+| TeamsChannelID | Text | Brukes ikke. Kanalen for godkjenning settes på typen i `Provisioning Types` eller i `Provisioning Request Settings`. |
 | AdminCenterTemplate | Yes/No | Indikerer om den valgte Teams-malen er en Admin Center-mal. |
 | ApplyPnPTemplate | Yes/No | Indikerer om en PnP-provisjoneringsmal skal anvendes. |
 | PnPTemplateURL | Hyperlink | URL til PnP-malen som skal anvendes. |
@@ -68,7 +68,7 @@ Listen har innholdsgodkjenning og elementnivåtillatelser (lese alle, redigere e
 | ExpirationDate | DateTime | Utløpsdato for området. |
 | Stage | Choice | Gjeldende steg i bestillingsflyten: `Requirements`, `Recommendation`, `Data Classification`, `Choose Template`, `Information`, `External Sharing`, `Join Hub`, `Review and Submit`, `Submitted`. |
 | Status | Choice | Status på bestillingen: `Not Submitted`, `Submitted`, `Pending Approval`, `Approved`, `Rejected`, `Space Creation`, `Space Created`, `Space Creation Failed`, `Space Already Exists`, `Team Requested`. |
-| StatusReason | Note | Begrunnelse/detaljer knyttet til statusen (f.eks. feilmelding ved `Space Creation Failed`). |
+| StatusReason | Note | Begrunnelse/detaljer knyttet til statusen (f.eks. feilmelding ved `Space Creation Failed`, eller gjester som ikke ble invitert ved `Space Created`). |
 | Comments | Note | Kommentar fra godkjenner eller administrator. |
 | RequestKey | Text | Unik nøkkel brukt for å identifisere bestillingen i integrasjoner. |
 | Metadata | Note | JSON-objekt som lagrer prosjektinformasjon og property bag-verdier. Struktur: `{ "projectProperties": [...], "propertyBagProps": [...] }`. |
@@ -97,6 +97,26 @@ Denne listen lagrer gjesteforespørsler opprettet via `InviteGuests`-webdelen. H
 
 Listen har elementnivåtillatelser: brukere med Bidra kan lese alle elementer, men bare endre og slette sine egne (`WriteSecurity=2`). Tillatelsene på listen avgjør ikke hvem som kan invitere gjester. `AddGuestToSite` leser hvert element og kontrollerer at den som opprettet det, eier området i `SiteUrl`. Se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden).
 
+### Guest Removals
+
+Denne listen er både kø og logg for fjerning av gjester. `InviteGuests`-webdelen oppretter ett element per fjerning, også når eieren prøver igjen. Logic Appen `ProcessGuestRemoval` starter runbooken `RemoveGuestFromSite` og skriver resultatet tilbake. Elementene slettes ikke automatisk. Listen har versjonering.
+
+| Kolonnenavn | Type | Beskrivelse |
+|---|---|---|
+| Title | Single line of text | E-postadressen til gjesten, eller UPN-en når adressen mangler. Må stemme med kontoen i `GuestUserId`, ellers avvises fjerningen. |
+| GuestUserId | Text | Brukernavnet (UPN) eller objekt-ID-en til gjesten i Entra ID. |
+| GuestName | Text | Navnet på gjesten. |
+| SiteUrl | Text | URL til området gjesten fjernes fra. |
+| SiteTitle | Text | Tittel på området. |
+| RemovalScope | Choice | Hva gjesten fjernes fra: `SPGroup` (én SharePoint-gruppe), `M365Group` (områdets Microsoft 365-gruppe), `Site` (hele området) eller `Account` (alle kjente områder, og kontoen slettes). |
+| SPGroupName | Text | Navnet på SharePoint-gruppen når `RemovalScope = SPGroup`. |
+| Status | Choice | `Pending` (under behandling), `Removed` (fjernet), `PartiallyRemoved` (noe gjenstår) eller `Failed` (avvist eller stoppet). |
+| ResultMessage | Note | Hva som skjedde, og hva som gjenstår. Vises i webdelen. |
+
+`Created By` viser hvem som ba om fjerningen, og `Created` når. Runbooken kontrollerer at den som opprettet elementet, eier området i `SiteUrl`. Se [Fjerning av gjester](./App-teknisk-referanse.md#fjerning-av-gjester).
+
+Listen har egne tillatelser. Sluttbrukerne har nivået **Legg til uten å endre**, så de ikke kan endre eller slette loggen. Se [Tillatelsene på Guest Removals](./Configuration-guide.md#tillatelsene-på-guest-removals).
+
 ### Provisioning Request Settings
 
 Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen som nøkkel/verdi-par. Versjon 1.3.0 fjernet rader og kolonner som ingen del av løsningen brukte, se [Fjernet i 1.3.0](./Configuration-guide.md#merknad-fjernet-i-130).
@@ -119,7 +139,7 @@ Denne listen lagrer alle konfigurerbare innstillinger for Bestillingsportalen so
 
 Denne listen lagrer hvilke typer samarbeidsområder som kan bestilles og provisjoneres – Team Site, Office 365 Group osv. Legg ikke til nye rader i denne listen siden de ikke støttes.
 
-Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub og Teams Channel ID.
+Du bør kun endre verdien på følgende kolonner: Title, Description, Allowed, Image, Icon, SortOrder, Prefix Text, Suffix Text, Prefix Use Attribute, Suffix Use Attribute, Visible To, Managed Path, Default Visibility, Default Confidential Data, External Sharing, Default Sensitivity Label, Default Sensitivity Label Library, Default Retention Label, Default Hub, Default Metadata, Join Hub, Teams Channel ID og Teams Team ID.
 
 Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 
@@ -151,7 +171,8 @@ Se [Provisioning types](./Provisioning-types.md) for mer informasjon.
 | Teamify | Yes/No | Om området skal Teams-aktiveres som standard. |
 | Join Hub | Yes/No | Om området skal tilknyttes en hub som standard. |
 | Default Hub | Text | Standard hub-ID som området tilknyttes (overstyrer global standard). |
-| Teams Channel ID | Text | Standard Teams-kanal-ID for denne områdetypen. |
+| Teams Channel ID | Text | Teams-kanalen der bestillinger av denne typen godkjennes (overstyrer `TeamsChannelID` i `Provisioning Request Settings`). |
+| Teams Team ID | Text | Teamet som kanalen i `Teams Channel ID` ligger i (overstyrer `TeamsTeamID` i `Provisioning Request Settings`). |
 
 ### Site Templates
 

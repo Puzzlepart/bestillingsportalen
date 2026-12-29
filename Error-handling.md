@@ -24,7 +24,7 @@ Følgende steg har automatisk feilhåndtering:
 6. **Process_Team** - Oppsett av Team-innstillinger
 7. **Apply_Site_Template** - Anvendelse av nettstedmal
 8. **Set_external_sharing** - Konfigurasjon av ekstern deling
-9. **Invite_guests** - Invitasjon av gjestebrukere
+9. **Invite_guests** - Invitasjon av gjestebrukere. En gjest Entra ID avviser, stopper ikke bestillingen, se [Gjester som ikke blir invitert](#gjester-som-ikke-blir-invitert)
 10. **Store_expiration_date** - Lagring av utløpsdato
 11. **Configure_space** - Konfigurering via Azure Automation runbook
 
@@ -63,18 +63,33 @@ For `Configure_space` brukes ikke `result()` (det er en connector-action, ikke e
 Failed to configure space using runbook: An error occured: One or more configuration steps failed: ApplyTheme failed: ...
 ```
 
+### Gjester som ikke blir invitert
+
+`Invite_guests` kaller `ProcessGuests` én gang for hver adresse i feltet `Guests`. Kan ikke Entra ID invitere en gjest, fortsetter bestillingen uten gjesten:
+
+- `ProcessGuests` svarer uten `GuestId`, og med årsaken i `Error`.
+- `Invite_guests` legger adressen og årsaken i variabelen `GuestsNotInvited`. Gjesten blir ikke lagt til i gruppen. De andre gjestene behandles som vanlig.
+- `Update_status_to_Space_Created` setter `Space Created` og skriver gjestene og årsakene i `StatusReason`. Ble alle invitert, blir `StatusReason` tømt.
+
+```
+The space was created, but these guests were not invited: guest@example.com (<årsak fra Entra ID>) Use the guest invitation web part on the site to invite them again.
+```
+
+Dette gjelder alle feil på selve invitasjonen, også når tillatelsen mangler eller Graph ikke svarer. Andre feil i `Invite_guests` gir `Space Creation Failed`, for eksempel når `ProcessGuests` ikke svarer, eller når en gjest med konto ikke kan legges til i gruppen.
+
 ### Runbook-jobber som feiler med HTTP 200
 
 Azure Automation-connectoren returnerer HTTP 200 selv når runbook-jobben internt har status `Failed`. Etter `Configure_space` ligger derfor en egen `Check_runbook_status`-If som leser `body('Configure_space')?['properties']?['status']` og setter bestillingen til "Space Creation Failed" hvis jobben feilet. `Update_status_to_Space_Created` er kjedet etter denne sjekken, ikke etter `Configure_space` – ellers kunne en bestilling bli stemplet "Space Created" før `Terminate` rakk å stoppe kjøringen.
 
 ## Feilhåndtering i godkjenningen (processapprovalrequest)
 
-`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode. Begge aktiveres når sendingen får status `Failed`:
+`ProcessApprovalRequest` har ett feilhåndteringsscope per godkjenningsmetode, og `Handle_type_lookup_error` for oppslaget av Teams-kanalen i `Provisioning Types`:
 
 | Scope | Aktiveres når |
 |--|--|
 | `Handle_approval_send_error` | `Send_approval_email` feiler, for eksempel fordi e-posten ikke har noen mottaker |
 | `Handle_card_send_error` | `Post_approval_adaptive_card` feiler, for eksempel fordi kanalen ikke finnes |
+| `Handle_type_lookup_error` | `Get_the_Teams_channel_for_the_type` feiler eller får tidsavbrudd, for eksempel fordi tjenestekontoen ikke kan lese `Provisioning Types`, eller når typen på bestillingen ikke stemmer med noen type der. Kjører bare når `PostToTeams` er `true` |
 
 Hvert scope:
 
@@ -85,7 +100,7 @@ Hvert scope:
 
 Status `Submitted` ville startet Logic Appen på nytt innen ett minutt, og feilen ville gjentatt seg i en løkke. Derfor blir statusen `Not Submitted`. Se [Når godkjenningen ikke kan sendes](Approval-flow.md#når-godkjenningen-ikke-kan-sendes) for hvordan bestillingen sendes på nytt.
 
-`TimedOut` håndteres av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
+Får selve godkjenningen `TimedOut`, håndteres det av `Handle_approval_timeout` og `Handle_card_timeout`. De setter statusen tilbake til `Submitted`, og en ny godkjenningsrunde starter.
 
 ### Statusoppdateringen kjører bare etter et svar
 
@@ -207,6 +222,10 @@ Når en forespørsel får status "Space Creation Failed":
 
 #### "The Teams template '...' is not in the Teams Templates list"
 - Malen bestillingen viser til, står ikke i `Teams Templates`. Legg malen inn igjen, eller bestill på nytt med en annen mal. Se [Teams Templates](Teams-templates.md).
+
+#### "Invalid value specified for property 'description' of resource 'Group'"
+- Gjelder 1.3.2 og eldre: beskrivelsen på bestillingen er tom eller over 1024 tegn. Skriv en beskrivelse på 1–1024 tegn i `Description`, og sett `Status` til `Submitted`. Da starter en ny godkjenningsrunde. Ikke bruk **Resubmit** på kjøringen i Azure Portal, for den bruker den gamle beskrivelsen.
+- Nyere versjoner bruker navnet på området når beskrivelsen er tom, og korter ned en beskrivelse som er for lang.
 
 #### "Failed to check if space exists"
 - Problem med tilkobling til SharePoint

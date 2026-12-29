@@ -17,6 +17,7 @@
                 <FieldRef Name="DefaultHub" />
                 <FieldRef Name="Teamify" />
                 <FieldRef Name="TeamsChannelID" />
+                <FieldRef Name="TeamsTeamID" />
                 <FieldRef Name="VisibleTo" />
                 <FieldRef Name="ManagedPath" />
                 <FieldRef Name="DefaultVisibility" />
@@ -99,6 +100,7 @@
         </Field>
         <Field DisplayName="Default Hub" Name="DefaultHub" Title="Default Hub" Type="Text" ID="{53778c0f-bb26-4b14-a6e6-14fc9765a962}" StaticName="DefaultHub" />
         <Field DisplayName="Teams Channel ID" Name="TeamsChannelID" Title="Teams Channel ID" Type="Text" ID="{580a28ae-d3ee-4f05-a69c-4765bce2f280}" StaticName="TeamsChannelID" />
+        <Field DisplayName="Teams Team ID" Name="TeamsTeamID" Title="Teams Team ID" Type="Text" ID="{c3f0a6d2-7b1e-4e55-9a48-2d6f81b7e094}" StaticName="TeamsTeamID" />
     </pnp:Fields>
     <pnp:DataRows KeyColumn="Title" UpdateBehavior="Skip">
       <pnp:DataRow>

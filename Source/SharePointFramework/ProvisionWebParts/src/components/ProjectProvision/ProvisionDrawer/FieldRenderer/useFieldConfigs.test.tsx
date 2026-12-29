@@ -134,6 +134,24 @@ describe('useFieldConfigs', () => {
     expect(shownAnyway).toEqual([])
   })
 
+  describe('description', () => {
+    const renderDescription = (value: string) => {
+      const params = createParams()
+      params.localInputs.description = { ...input, value }
+      return renderConfigs(params).description
+    }
+
+    it('has no error at 1024 characters', () => {
+      expect(renderDescription('a'.repeat(1024)).validationState).toBe('none')
+    })
+
+    it('has an error over 1024 characters', () => {
+      const config = renderDescription('a'.repeat(1025))
+      expect(config.validationState).toBe('error')
+      expect(config.validationMessage).toBe('DescriptionTooLongMessage')
+    })
+  })
+
   describe('guest', () => {
     it('stays hidden when it is hidden under Konfigurer felter and external sharing is on', () => {
       expect(renderConfigs(createParams(['guest'])).guest.hidden).toBe(true)

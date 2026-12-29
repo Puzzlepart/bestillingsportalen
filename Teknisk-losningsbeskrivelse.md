@@ -10,7 +10,7 @@ Dokumentet er ment som et supplement til [Installasjonsveiledningen](./Deploymen
 
 Bestillingsportalen er en Azure-basert løsning for styrt selvbetjening av samarbeidsområder i Microsoft 365 (Teams, Microsoft 365-grupper, SharePoint-områder og Viva Engage-fellesskap). Brukere bestiller områder via en SPFx-basert webdel/Teams-app. Bestillingene lagres i en SharePoint-liste, godkjennes og provisjoneres automatisk av Azure Logic Apps, Microsoft Graph/SharePoint REST API og Azure Automation-runbooks.
 
-I tillegg inneholder løsningen en frittstående **gjesteinvitasjonsflyt**: en egen SPFx-webdel (`InviteGuests`) lar brukere invitere eksterne gjester til et eksisterende område. Invitasjonene lagres i `Guest Requests`-listen og prosesseres av Logic Apps og en Automation-runbook.
+I tillegg inneholder løsningen en frittstående **gjesteinvitasjonsflyt**: en egen SPFx-webdel (`InviteGuests`) lar brukere invitere eksterne gjester til et eksisterende område. Invitasjonene lagres i `Guest Requests`-listen og prosesseres av Logic Apps og en Automation-runbook. Samme webdel kan la eiere fjerne gjester. Det er slått av som standard.
 
 ``` mermaid
 graph TD
@@ -25,6 +25,9 @@ graph TD
     N(InviteGuests SPFx-webdel) --> |Gjesteforespørsel| O[(SharePoint-liste: Guest Requests)]
     O --> P(Logic App: ProcessGuestRequest) --> Q(Logic App: ProcessGuests) --> I
     P --> R(Azure Automation: AddGuestToSite) --> M
+    N --> |Fjerning av gjest| S[(SharePoint-liste: Guest Removals)]
+    S --> T(Logic App: ProcessGuestRemoval) --> U(Azure Automation: RemoveGuestFromSite) --> M
+    T --> I
 ```
 
 Gjesteinvitasjonsflyten i detalj — hver invitasjon kan i tillegg til selve tenant-invitasjonen gi gjesten rollen **Gjest** (gjestemedlemskap i M365-gruppen, standardmodellen for eksterne i Microsoft 365 — gir tilgang til team, område, Planner osv.) og/eller medlemskap i en valgfri SharePoint-brukergruppe på selve siten. Eksterne kan aldri bli eiere — webdelen tilbyr ikke valget, og `AddGuestToSite`-runbooken avviser verdien. Gjester kan heller ikke få Full kontroll eller legges i grupper med rett til å administrere tillatelser. Bare eiere av et område kan invitere gjester til det: runbooken leser forespørselen selv og kontrollerer at den som opprettet den, eier målområdet. Kontrollen kjøres før gjesten inviteres, og på nytt når tilgangen gis (se [Kontroll på serversiden](./App-teknisk-referanse.md#kontroll-på-serversiden)). Er installasjonsparameteren `guestEntraGroup` konfigurert, legges hver gjest i tillegg inn i en felles Entra ID-gruppe for gjester — slik at organisasjonen kan gi alle gjester grunntilgang (f.eks. lesetilgang på hub-området og app-katalogen) ett sted. Uavhengig av dette registreres alltid **bestilleren som gjestens sponsor** i Entra ID, slik at det er dokumentert hvem i organisasjonen som står bak hver eksterne bruker. Bestilleren er den som opprettet forespørselen (`Author`):
@@ -47,11 +50,13 @@ graph TD
     A --> | DataGrid view filtered by SiteUrl | B
 ```
 
+**Fjerning av gjester** går motsatt vei. Webdelen skriver et element i `Guest Removals`. Logic Appen `ProcessGuestRemoval` leser gruppene til gjesten i Entra ID og starter runbooken `RemoveGuestFromSite`. Runbooken kontrollerer at den som opprettet elementet, eier området, fjerner tilgangen og leser den tilbake. Er sletting av kontoer slått på, og alle vilkårene stemmer, sletter Logic Appen kontoen til slutt. Virksomheten slår funksjonen på med `EnableGuestRemoval` og `EnableGuestAccountDeletion`. Se [Konfigurasjonsveiledningen](./Configuration-guide.md#merknad-fjerning-av-gjester) og [Fjerning av gjester](./Data-access-security.md#fjerning-av-gjester) i Datatilgang og sikkerhet.
+
 Hovedprinsipper:
 
 - Provisjoneringen kjører med **Application Permissions** via en delt **user-assigned managed identity** (`bestillingsportalen-uami`) som er koblet til alle Logic Apps og brukes mot Microsoft Graph, SharePoint REST og Azure Automation. Det finnes dermed **ingen client secret eller sertifikat å rotere**.
 - **Det finnes ingen unntak:** løsningen har ingen client secret, ingen Key Vault og ingen egen Entra ID-app-registrering i drift. Også sensitivitetsmerker settes app-only – `ConfigureSpace` bruker `Set-PnPTenantSite -SensitivityLabel` med Automation-kontoens managed identity, som via SharePoints tenant-admin-API propagerer container-merket til gruppen. Runbooken leser tilbake `assignedLabels` for å bekrefte at merket landet. Se [Sensitivitetsmerker](./Sensitivity-labels.md).
-- Konfigurasjon som ikke kan gjøres via Graph API utføres av runbooks i Azure Automation (`ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` samt organisasjonens eget utvidelsespunkt `CustomerSpecific`), som autentiserer med Automation-kontoens **systemtildelte managed identity** og PnP PowerShell.
+- Konfigurasjon som ikke kan gjøres via Graph API utføres av runbooks i Azure Automation (`ConfigureSpace`, `AddGuestToSite`, `RemoveGuestFromSite`, `GetSiteTemplates` samt organisasjonens eget utvidelsespunkt `CustomerSpecific`), som autentiserer med Automation-kontoens **systemtildelte managed identity** og PnP PowerShell.
 - E-post- og Teams-varsler sendes i konteksten til en **tjenestekonto** (standard lisensiert bruker, ikke admin) via autoriserte API-tilkoblinger – disse connectorene er delegated-only og støtter ikke managed identity.
 
 ## 2. Hva som settes opp og installeres
@@ -63,7 +68,7 @@ Installasjonen utføres i sin helhet fra en administrators arbeidsstasjon med `d
 | Komponent | Beskrivelse |
 |--|--|
 | SharePoint-område | Et gruppetilknyttet Team Site (navn fra `requestsSiteName` i `parameters.json`) som utgjør backend for løsningen. Tjenestekontoen settes som eier og site collection-administrator. |
-| Lister og biblioteker | PnP-provisjoneringsmal (`Bestillingsportalen.xml`) oppretter listene `Provisioning Requests`, `Guest Requests`, `Provisioning Request Settings`, `Provisioning Types`, `Site Templates`, `Teams Templates`, `Hub Sites`, `IP Labels`, `Retention Labels`, `Time Zones`, `Locales` samt dokumentbiblioteket `PnP Templates`. Se [Datalagre](./Data-stores.md) for full beskrivelse. |
+| Lister og biblioteker | PnP-provisjoneringsmal (`Bestillingsportalen.xml`) oppretter listene `Provisioning Requests`, `Guest Requests`, `Guest Removals`, `Provisioning Request Settings`, `Provisioning Types`, `Site Templates`, `Teams Templates`, `Hub Sites`, `IP Labels`, `Retention Labels`, `Time Zones`, `Locales` samt dokumentbiblioteket `PnP Templates`. Se [Datalagre](./Data-stores.md) for full beskrivelse. |
 | Standardinnhold | Listeelementer (innstillinger, områdetyper, tidssoner, språk) seedes av `<pnp:DataRows>`-blokker i PnP-malen (`Source/Templates/Objects/Lists/*.xml`) med `UpdateBehavior="Skip"`: eksisterende elementer røres aldri, manglende standardelementer legges til ved re-apply. `Teams Templates` seedes ikke, men fylles av Logic Appen `GetTeamsTemplates` fra Microsoft Graph. Bilder og ikoner lastes opp til `SiteAssets`. |
 | SPFx-pakke i app-katalogen | `deploy.ps1` publiserer SPFx-løsningene under `Source/SharePointFramework/` tenant-wide i tenantens App Catalog (`Add-PnPApp -Overwrite -Publish`). Installasjonspakken har dem ferdig bygd; en klone av repoet bygger dem (npm) ved første kjøring. Per i dag gjelder dette `bp-provision-web-parts.sppkg`, som inneholder bestillings-webdelen (`ProjectProvision`, også Teams-appen) og `InviteGuests`-webdelen. Kan hoppes over med `-SkipSPFxDeploy`. |
 
@@ -82,8 +87,8 @@ Alle Azure-ressurser opprettes i en ny, dedikert ressursgruppe (navn fra `resour
 | Ressurs | Beskrivelse |
 |--|--|
 | User-assigned managed identity | `bestillingsportalen-uami` (navn konfigurerbart via `uamiName`). Koblet til alle Logic Apps og brukt til alle HTTP-kall mot Microsoft Graph og SharePoint REST samt Automation-API-tilkoblingen. |
-| Azure Automation-konto | `bestillingsportalen-auto` (Free SKU) med **systemtildelt managed identity**. Runbookene `ConfigureSpace` (etterkonfigurasjon av provisjonerte områder), `AddGuestToSite` (legger gjester til M365-gruppen, SharePoint-brukergrupper og/eller en felles Entra-gjestegruppe) og `GetSiteTemplates` kjører i et **PowerShell 7.4 runtime environment** (`bestillingsportalen-ps74`) med `PnP.PowerShell` 3.2 og Az-pakken. **Merk at portalens standard Runbooks-blad viser disse som «PowerShell 5.1»** – en [dokumentert begrensning](https://learn.microsoft.com/en-us/azure/automation/runtime-environment-overview#limitations) i den gamle opplevelsen, som ikke kjenner runtime environments over 7.2. Faktisk versjon ses under **Runtime environments**, og `deploy.ps1` verifiserer og rapporterer den ved hver kjøring. Kontoen har i tillegg variablene `tenantId` og `logoUrl`. Runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres av installasjonsskriptet — endringer gjort direkte i Azure Portal overskrives ved deploy/oppgradering. Unntaket er `CustomerSpecific`: et utvidelsespunkt som kjøres rett etter `ConfigureSpace` ved provisjonering, opprettes med tomt innhold og **aldri** overskrives — organisasjonens egne tilpasninger legges der. |
-| Logic Apps (10 stk.) | `ProcessProvisionRequest` (hovedmotor – provisjonerer godkjente bestillinger), `ProcessApprovalRequest` (godkjenning av innsendte bestillinger, se 2.4), `ProcessGuestRequest` (trigges av nye elementer i `Guest Requests`-listen, kaller `ProcessGuests` og `AddGuestToSite`-runbooken), `ProcessGuests` (inviterer gjestebrukere via Graph), `CheckSiteExists` (sjekker om område/URL finnes, inkl. papirkurv), `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings` og `SyncLabels` (synkroniserer hhv. hub-områder, site-maler, Teams-maler, gruppeinnstillinger og sensitivitetsmerker fra tenanten til SharePoint-listene; kjører ukentlig som standard). |
+| Azure Automation-konto | `bestillingsportalen-auto` (Free SKU) med **systemtildelt managed identity**. Runbookene `ConfigureSpace` (etterkonfigurasjon av provisjonerte områder), `AddGuestToSite` (legger gjester til M365-gruppen, SharePoint-brukergrupper og/eller en felles Entra-gjestegruppe), `RemoveGuestFromSite` (fjerner gjester fra grupper og områder) og `GetSiteTemplates` kjører i et **PowerShell 7.4 runtime environment** (`bestillingsportalen-ps74`) med `PnP.PowerShell` 3.2 og Az-pakken. **Merk at portalens standard Runbooks-blad viser disse som «PowerShell 5.1»** – en [dokumentert begrensning](https://learn.microsoft.com/en-us/azure/automation/runtime-environment-overview#limitations) i den gamle opplevelsen, som ikke kjenner runtime environments over 7.2. Faktisk versjon ses under **Runtime environments**, og `deploy.ps1` verifiserer og rapporterer den ved hver kjøring. Kontoen har i tillegg variablene `tenantId` og `logoUrl`. Runbook-innholdet lastes opp fra `Source/Runbooks/` og publiseres av installasjonsskriptet — endringer gjort direkte i Azure Portal overskrives ved deploy/oppgradering. Unntaket er `CustomerSpecific`: et utvidelsespunkt som kjøres rett etter `ConfigureSpace` ved provisjonering, opprettes med tomt innhold og **aldri** overskrives — organisasjonens egne tilpasninger legges der. |
+| Logic Apps (11 stk.) | `ProcessProvisionRequest` (hovedmotor – provisjonerer godkjente bestillinger), `ProcessApprovalRequest` (godkjenning av innsendte bestillinger, se 2.4), `ProcessGuestRequest` (trigges av nye elementer i `Guest Requests`-listen, kaller `ProcessGuests` og `AddGuestToSite`-runbooken), `ProcessGuests` (inviterer gjestebrukere via Graph), `ProcessGuestRemoval` (trigges av nye elementer i `Guest Removals`-listen, kaller `RemoveGuestFromSite`-runbooken og sletter gjestekontoen når runbooken svarer at det er greit), `CheckSiteExists` (sjekker om område/URL finnes, inkl. papirkurv), `GetHubSites`, `GetSiteTemplates`, `GetTeamsTemplates`, `SyncGroupSettings` og `SyncLabels` (synkroniserer hhv. hub-områder, site-maler, Teams-maler, gruppeinnstillinger og sensitivitetsmerker fra tenanten til SharePoint-listene; kjører ukentlig som standard). |
 | API-tilkoblinger (5 stk.) | `bestillingsportalen-spo` (SharePoint Online), `bestillingsportalen-o365` (Office 365 Outlook), `bestillingsportalen-o365users` (Office 365 Users) og `bestillingsportalen-teams` (Microsoft Teams) er delegated-only og autoriseres manuelt med tjenestekontoen etter installasjon. `bestillingsportalen-automation` (Azure Automation) autentiserer med den user-assigned managed identityen og krever ingen manuell autorisering. |
 
 **Navnekonvensjon for Azure-ressursene.** Alle ressurser i gruppa følger mønsteret `bestillingsportalen-<rolle>` — arbeidsbelastning først, rollen som **suffiks**: `-uami`, `-auto`, `-ps74`, `-spo`, `-o365`, `-o365users`, `-teams`, `-automation`. Poenget er at alt som hører til løsningen sorterer sammen alfabetisk i portalen og i `az resource list`. Ressursgruppa selv er det bevisste unntaket (`rg-bestillingsportalen`): den velges i en annen liste enn ressursene i den, og der er typeforkortelsen først mer lesbar.
@@ -101,7 +106,7 @@ Før versjon 1.2.0 lå godkjenningen i Power Automate-flyten `Provisioning Reque
 ### 2.5 Klient (SPFx)
 
 - **Bestillingsportalen webdel / Teams-app** (`ProjectProvision` i `ProvisionWebParts`-løsningen i dette repoet, fra 1.0.0) – hovedgrensesnittet der brukere bestiller samarbeidsområder. Leser/skriver mot SharePoint-listene i brukerens egen sikkerhetskontekst. Bygges og publiseres av `deploy.ps1`, som også pakker Teams-appen.
-- **`InviteGuests`-webdel** (`ProvisionWebParts`-løsningen i dette repoet) – lar brukere invitere eksterne gjester til et eksisterende område. Bygges og publiseres tenant-wide av `deploy.ps1`, og kan deretter legges til på en hvilken som helst side. Webdelen skriver gjesteforespørsler til `Guest Requests`-listen i brukerens egen kontekst (konfigureres via `guestRequestSiteUrl` i property pane).
+- **`InviteGuests`-webdel** (`ProvisionWebParts`-løsningen i dette repoet) – lar brukere invitere eksterne gjester til et eksisterende område. Bygges og publiseres tenant-wide av `deploy.ps1`, og kan deretter legges til på en hvilken som helst side. Webdelen skriver gjesteforespørsler til `Guest Requests`-listen i brukerens egen kontekst (konfigureres via `guestRequestSiteUrl` i property pane). Er fjerning av gjester slått på, viser webdelen også gjestene på området og skriver fjerninger til `Guest Removals`-listen.
 
 ## 3. Tilganger som kreves for installasjon
 
@@ -153,7 +158,7 @@ Den primære kjøretidsidentiteten. Brukes av alle Logic Apps til HTTP-kall mot 
 
 | API-tillatelse | Type | Brukes til |
 |--|--|--|
-| `Directory.Read.All` | Application | Lese gruppe-lifecycle-policyer (`GET /groupLifecyclePolicies`) under provisjoneringen — dokumentert minste tillatelse for dette endepunktet. |
+| `Directory.Read.All` | Application | Lese gruppe-lifecycle-policyer (`GET /groupLifecyclePolicies`) under provisjoneringen — dokumentert minste tillatelse for dette endepunktet. Lese gruppene til en gjest som skal fjernes. |
 | `GroupSettings.ReadWrite.All` | Application | Deaktivere gjestedeling per gruppe (`Group.Unified.Guest`-innstillingen) og lese gruppeinnstillinger for synkronisering. |
 | `Group.ReadWrite.All` | Application | Opprette Microsoft 365-grupper og team, legge til/fjerne eiere og medlemmer. |
 | `InformationProtectionPolicy.Read.All` | Application | Synkronisere sensitivitetsmerker fra Purview til `IP Labels`-listen. |
@@ -161,7 +166,7 @@ Den primære kjøretidsidentiteten. Brukes av alle Logic Apps til HTTP-kall mot 
 | `TeamTemplates.Read.All` | Application | Lese Teams-maler og synkronisere dem til `Teams Templates`-listen. |
 | `Community.ReadWrite.All` | Application | Opprette Viva Engage-fellesskap. |
 | `User.Invite.All` | Application | Invitere gjestebrukere til organisasjonen. |
-| `User.ReadWrite.All` | Application | Oppdatere profilfelter (navn/selskap) på inviterte gjestebrukere, og registrere bestilleren som gjestens sponsor. |
+| `User.ReadWrite.All` | Application | Oppdatere profilfelter (navn/selskap) på inviterte gjestebrukere, og registrere bestilleren som gjestens sponsor. Slette gjestekontoer når `EnableGuestAccountDeletion` er `true`. |
 
 **SharePoint:**
 
@@ -178,12 +183,12 @@ Den primære kjøretidsidentiteten. Brukes av alle Logic Apps til HTTP-kall mot 
 
 ### 4.2 Systemtildelt managed identity (Azure Automation)
 
-Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSpecific` (organisasjonens eget utvidelsespunkt) autentiserer med Automation-kontoens systemtildelte managed identity (PnP PowerShell `-ManagedIdentity`) og utfører oppgaver Graph API ikke dekker (PnP-maler, temaer, hub-tilknytning, tilgangsgrupper, gjestemedlemskap m.m.):
+Runbookene `ConfigureSpace`, `AddGuestToSite`, `RemoveGuestFromSite`, `GetSiteTemplates` og `CustomerSpecific` (organisasjonens eget utvidelsespunkt) autentiserer med Automation-kontoens systemtildelte managed identity (PnP PowerShell `-ManagedIdentity`) og utfører oppgaver Graph API ikke dekker (PnP-maler, temaer, hub-tilknytning, tilgangsgrupper, gjestemedlemskap m.m.):
 
 | API | Tillatelse | Type |
 |--|--|--|
 | Microsoft Graph | `Group.ReadWrite.All` | Application |
-| Microsoft Graph | `User.Read.All` (kreves av `AddGuestToSite` for å slå opp gjestebrukere og den som opprettet forespørselen) | Application |
+| Microsoft Graph | `User.Read.All` (kreves av `AddGuestToSite` og `RemoveGuestFromSite` for å slå opp gjestebrukere og den som opprettet forespørselen) | Application |
 | SharePoint (Office 365 SharePoint Online) | `Sites.FullControl.All` («Have full control of all site collections») | Application |
 
 ### 4.3 Tjenestekontoen
@@ -198,8 +203,8 @@ Runbookene `ConfigureSpace`, `AddGuestToSite`, `GetSiteTemplates` og `CustomerSp
 
 | Hvem | Tilgang | Kommentar |
 |--|--|--|
-| Sluttbrukere (bestillere) | Medlem av SharePoint-gruppen `Bestillingsportalen-bestillere`, som `deploy.ps1` lager. Gruppen har Lese på Bestillingsportalen-området og Bidra på `Provisioning Requests` og `Guest Requests` (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
-| Brukere av `InviteGuests`-webdelen | Bidra på `Guest Requests`-listen på Bestillingsportalen-området. Listen har elementnivåtillatelser: brukerne kan bare endre og slette egne elementer. Bestillergruppen har Bidra der. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). Tilgangen gir ikke rett til å invitere gjester til områder brukeren ikke eier: `AddGuestToSite` kontrollerer hver forespørsel. |
+| Sluttbrukere (bestillere) | Medlem av SharePoint-gruppen `Bestillingsportalen-bestillere`, som `deploy.ps1` lager. Gruppen har Lese på Bestillingsportalen-området og Bidra på `Provisioning Requests` og `Guest Requests`, og **Legg til uten å endre** på `Guest Removals` (brutt tilgangsarv). | Gir mulighet til å opprette og følge egne bestillinger via webdel/Teams-app. Ingen Azure-tilgang nødvendig. |
+| Brukere av `InviteGuests`-webdelen | Bidra på `Guest Requests`-listen på Bestillingsportalen-området. Listen har elementnivåtillatelser: brukerne kan bare endre og slette egne elementer. Bestillergruppen har Bidra der. For å fjerne gjester trenger de også **Legg til uten å endre** på `Guest Removals`. | Webdelen oppretter og leser listeelementer i brukerens egen kontekst (PnPjs). Tilgangen gir ikke rett til å invitere gjester til områder brukeren ikke eier: `AddGuestToSite` og `RemoveGuestFromSite` kontrollerer hver forespørsel. |
 | Godkjennere | Mottar godkjennings-e-post eller er medlem av godkjennings-teamet i Teams. | Konfigureres via `ApproverEmail`/`PostToTeams` i innstillingslisten. |
 | Administratorer av løsningen | Full kontroll på Bestillingsportalen-området (eierne av området); Reader på ressursgruppen gir dem i tillegg innsyn i kjøringene til Logic Appene. | Knappen «Innstillinger» i bestillingsskjemaet og Teams-konfigurasjonen i Teams-appen vises bare for dem. Innstillingen `AdminGroupId` ble fjernet i 1.3.0. |
 

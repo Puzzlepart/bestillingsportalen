@@ -440,11 +440,13 @@ function JoinOrRegisterHubSite {
 
         # The logic app may already have applied the same design as the hub's, from the
         # request. WaitForHubSiteDesign must not take that run for the one the join starts.
-        # Not worth failing the join for: without the list, any run of the design counts.
+        # Not worth failing the join for: without the list ($null) no run can be told apart as
+        # new, so WaitForHubSiteDesign counts none of them and runs the design directly.
         try {
             $script:runsBeforeHubJoin = @(Get-PnPSiteDesignRun -WebUrl $siteUrl | ForEach-Object { "$($_.Id)" })
         }
         catch {
+            $script:runsBeforeHubJoin = $null
             Write-Output "Could not read the site design runs before joining the hub: $($_.Exception.Message)"
         }
 
@@ -584,7 +586,7 @@ function WaitForHubSiteDesign {
     for ($check = 1; $check -le $maxChecks; $check++) {
         if ($check -gt 1) { Start-Sleep -Seconds $delaySeconds }
         try {
-            $run = Get-PnPSiteDesignRun -WebUrl $siteUrl | Where-Object { "$($_.SiteDesignId)" -eq $hubDesignId -and "$($_.Id)" -notin $script:runsBeforeHubJoin } | Select-Object -First 1
+            $run = Get-PnPSiteDesignRun -WebUrl $siteUrl | Where-Object { $null -ne $script:runsBeforeHubJoin -and "$($_.SiteDesignId)" -eq $hubDesignId -and "$($_.Id)" -notin $script:runsBeforeHubJoin } | Select-Object -First 1
             $queued = @(Get-PnPSiteDesignTask -WebUrl $siteUrl | Where-Object { "$($_.SiteDesignId)" -eq $hubDesignId })
             if ($null -ne $run -and $queued.Count -eq 0) {
                 $actions = @(Get-PnPSiteDesignRunStatus -Run $run)

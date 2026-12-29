@@ -34,7 +34,7 @@ resource automationAccount 'Microsoft.Automation/automationAccounts@2022-08-08' 
   }
 }
 
-// All runbooks (ConfigureSpace, GetSiteTemplates, AddGuestToSite) plus the
+// All runbooks (ConfigureSpace, AddGuestToSite, RemoveGuestFromSite and more) plus the
 // PowerShell 7.4 runtime environment they run in (with PnP.PowerShell 3.x) are
 // defined in runbooks.bicep, which deploy.ps1 deploys in both full and upgrade
 // mode - so runbook/runtime changes reach existing environments via -Upgrade

@@ -51,6 +51,7 @@
         "hiddenSpGroups": "",
         "allowedSpGroups": "",
         "fixedRoleGroups": "",
+        "showGuestAccess": true,
         "guestRequestListTitle": "Guest Requests",
         "guestRequestSiteUrl": ""
       }
