@@ -8,7 +8,7 @@ import { useId } from '@fluentui/react-components'
 import strings from 'ProvisionWebPartsStrings'
 import { getFieldsForType } from '../getFieldsForType'
 import { normalizeHubSiteId } from '../../../utils/normalizeHubSiteId'
-import { isDescriptionTooLong } from '../../../utils/descriptionLength'
+import { tooLongDescriptionStopsSaving } from '../../../utils/descriptionLength'
 import { parseMinimumOwners } from '../../../utils/parseMinimumOwners'
 import { resolveRegionalSettings } from '../../../utils/regionalSettings'
 import { ISpaceNames, resolveSpaceNames } from '../resolveSpaceNames'
@@ -458,11 +458,16 @@ export const useProvisionDrawer = () => {
       requestExists ||
       duplicateOwnerMembers.length > 0 ||
       insufficientOwners ||
-      isDescriptionTooLong(context.column.get('description'))
+      tooLongDescriptionStopsSaving(
+        getField('description'),
+        context.state.properties.description,
+        context.column.get('description')
+      )
     )
   }, [
     fieldsToUse,
     context.column,
+    context.state.properties.description,
     siteExists,
     requestExists,
     duplicateOwnerMembers,
