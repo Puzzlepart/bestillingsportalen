@@ -62,6 +62,10 @@ Describe 'Fjerning av gjester' -Tag Static {
         Assert-Scenarios 'STAT-GUEST-22'
     }
 
+    It 'STAT-GUEST-24: to samtidige fjerninger av samme gjest blir begge fullført' {
+        Assert-Scenarios 'STAT-GUEST-24'
+    }
+
     It 'STAT-GUEST-10: eierkontrollen er lik i AddGuestToSite og RemoveGuestFromSite' {
         $add = Get-FunctionText 'AddGuestToSite.ps1'
         $remove = Get-FunctionText 'RemoveGuestFromSite.ps1'

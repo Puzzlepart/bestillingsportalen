@@ -370,6 +370,15 @@ function Test-UserNotFound([string] $errorText) {
     return ($errorText -match 'Request_ResourceNotFound|does not exist or one of its queried reference-property objects|status code(?: does not indicate success)?:? \(?(404|NotFound)\b')
 }
 
+# Does an account have this address or UPN, or a guest UPN made from the address? The
+# last one finds a guest who was invited with an alias.
+function Test-AccountWithAddress([string] $address) {
+    $text = $address.Replace("'", "''")
+    $filter = "mail eq '$text' or userPrincipalName eq '$text'"
+    if ($address -notmatch '#EXT#') { $filter += " or startswith(userPrincipalName,'$($text.Replace('@', '_'))#EXT#')" }
+    return (@((Invoke-PnPGraphMethod -Url "v1.0/users?`$filter=$([System.Uri]::EscapeDataString($filter))&`$select=id").value).Count -gt 0)
+}
+
 # The guest has no account any more, for example because it was deleted the first
 # time this request ran. Nobody can check who a user left on the site is, so nothing
 # is removed.
@@ -383,7 +392,13 @@ function Write-AccountGoneResult {
             ((Test-GuestSiteUser $_) -and ((Test-InTexts (Get-AddressFromUpn $upn) $addresses) -or (Test-InTexts "$($_.Email)" $addresses)))
         })
     $message = 'Kontoen finnes ikke lenger i Entra ID.'
-    if ($left.Count -gt 0) {
+    # Anyone who can add an item can write an id nobody has and the address of another
+    # guest. 'Removed' would then hide that guest's other sites from the owners.
+    $living = @($addresses | Where-Object { Test-AccountWithAddress $_ })
+    if ($living.Count -gt 0) {
+        Write-RemovalResult 'PartiallyRemoved' "$message Kontakt administrator." @('En annen konto i Entra ID har samme adresse, og den er ikke fjernet.') '' $false
+    }
+    elseif ($left.Count -gt 0) {
         Write-RemovalResult 'PartiallyRemoved' "$message Kontakt administrator." @('Gjesten står fortsatt i brukerlisten på området.') '' $false
     }
     elseif (-not $isUpn -and -not $addresses) {
@@ -443,20 +458,58 @@ function Find-SameEmailGuestUsers($siteUsers) {
     }
 }
 
+# SharePoint or PnP says the user is not on the site. Another removal of the same guest
+# can have been first. The code is the same in every language, the text is not.
+function Test-SiteUserGone([string] $errorText) {
+    return ($errorText -match '-2130575276|Unable to find user|User cannot be found')
+}
+
 function Get-GuestSpGroups($guestSiteUser) {
     if (-not $guestSiteUser) { return }
-    Get-AllRows "/_api/web/getuserbyid($([int]$guestSiteUser.Id))/groups?`$select=Id,Title"
+    try {
+        Get-AllRows "/_api/web/getuserbyid($([int]$guestSiteUser.Id))/groups?`$select=Id,Title"
+    }
+    catch {
+        # A user who is gone is in no groups
+        if (-not (Test-SiteUserGone "$($_.Exception.Message)")) { throw }
+    }
+}
+
+# The kinds of the roles a user has directly on the active site.
+function Get-DirectRoleKinds($siteUser) {
+    if (-not $siteUser) { return }
+    Get-AllRows '/_api/web/roleassignments?$select=PrincipalId,RoleDefinitionBindings/RoleTypeKind&$expand=RoleDefinitionBindings&$top=5000' |
+        Where-Object { [int]$_.PrincipalId -eq [int]$siteUser.Id } | ForEach-Object { $_.RoleDefinitionBindings } | ForEach-Object { [int]$_.RoleTypeKind }
+}
+
+# What to say when the active site is shared with everyone, guests included. SharePoint can
+# list 'Everyone' as a user of a site it has no access to, so being listed is not enough.
+# 'Everyone except external users' (spo-grid-all-users) is another claim.
+function Get-EveryoneNote($siteUsers) {
+    $everyone = $siteUsers | Where-Object { Test-SameText "$($_.LoginName)" 'c:0(.s|true' } | Select-Object -First 1
+    if (-not $everyone) { return }
+    try {
+        $roleKinds = @(Get-DirectRoleKinds $everyone)
+        $groups = @(Get-GuestSpGroups $everyone)
+    }
+    catch {
+        Write-Warning "The access of everyone could not be read: $($_.Exception.Message)"
+        return 'Det kunne ikke kontrolleres om området er delt med alle.'
+    }
+    if ($everyone.IsSiteAdmin -or @($roleKinds | Where-Object { $_ -notin 1, 9 }).Count -gt 0 -or @($groups | Where-Object { -not (Test-SystemGroup $_.Title) }).Count -gt 0) {
+        return 'Området er delt med alle. Gjesten kan fortsatt ha tilgang.'
+    }
+    # Limited access: something below the site is shared
+    if ($roleKinds.Count -gt 0 -or $groups.Count -gt 0) {
+        return 'Filer eller mapper på området er delt med alle. Gjesten kan fortsatt ha tilgang til dem.'
+    }
 }
 
 # What the guest has on the active site, Entra ID groups not included.
 function Get-GuestSiteAccess {
     $siteUsers = Get-SiteUsers
     $user = $siteUsers | Where-Object { Test-GuestLogin $_ } | Select-Object -First 1
-    $roleKinds = @()
-    if ($user) {
-        $assignments = Get-AllRows '/_api/web/roleassignments?$select=PrincipalId,RoleDefinitionBindings/RoleTypeKind&$expand=RoleDefinitionBindings&$top=5000'
-        $roleKinds = @($assignments | Where-Object { [int]$_.PrincipalId -eq [int]$user.Id } | ForEach-Object { $_.RoleDefinitionBindings } | ForEach-Object { [int]$_.RoleTypeKind })
-    }
+    $roleKinds = @(Get-DirectRoleKinds $user)
     # Guest (1) and RestrictedGuest (9) are limited access: SharePoint gives them on
     # the site when a file or folder below it is shared directly.
     return @{
@@ -820,8 +873,15 @@ function Remove-GuestFromActiveSite($guestSiteUser) {
     }
     # Takes the guest out of every SharePoint group and removes direct permissions.
     Invoke-RemovalStep 'Gjesten kunne ikke fjernes fra brukerlisten på området' {
-        Remove-PnPUser -Identity $guestSiteUser.LoginName -Force
-        Write-Output '[REMOVE] Removed the guest from the site'
+        try {
+            Remove-PnPUser -Identity $guestSiteUser.LoginName -Force
+            Write-Output '[REMOVE] Removed the guest from the site'
+        }
+        catch {
+            # Not a failure. The user list is read again afterwards, and decides.
+            if (-not (Test-SiteUserGone "$($_.Exception.Message)")) { throw }
+            Write-Output '[REMOVE] The guest is no longer on the site'
+        }
     }
 }
 
@@ -850,6 +910,7 @@ $sharedGroup = Get-SharedGuestGroup
 $wholeSite = @('Site', 'Account') -contains $scope
 $before = Get-GuestSiteAccess
 $guestUser = $before.User
+$everyoneNote = if ($wholeSite) { Get-EveryoneNote $before.SiteUsers }
 Write-Output "[CHECK] Guest '$guestId', on the site: $([bool]$guestUser)"
 
 # --- Everything that decides about the shared guest group and the account is read
@@ -906,11 +967,7 @@ Write-Output '[CHECK] Reading the access back...'
 $notes = [System.Collections.Generic.List[string]]::new()
 if ($requests.PendingHere) { $notes.Add('En invitasjon til dette området er under behandling. Gjesten kan få tilgang igjen.') }
 if (-not $requests.Complete) { $notes.Add('Invitasjoner til gjesten kunne ikke kontrolleres.') }
-# The claim for everyone, guests included. 'Everyone except external users'
-# (spo-grid-all-users) is another one.
-if ($wholeSite -and @($before.SiteUsers | Where-Object { Test-SameText "$($_.LoginName)" 'c:0(.s|true' }).Count -gt 0) {
-    $notes.Add('Området er delt med alle. Gjesten kan fortsatt ha tilgang.')
-}
+if ($everyoneNote) { $notes.Add($everyoneNote) }
 try {
     $after = Get-GuestSiteAccess
     $groupsOnSite = @(Select-GroupsOnSite @($entraGroups.Groups | Where-Object { "$($_.id)" -ne "$($site.GroupId)" }) $after.SiteUsers)

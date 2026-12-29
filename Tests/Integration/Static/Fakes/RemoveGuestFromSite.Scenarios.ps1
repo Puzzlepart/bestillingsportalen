@@ -91,6 +91,8 @@ function New-State {
         FailReadBack  = $false
         Timeouts      = 0        # so many calls to SharePoint get no answer before the rest do
         FailSiteUsers = $false
+        GoneAtRead    = 0        # another removal takes the guest off site B just before this read of the groups
+        GoneAtRemoval = $false   # ... or just before the guest is taken off the user list
         Removed       = [System.Collections.Generic.List[string]]::new()
         Connected     = [System.Collections.Generic.List[string]]::new()
     }
@@ -167,6 +169,9 @@ function global:Invoke-PnPSPRestMethod { param($Url, $Connection)
             return [pscustomobject]$page }
         'getuserbyid\((\d+)\)/groups' {
             $id = [int]$Matches[1]
+            if ($s.FailEveryone -and $id -eq 50) { throw 'Simulated failure for everyone' }
+            if ($id -eq 30 -and $site.Url -eq $s.Site.Url -and $s.GoneAtRead -gt 0 -and --$s.GoneAtRead -eq 0) { $site.Users.Remove([object]30) }
+            if (-not $site.Users.Contains([object]$id)) { throw '{"odata.error":{"code":"-2130575276, Microsoft.SharePoint.SPException","message":{"lang":"nb-NO","value":"Finner ikke bruker."}}}' }
             return [pscustomobject]@{ value = @($site.Groups.Keys | Where-Object { $site.Groups[$_].Members -contains $id } | ForEach-Object { [pscustomobject]@{ Id = $site.Groups[$_].Id; Title = $_ } }) } }
         'sitegroups/getbyid\((\d+)\)/users' {
             $groupId = [int]$Matches[1]
@@ -184,6 +189,16 @@ function global:Invoke-PnPGraphMethod { param($Url, $Method = 'Get', $Content)
             $user = Find-FakeUser ([uri]::UnescapeDataString($Matches[1]))
             if ($s.LookupError -and $user.UserType -eq 'Guest') { throw $s.LookupError }
             return (Select-FakeFields ([pscustomobject]@{ id = $user.Id; userType = $user.UserType; mail = $s.GuestMail; otherMails = $s.OtherMails; userPrincipalName = $user.Upn; createdDateTime = $s.GuestCreated }) $Url) }
+        # Which accounts have an address. LookupError stands for a guest who is gone.
+        '^Get v1\.0/users\?\$filter=([^&]+)&\$select=id$' {
+            $filter = [uri]::UnescapeDataString($Matches[1])
+            if ($filter -notmatch "^mail eq '([^']+)' or userPrincipalName eq '([^']+)'(?: or startswith\(userPrincipalName,'([^']+)'\))?$") { throw "Unexpected filter: $Url" }
+            $mail = $Matches[1]; $upn = $Matches[2]; $prefix = $Matches[3]
+            return [pscustomobject]@{ value = @($s.Users.Values | Where-Object {
+                        $isGuest = $_.UserType -eq 'Guest'
+                        -not ($s.LookupError -and $isGuest) -and
+                        (($isGuest -and $s.GuestMail -eq $mail) -or $_.Upn -eq $upn -or ($prefix -and $_.Upn.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)))
+                    } | ForEach-Object { [pscustomobject]@{ id = $_.Id } }) } }
         '^Get v1\.0/groups\?\$filter=([^&]+)' {
             if ([uri]::UnescapeDataString($Matches[1]) -notmatch "^displayName eq '(.+)'$") { throw "Unexpected filter: $Url" }
             $name = $Matches[1]
@@ -214,8 +229,9 @@ function global:Remove-PnPGroupMember { param($LoginName, $Group)
 function global:Remove-PnPUser { param($Identity, [switch]$Force)
     if (-not $Force) { throw 'Remove-PnPUser would ask for confirmation' }
     $site = $global:S.Current
+    if ($global:S.GoneAtRemoval) { $site.Users.Remove([object]30) }
     $id = $site.Users.Keys | Where-Object { $site.Users[[object]$_] -eq $Identity }
-    if (-not $id) { throw 'User cannot be found' }
+    if (-not $id) { throw "Unable to find user (Parameter 'Identity')" }
     if (Register-FakeRemoval "user:$(($site.Url -split '/')[-1])") {
         $site.Users.Remove([object]$id)
         foreach ($group in $site.Groups.Values) { $group.Members = @($group.Members | Where-Object { $_ -ne $id }) }
@@ -461,6 +477,13 @@ foreach ($id in $GuestId, $GuestUpn) {
 Test-Scenario 'Account gone, the title is a UPN and the id an object id' { . $noAccount; $S.Item.Title = $GuestUpn; $S.Site.Emails[30] = '' } @goneLeft -Remaining 'brukerlisten'
 Test-Scenario 'Account gone, object id and a title that finds nobody' { . $noAccount; . $offSite; $S.Item.Title = 'Kari Nilsen' } @goneLeft -Remaining 'kunne ikke kontrolleres'
 Test-Scenario 'Account gone, only an internal user has the address' { . $noAccount; $S.Site.Users[[object]30] = $StrangerLogin } -ExpectRemoved @() -AccountGone -Message $goneText
+# An id nobody has, with the address of a guest who is still there
+foreach ($forgedId in 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'nobody_x.com#EXT#@contoso.onmicrosoft.com') {
+    foreach ($title in 'guest@fabrikam.com', $GuestUpn) {
+        Test-Scenario "Account gone, but another account has the address ($forgedId, $title)" { . $offSite; $S.Item.GuestUserId = $forgedId; $S.Item.Title = $title } @goneLeft -Remaining 'samme adresse'
+    }
+    Test-Scenario "Account gone, but another account was invited with the address ($forgedId)" { . $offSite; $S.Item.GuestUserId = $forgedId; $S.GuestMail = 'new.name@fabrikam.com' } @goneLeft -Remaining 'samme adresse'
+}
 foreach ($graphError in 'Call to Microsoft Graph URL v1.0/users/x failed with status code NotFound', 'Response status code does not indicate success: 404 (Not Found).', "Resource 'x' does not exist or one of its queried reference-property objects are not present.") {
     Test-Scenario "Account gone, as Graph can say it ($graphError)" { $S.LookupError = $graphError; . $offSite } -ExpectRemoved @() -AccountGone -Message $goneText
 }
@@ -481,11 +504,18 @@ Test-Scenario 'Site: Guest Requests cannot be read' { $S.FailRequests = $true } 
 
 # --- A site that is shared with everyone.
 $everyoneText = 'Området er delt med alle. Gjesten kan fortsatt ha tilgang.'
-$everyone = { $S.Site.Users[[object]50] = 'c:0(.s|true' }
+$everyoneListed = { $S.Site.Users[[object]50] = 'c:0(.s|true' }
+$everyone = { . $everyoneListed; $S.Site.DirectRoles[50] = 2 }
 Test-Scenario 'Site: shared with everyone' { . $everyone } -ExpectRemoved 'user:B' -Message $everyoneText
 Test-Scenario 'Site: shared with everyone, and an administrator is needed' { . $everyone; . $otherLogin } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Administrator -Message $everyoneText -Remaining 'samme e-postadresse'
 Test-Scenario 'Site: shared with everyone, and the access cannot be read back' { . $everyone; $S.FailReadBack = $true } -ExpectRemoved 'user:B' -ExpectStatus 'PartiallyRemoved' -Message $everyoneText -Remaining 'leses'
 Test-Scenario 'Site: everyone except external users does not include guests' { $S.Site.Users[[object]50] = 'c:0-.f|rolemanager|spo-grid-all-users/00000000-0000-0000-0000-000000000000' } -ExpectRemoved 'user:B' -NotMessage 'delt med alle'
+# SharePoint can list 'Everyone' as a user of a site it has no access to
+Test-Scenario 'Site: everyone is listed, but has no access' { . $everyoneListed } -ExpectRemoved 'user:B' -NotMessage 'delt med alle'
+Test-Scenario 'Site: shared with everyone through a group' { . $everyoneListed; $S.Site.Groups['Readers X'].Members = @(50) } -ExpectRemoved 'user:B' -Message $everyoneText
+Test-Scenario 'Site: everyone is a site administrator' { . $everyoneListed; $S.Site.AdminIds = @(50) } -ExpectRemoved 'user:B' -Message $everyoneText
+Test-Scenario 'Site: only a file is shared with everyone' { . $everyoneListed; $S.Site.DirectRoles[50] = 1; $S.Site.Groups['Limited Access System Group'].Members = @(50) } -ExpectRemoved 'user:B' -Message 'Filer eller mapper på området er delt med alle' -NotMessage 'Området er delt med alle'
+Test-Scenario 'Site: the access of everyone cannot be read' { . $everyoneListed; $S.FailEveryone = $true } -ExpectRemoved 'user:B' -Message 'Det kunne ikke kontrolleres om området er delt med alle'
 Test-Scenario 'SPGroup: shared with everyone is not mentioned' { . $everyone; . $readersX; Add-GuestTo 'Readers X' } -ExpectRemoved 'sp:Readers X' -NotMessage 'delt med alle'
 
 # --- Direct permissions and older logins, which the message must not leave out.
@@ -688,6 +718,16 @@ Test-Scenario 'Still in another Microsoft 365 group afterwards' {
 } -ExpectRemoved 'user:B', "m365:$OtherM365Id" @failed
 Test-Scenario 'Removal from the shared group fails' { . $account; $S.Failing = @("m365:$SharedGroupId") } -ExpectRemoved 'user:B' @failed
 Test-Scenario 'Not allowed, and a retry can help with site B' { . $account; $S.GuestGroups.groups += $partners; $S.Failing = @('user:B') } -ExpectRemoved @() @failed -Message 'sikkerhetsgruppe'
+
+# --- Two removals of the same guest at the same time. The other one was first, so the guest
+#     is gone, and that is not a failure. The shared group must not be kept because of it.
+$GuestGroup = 'STAT-GUEST-24'
+foreach ($when in @{ GoneAtRead = 1 }, @{ GoneAtRead = 2 }, @{ GoneAtRemoval = $true }) {
+    $what = "$($when.Keys)=$($when.Values)"
+    Test-Scenario "Another removal was first ($what)" { foreach ($k in $when.Keys) { $S[$k] = $when[$k] } } -ExpectRemoved @() -NotMessage 'odata.error', 'Unable to find'
+    Test-Scenario "Another removal was first, with the shared group ($what)" { . $shared; foreach ($k in $when.Keys) { $S[$k] = $when[$k] } } -ExpectRemoved "m365:$SharedGroupId" -NotMessage 'fellestilgang'
+}
+Test-Scenario 'The user is not found, but is still on the site' { $S.Failing = @('user:B'); $S.FailureText = 'Unable to find user' } -ExpectRemoved @() -ExpectStatus 'PartiallyRemoved' -Remaining 'fortsatt i brukerlisten'
 
 # --- SharePoint does not answer. Reading again is safe, and one lost answer must not stop a removal.
 $GuestGroup = 'STAT-GUEST-22'

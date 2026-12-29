@@ -246,6 +246,15 @@
             Guards   = @('testsettet')
         }
         @{
+            Id       = 'STAT-KIT-19'
+            Level    = 'Static'
+            Title    = 'Gjenoppretting av en konto sendes som JSON'
+            Changes  = 'Ingenting'
+            Expected = 'Et POST-kall til Graph uten innhold sender {} som application/json. Ellers svarer Graph 415, og kontoen blir ikke gjenopprettet.'
+            Cleanup  = 'Ingen'
+            Guards   = @('testsettet')
+        }
+        @{
             Id       = 'STAT-F08-01'
             Level    = 'Static'
             Title    = 'Graph svarer 404 på en ny gruppe to ganger'
@@ -404,7 +413,7 @@
             Level    = 'Static'
             Title    = 'En tidligere kjøring av hubens mal'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Kjøringer fra før hubtilknytningen teller ikke, så steget venter på en ny. Kan de ikke leses, kobles området til huben likevel.'
+            Expected = 'Kjøringer fra før hubtilknytningen teller ikke, så steget venter på en ny. Kan de ikke leses, kobles området til huben likevel, og malen kjøres direkte.'
             Cleanup  = 'Ingen'
             Guards   = @('#131')
         }
@@ -719,7 +728,7 @@
             Level    = 'Static'
             Title    = 'ProcessGuests gir fra seg invitasjonslenken også når profilen ikke er fullstendig'
             Changes  = 'Ingenting'
-            Expected = 'Tomme profilfelt sendes som null. Kan ikke profilen skrives, får ProcessGuestRequest likevel GuestId og InviteRedeemUrl.'
+            Expected = 'Tomme profilfelt sendes ikke, så det gjesten har fra før, blir stående. Kan ikke profilen skrives, får ProcessGuestRequest likevel GuestId og InviteRedeemUrl.'
             Cleanup  = 'Ingen'
             Guards   = @('#67')
         }
@@ -753,6 +762,15 @@
         @{
             Id       = 'STAT-GUEST-24'
             Level    = 'Static'
+            Title    = 'To samtidige fjerninger av samme gjest blir begge fullført'
+            Changes  = 'Ingenting'
+            Expected = 'Er gjesten alt borte fra området, får fjerningen Removed, og gjesten tas ut av den felles gjestegruppen. Står gjesten fortsatt i brukerlisten, blir resultatet PartiallyRemoved.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#67')
+        }
+        @{
+            Id       = 'STAT-GUEST-25'
+            Level    = 'Static'
             Title    = 'En gjest Entra ID avviser, stopper ikke bestillingen'
             Changes  = 'Ingenting'
             Expected = 'ProcessProvisionRequest legger bare gjester med konto i gruppen. Bestillingen får Space Created, og StatusReason sier hvem som ikke ble invitert, og hvorfor. Ble alle invitert, blir StatusReason tømt. Andre feil i Invite_guests gir fortsatt Space Creation Failed.'
@@ -760,7 +778,7 @@
             Guards   = @('#130')
         }
         @{
-            Id       = 'STAT-GUEST-25'
+            Id       = 'STAT-GUEST-26'
             Level    = 'Static'
             Title    = 'Hver gjest i bestillingen inviteres for seg'
             Changes  = 'Ingenting'
@@ -812,6 +830,24 @@
             Expected = 'Etter et svar på kortet eller e-posten leses bestillingen på nytt. Er Status ikke Pending Approval, får den som svarte, en e-post, kjøringen stopper, og ingenting skrives til bestillingen. Tidsavbrudd og påminnelser gjør bare noe når bestillingen fortsatt venter på godkjenning.'
             Cleanup  = 'Ingen'
             Guards   = @('F25', 'GHSA-hqv3-3828-74v5')
+        }
+        @{
+            Id       = 'STAT-APPR-06'
+            Level    = 'Static'
+            Title    = 'Kanal for godkjenning per type'
+            Changes  = 'Ingenting'
+            Expected = 'Typen slås opp i Provisioning Types på tittel og InternalTitle, uten OData-filter. Teams Channel ID og Teams Team ID på typen brukes foran innstillingene, og aldri verdier fra bestillingen. Feiler oppslaget, eller stemmer ikke typen, får bestillingen Not Submitted, og kjøringen stopper. deploy.ps1 sender med liste-ID-en.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#136')
+        }
+        @{
+            Id       = 'STAT-TI-01'
+            Level    = 'Static'
+            Title    = 'Test-Installation viser kanalen per type'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Typer med egen kanal vises med teamet de bruker. Et team uten kanal, og en kanal uten team, gir WARNING. Er PostToTeams av, sier sjekken at kanalene ikke brukes. SharePoint: approver gir MISSING bare for typer som mangler godkjenner.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#136')
         }
         @{
             Id       = 'STAT-FP-01'

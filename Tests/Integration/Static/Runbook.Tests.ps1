@@ -405,10 +405,19 @@ Describe 'ConfigureSpace: WaitForHubSiteDesign' -Tag Static {
 
         # Runs that cannot be read before the join do not stop the join
         $sp.Joined = $false
+        $script:runsBeforeHubJoin = @() # as when the runbook starts
         function Get-PnPSiteDesignRun { throw 'The operation has timed out' }
         & { $ErrorActionPreference = 'Stop'; Invoke-Step 'JoinOrRegisterHubSite' } | Out-Null
         $script:stepResults[-1].Status | Should -Be 'Succeeded' -Because $script:stepResults[-1].Detail
         $sp.Joined | Should -BeTrue
+
+        # But then the earlier run cannot be told from a new one: no run counts, and the design
+        # is run directly
+        function Get-PnPSiteDesignRun { Assert-Context admin; $earlier }
+        $sp.Sleeps.Clear()
+        $r = Invoke-TestStep
+        $r.Status | Should -Be 'Succeeded' -Because $r.Detail
+        $sp.Direct | Should -Be 1
     }
 
     It 'STAT-HSD-13: ApplySiteDesign etterpå gir ikke dobbel oppsettsveiviser' {

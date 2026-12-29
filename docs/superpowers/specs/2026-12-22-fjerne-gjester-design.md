@@ -41,7 +41,7 @@ Eiere kan invitere gjester med webdelen Gjesteinvitasjon, men har ikke noe samle
 
 Webdelen får visningen «Gjester med tilgang». Bare eiere ser den. Den vises ikke på underområder, fordi brukere og grupper hører til hele områdesamlingen.
 
-| Navn | Firma | Tilgang via | Invitert | Invitert av | |
+| Navn | Selskap | Tilgang via | Invitert | Invitert av | |
 |---|---|---|---|---|---|
 | Kari Nilsen | Firma AS | Ekstern leverandør | 12.03.2026 | Ola Hansen | Fjern |
 | Per Berg | – | Microsoft 365-gruppe, delt innhold eller tidligere tilgang | – | – | Fjern |
@@ -125,7 +125,7 @@ Runbooken stoler ikke på elementet. Den gjentar kontrollene fra `AddGuestToSite
 
 Meldingen navngir alltid kontoen.
 
-Er kontoen borte fra Entra ID, fjerner runbooken ingenting. Den svarer `Removed` med «Kontoen finnes ikke lenger i Entra ID.» når området heller ikke kjenner gjesten, og ellers `PartiallyRemoved`.
+Er kontoen borte fra Entra ID, fjerner runbooken ingenting. Den svarer `Removed` med «Kontoen finnes ikke lenger i Entra ID.» når området heller ikke kjenner gjesten og ingen annen konto har adressen, og ellers `PartiallyRemoved`.
 
 En runbook må være én selvstendig fil. Eierkontrollen ligger derfor i begge, og en test stopper bygget når funksjonene ikke er like.
 

@@ -861,6 +861,8 @@ function Invoke-BpArm {
 function Invoke-BpEntraGraph {
     param([Parameter(Mandatory)][string]$Path, [string]$Method = 'Get', $Body)
     $p = @{ Uri = "https://graph.microsoft.com/v1.0/$Path"; Method = $Method; Headers = @{ Authorization = "Bearer $(Get-BpAzToken -For Graph)" } }
+    # A Post without content goes as a form, and Graph answers 415: send an empty object
+    if ($null -eq $Body -and $Method -eq 'Post') { $Body = @{} }
     if ($null -ne $Body) { $p.Body = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 10 -Compress)); $p.ContentType = 'application/json; charset=utf-8' }
     return Invoke-RestMethod @p
 }

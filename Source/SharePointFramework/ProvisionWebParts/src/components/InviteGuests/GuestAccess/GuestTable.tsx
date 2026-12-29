@@ -6,12 +6,13 @@ import {
   TableCell,
   TableHeader,
   TableHeaderCell,
-  TableRow
+  TableRow,
+  Tooltip
 } from '@fluentui/react-components'
 
 import * as strings from 'ProvisionWebPartsStrings'
 import styles from './GuestAccess.module.scss'
-import { RemovalResult } from './RemovalHistory'
+import { formatDateTime, RemovalResult } from './RemovalHistory'
 import { canRetry, getRemovalState } from './removeChoices'
 import { format } from '../../../utils/format'
 import type { IGuestRemovalSettings, IGuestRow } from '../../../services'
@@ -83,7 +84,16 @@ export const GuestTable: React.FC<IGuestTableProps> = ({
                 <span>{accessLabel(row, isGroupConnected)}</span>
               </TableCell>
               <TableCell className={styles.cell} data-label={s.ColumnInvited}>
-                <span>{row.invited ? formatDay(row.invited) : s.NoValue}</span>
+                {row.invited ? (
+                  <Tooltip
+                    content={formatDateTime(row.invited)}
+                    relationship='description'
+                    withArrow>
+                    <span tabIndex={0}>{formatDay(row.invited)}</span>
+                  </Tooltip>
+                ) : (
+                  <span>{s.NoValue}</span>
+                )}
               </TableCell>
               <TableCell className={styles.cell} data-label={s.ColumnInvitedBy}>
                 <span>{row.invitedBy || s.NoValue}</span>

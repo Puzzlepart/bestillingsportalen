@@ -473,4 +473,21 @@ throw 'skal ikke kjøres'
         $item.Id | Should -Be 50
         $item.Title | Should -Be 'x'
     }
+
+    It 'STAT-KIT-19: gjenoppretting av en konto sendes som JSON' {
+        # Without a body Invoke-RestMethod sends a Post as a form, and Graph answers 415
+        $null = New-FakeRun
+        $global:BpFake.Graph = [System.Collections.Generic.List[object]]::new()
+        Mock -ModuleName BP.TestKit Get-BpAzToken { 'x' }
+        Mock -ModuleName BP.TestKit Invoke-RestMethod { $global:BpFake.Graph.Add([pscustomobject]@{ Uri = "$Uri"; Method = "$Method"; Body = $Body; ContentType = $ContentType }) }
+        InModuleScope BP.GuestKit { Restore-BpAccount -Id 'abc' }
+        $null = Test-BpAccount -Id 'abc'
+
+        $restore, $read = $global:BpFake.Graph
+        $restore.Uri | Should -BeLike '*/directory/deletedItems/abc/restore'
+        $restore.Method | Should -Be 'Post'
+        $restore.ContentType | Should -Be 'application/json; charset=utf-8'
+        [Text.Encoding]::UTF8.GetString($restore.Body) | Should -Be '{}'
+        $read.Body | Should -BeNullOrEmpty
+    }
 }

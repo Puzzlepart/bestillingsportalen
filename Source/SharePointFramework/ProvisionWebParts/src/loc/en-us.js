@@ -251,6 +251,8 @@ define([], function () {
       "TakesMinutes": "This can take a few minutes.",
       "SendFailed": "We do not know if the request was sent. Reload the page before you try again.",
       "HistoryLabel": "Removed guests",
+      "ShowMore": "Show more",
+      "ShowLess": "Show less",
       "AccessSeeResult": "See the result",
       "TeamsHint": "Guests added in Teams only appear after they have opened the site.",
       "Unanswered": "The removal has not been answered. Try again, or contact an administrator."

@@ -5,12 +5,14 @@ import {
   AccordionItem,
   AccordionPanel,
   Badge,
+  Button,
   Table,
   TableBody,
   TableCell,
   TableHeader,
   TableHeaderCell,
-  TableRow
+  TableRow,
+  useId
 } from '@fluentui/react-components'
 
 import * as strings from 'ProvisionWebPartsStrings'
@@ -64,13 +66,37 @@ export const RemovalResult: React.FC<{ removal: IGuestRemoval; now: number }> = 
   removal,
   now
 }) => {
+  const s = strings.GuestAccess
+  const [isOpen, setIsOpen] = React.useState(false)
+  const messageId = useId('removal-result')
   const { status, label, message } = describeRemoval(removal, now)
+  // The result of a removal that failed can be long and technical.
+  const canCollapse =
+    (status === 'Failed' || status === 'PartiallyRemoved') && message === removal.ResultMessage
+  const toggle = isOpen ? s.ShowLess : s.ShowMore
   return (
     <div className={styles.result}>
-      <Badge appearance='tint' color={COLOR_BY_STATUS[status]}>
-        {label}
-      </Badge>
-      {message && <div className={styles.resultMessage}>{message}</div>}
+      <div className={styles.resultStatus}>
+        <Badge appearance='tint' color={COLOR_BY_STATUS[status]}>
+          {label}
+        </Badge>
+        {message && canCollapse && (
+          <Button
+            size='small'
+            appearance='transparent'
+            aria-expanded={isOpen}
+            aria-controls={messageId}
+            aria-label={`${toggle}: ${removal.GuestName || removal.Title}`}
+            onClick={() => setIsOpen(!isOpen)}>
+            {toggle}
+          </Button>
+        )}
+      </div>
+      {message && (
+        <div id={messageId} className={styles.resultMessage} hidden={canCollapse && !isOpen}>
+          {message}
+        </div>
+      )}
     </div>
   )
 }
@@ -88,7 +114,7 @@ const scopeLabel = (removal: IGuestRemoval): string => {
   }
 }
 
-const formatDateTime = (iso: string): string =>
+export const formatDateTime = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, {
     day: '2-digit',
     month: '2-digit',
