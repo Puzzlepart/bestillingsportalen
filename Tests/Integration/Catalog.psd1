@@ -413,7 +413,7 @@
             Level    = 'Static'
             Title    = 'En tidligere kjøring av hubens mal'
             Changes  = 'Ingenting (falske PnP-kommandoer)'
-            Expected = 'Kjøringer fra før hubtilknytningen teller ikke, så steget venter på en ny. Kan de ikke leses, kobles området til huben likevel.'
+            Expected = 'Kjøringer fra før hubtilknytningen teller ikke, så steget venter på en ny. Kan de ikke leses, kobles området til huben likevel, og malen kjøres direkte.'
             Cleanup  = 'Ingen'
             Guards   = @('#131')
         }
@@ -812,6 +812,24 @@
             Expected = 'Etter et svar på kortet eller e-posten leses bestillingen på nytt. Er Status ikke Pending Approval, får den som svarte, en e-post, kjøringen stopper, og ingenting skrives til bestillingen. Tidsavbrudd og påminnelser gjør bare noe når bestillingen fortsatt venter på godkjenning.'
             Cleanup  = 'Ingen'
             Guards   = @('F25', 'GHSA-hqv3-3828-74v5')
+        }
+        @{
+            Id       = 'STAT-APPR-06'
+            Level    = 'Static'
+            Title    = 'Kanal for godkjenning per type'
+            Changes  = 'Ingenting'
+            Expected = 'Typen slås opp i Provisioning Types på tittel og InternalTitle, uten OData-filter. Teams Channel ID og Teams Team ID på typen brukes foran innstillingene, og aldri verdier fra bestillingen. Feiler oppslaget, eller stemmer ikke typen, får bestillingen Not Submitted, og kjøringen stopper. deploy.ps1 sender med liste-ID-en.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#136')
+        }
+        @{
+            Id       = 'STAT-TI-01'
+            Level    = 'Static'
+            Title    = 'Test-Installation viser kanalen per type'
+            Changes  = 'Ingenting (falske PnP-kommandoer)'
+            Expected = 'Typer med egen kanal vises med teamet de bruker. Et team uten kanal, og en kanal uten team, gir WARNING. Er PostToTeams av, sier sjekken at kanalene ikke brukes. SharePoint: approver gir MISSING bare for typer som mangler godkjenner.'
+            Cleanup  = 'Ingen'
+            Guards   = @('#136')
         }
         @{
             Id       = 'STAT-FP-01'

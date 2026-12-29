@@ -27,6 +27,23 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
 - **Nye gjester uten fornavn, etternavn eller selskap fikk ikke invitasjonslenken**: Var minst ett av feltene fylt ut og et annet tomt, avviste Entra ID profilen, og `ProcessGuests` stoppet etter at kontoen var laget. Neste forsøk behandlet gjesten som en som fantes fra før. Gjesten fikk tilgang, men ikke lenken for å godta invitasjonen, og Bestillingsportalen kunne ikke se at den selv hadde laget kontoen. Nå hoppes tomme felt over, og en feil i profilen stopper ikke invitasjonen.
 - **Avviste gjesteinvitasjoner sa ikke hvorfor**: Når Entra ID avviste invitasjonen, fikk bestilleren bare beskjed om at brukeren ikke ble funnet. Nå står årsaken fra Entra ID i `ErrorMessage`, og `ProcessGuestRequest` stopper før gjesten skal få tilgang.
 - **Gjesteinvitasjon og fjerning av gjester feilet når SharePoint ikke svarte**: `AddGuestToSite` og `RemoveGuestFromSite` prøver nå et lesekall opptil tre ganger før de gir opp.
+
+## 1.3.2 - 28.12.2026
+
+### Viktig før oppgradering
+
+- **`Teams Channel ID` på typene blir tatt i bruk**: Har en type i `Provisioning Types` en verdi i `Teams Channel ID`, går godkjenningskortet nå til den kanalen. Kolonnen har ligget i malen uten å være i bruk, så sjekk verdiene før oppgraderingen. Er feltet tomt på alle typer, endres ingenting. Se [Oppgradere til 1.3.2](./Upgrade.md#oppgradere-til-132-egen-teams-kanal-per-områdetype).
+
+### Forbedringer
+
+- **Egen Teams-kanal for godkjenning per områdetype**: Prosjektområder kan nå godkjennes i én kanal og for eksempel team i en annen. Sett `Teams Channel ID` på typen i `Provisioning Types`. Typer uten egen kanal bruker `TeamsChannelID` og `TeamsTeamID` i `Provisioning Request Settings`, som før.
+  - **Annet team:** Ligger kanalen i et annet team, setter dere den nye kolonnen `Teams Team ID` på typen.
+  - **Kanalen leses fra typen, ikke fra bestillingen.** Bestilleren kan redigere bestillingen, og skal ikke kunne velge hvem som godkjenner.
+  - **Stemmer ikke typen på bestillingen** med noen type i listen, eller kan ikke listen leses, får bestillingen status `Not Submitted` med årsaken i `Comments`. Den sendes ikke til standardkanalen, for den kan ha andre godkjennere.
+  - **`Test-Installation.ps1`** har fått punktet `SharePoint: approval channels per type`. Det viser kanalene og gir `WARNING` når et team mangler kanal, en kanal mangler team, eller `PostToTeams` er av.
+
+### Feilrettinger
+
 - **Bestillingen ble meldt ferdig før hubens områdemal var lagt på**: Den som åpnet et nytt prosjektområde med en gang, kunne få SharePoints vanlige malvelger i stedet for oppsettsveiviseren i Prosjektportalen. SharePoint legger hubens områdemal i en kø når området kobles til huben, og ingenting ventet på køen. `ConfigureSpace` har nå steget `WaitForHubSiteDesign` rett etter `JoinOrRegisterHubSite`. Bestillingen får `Space Created`, og bestilleren får e-post, først når malen er kjørt. Se [Steg som kjøres](./Error-handling.md#steg-som-kjøres).
   - **Køen henger:** Er malen ikke kjørt etter to minutter, fjerner steget køoppgaven for området og kjører malen direkte.
   - **Oppsettsveiviseren:** Er malen Prosjektportalens «Prosjektområde», kontrollerer steget at veiviseren ligger på området nøyaktig én gang.
