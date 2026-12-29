@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { IProjectProvisionProps, IProjectProvisionState } from './types'
 import { parseSiteClassifications } from '../../utils/parseSiteClassifications'
+import { isVisibleToUser } from '../../utils/userIds'
 
 /**
  * The classes the order form offers: the `SiteClassifications` setting, but only
@@ -60,10 +61,15 @@ export function useProjectProvisionDataFetch(
           props.provisionService.getRetentionLabels(props.provisionUrl),
           props.provisionService.getLocales(props.provisionUrl),
           props.provisionService.getTimeZones(props.provisionUrl),
-          props.provisionService.fetchProvisionRequests(
-            props.pageContext.user.email,
-            props.provisionUrl
-          )
+          // The people fields hold IDs from the provisioning site's user list, so the
+          // user is matched by that ID, not by e-mail address
+          props.provisionService.getCurrentUserId(props.provisionUrl).then(async (userId) => ({
+            userId,
+            requests: await props.provisionService.fetchProvisionRequests(
+              userId,
+              props.provisionUrl
+            )
+          }))
         ])
           .then(
             async ([
@@ -75,7 +81,7 @@ export function useProjectProvisionDataFetch(
               retentionLabels,
               locales,
               timeZones,
-              requests
+              { userId, requests }
             ]) => {
               const classifications = await getClassifications(props, settings)
               setState({
@@ -83,10 +89,7 @@ export function useProjectProvisionDataFetch(
                 types: types.filter(
                   (type) =>
                     !props.excludedTypes?.includes(type.title) &&
-                    (!type.visibleTo ||
-                      type.visibleTo?.some((user) =>
-                        user?.EMail?.includes(props?.pageContext?.user?.loginName)
-                      ))
+                    isVisibleToUser(type.visibleTo, userId)
                 ),
                 siteTemplates,
                 teamTemplates,
