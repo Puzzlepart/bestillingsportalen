@@ -16,7 +16,12 @@
 
 .headingRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+}
+
+.failedBadge {
+  margin-left: 4px;
 }
 
 .toggle {

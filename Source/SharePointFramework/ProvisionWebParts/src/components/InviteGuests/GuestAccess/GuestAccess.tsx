@@ -1,5 +1,6 @@
 import * as React from 'react'
 import {
+  Badge,
   InfoLabel,
   MessageBar,
   MessageBarBody,
@@ -14,7 +15,7 @@ import styles from './GuestAccess.module.scss'
 import { GuestTable } from './GuestTable'
 import { describeRemoval, RemovalHistory } from './RemovalHistory'
 import { RemoveGuestDialog } from './RemoveGuestDialog'
-import type { IRemoveChoice } from './removeChoices'
+import { countFailedRemovals, type IRemoveChoice } from './removeChoices'
 import { useGuestAccess } from './useGuestAccess'
 import { format } from '../../../utils/format'
 import type { IGuestRemoval } from '../../../models/IGuestRemoval'
@@ -72,6 +73,7 @@ export const GuestAccess: React.FC = () => {
 
   const s = strings.GuestAccess
   const unread = loadFailed || requestsFailed
+  const failedCount = countFailedRemovals(rows || [], readAt)
   const warning = !rows || rows.length === 0 ? s.LoadFailed : s.RefreshFailed
   return (
     <section className={styles.container} ref={section}>
@@ -94,6 +96,12 @@ export const GuestAccess: React.FC = () => {
           info={s.Description}
           infoButton={{ 'aria-label': format(strings.WebPartTitleInfoLabelTitle, s.Header) }}
         />
+        {/* The list is closed at first, so a failure has to show here too. */}
+        {failedCount > 0 && (
+          <Badge appearance='tint' color='danger' className={styles.failedBadge}>
+            {format(s.FailedCount, failedCount)}
+          </Badge>
+        )}
       </div>
       <div aria-live='polite' className={styles.messages}>
         {sentFor && <span className={styles.visuallyHidden}>{format(s.SentText, sentFor)}</span>}

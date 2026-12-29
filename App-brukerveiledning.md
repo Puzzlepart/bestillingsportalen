@@ -200,7 +200,7 @@ Har organisasjonen slått på fjerning av gjester, viser webdelen **Gjesteinvita
 
 ### Se gjestene på området
 
-Listen er lukket når du åpner siden. Velg overskriften «Gjester med tilgang» for å åpne eller lukke den. Tallet i parentes er antall gjester.
+Listen er lukket når du åpner siden. Velg overskriften «Gjester med tilgang» for å åpne eller lukke den. Tallet i parentes er antall gjester. Har en fjerning mislyktes, står det et rødt merke ved overskriften. Åpne listen for å se hvilken gjest det gjelder.
 
 Listen viser gjestene på området, også de som ikke er invitert med webdelen. Hold musepekeren over en gjest, eller velg gjesten, for å se e-postadresse og selskap. Du kan kopiere adressen med knappen ved siden av. Noen kolonner kan være skjult på siden du står på.
 

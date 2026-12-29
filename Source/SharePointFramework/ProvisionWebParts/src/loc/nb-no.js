@@ -233,6 +233,7 @@ define([], function () {
       "StatusRemoved": "Fjernet",
       "StatusPartial": "Delvis fjernet",
       "StatusFailed": "Fjerningen mislyktes",
+      "FailedCount": "Fjerning mislyktes: {0}",
       "SentText": "{0} fjernes. Det kan ta noen minutter.",
       "RemoveButton": "Fjern",
       "RemoveLabel": "Fjern {0}",

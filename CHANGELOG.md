@@ -27,7 +27,7 @@ Sjekk ut [release notes](https://github.com/Puzzlepart/bestillingsportalen/relea
   - **Kolonnevalg:** I webdelens egenskaper kan du skjule Selskap, Tilgang via, Invitert og Invitert av i «Gjester med tilgang», og Forespurt av og Sendt i Invitasjonsstatus. Alle er på som standard, unntatt Selskap.
   - **Samarbeidsparter:** Parter vises med ikon og kort navn, som i invitasjonsskjemaet. Hold musepekeren over navnet for å se parttypen. Andre grupper vises uten områdenavnet foran.
   - **Søket** i Invitasjonsstatus finner også navn.
-  - **Mindre plass:** «Se invitasjonsstatus» og tellerne står ved siden av «Inviter gjester». Hjelpeteksten til «Gjester med tilgang» ligger bak informasjonsikonet ved overskriften. Listen er lukket når siden åpnes, og overskriften viser antall gjester. Velg overskriften for å åpne den.
+  - **Mindre plass:** «Se invitasjonsstatus» og tellerne står ved siden av «Inviter gjester». Hjelpeteksten til «Gjester med tilgang» ligger bak informasjonsikonet ved overskriften. Listen er lukket når siden åpnes, og overskriften viser antall gjester. Velg overskriften for å åpne den. Et rødt merke ved overskriften viser hvor mange fjerninger som mislyktes.
 
 ### Feilrettinger
 

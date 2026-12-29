@@ -233,6 +233,7 @@ define([], function () {
       "StatusRemoved": "Removed",
       "StatusPartial": "Partly removed",
       "StatusFailed": "The removal failed",
+      "FailedCount": "Failed removals: {0}",
       "SentText": "{0} is being removed. This can take a few minutes.",
       "RemoveButton": "Remove",
       "RemoveLabel": "Remove {0}",

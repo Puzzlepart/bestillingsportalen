@@ -242,6 +242,7 @@ declare interface IProvisionWebPartsStrings {
     StatusRemoved: string
     StatusPartial: string
     StatusFailed: string
+    FailedCount: string
     SentText: string
     RemoveButton: string
     RemoveLabel: string

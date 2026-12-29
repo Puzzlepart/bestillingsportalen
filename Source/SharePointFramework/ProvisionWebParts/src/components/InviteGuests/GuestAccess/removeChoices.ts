@@ -55,6 +55,10 @@ export function getRemovalState(row: IGuestRow, now: number): RemovalState {
   }
 }
 
+/** How many guests have a removal that failed, or that nobody answered. */
+export const countFailedRemovals = (rows: IGuestRow[], now: number): number =>
+  rows.filter((row) => getRemovalState(row, now) === 'failed').length
+
 // The runbook ends the message with this when only an administrator can do
 // something about what is left. Not translated and matched with case: a failed
 // account deletion ends with «… eller kontakt administrator.» and can be retried.

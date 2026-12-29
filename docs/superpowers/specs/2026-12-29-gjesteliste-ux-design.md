@@ -15,7 +15,7 @@ Eieren skal raskt se hvem gjestene er, uten rotete kolonner og gjentatte e-posta
 - **Kolonnevalg:** Nye brytere for Selskap, Tilgang via, Invitert og Invitert av i «Gjester med tilgang», og for Forespurt av og Sendt i Invitasjonsstatus. Alle unntatt Selskap er på som standard, også på sider som er lagret fra før.
 - **Samarbeidsparter:** Parter vises med ikon og kortnavn, og parttypen i et verktøytips. Fjerningen bruker fortsatt hele gruppenavnet.
 - **Toppen:** Statusknappen og tellerne står på samme linje som «Inviter gjester» i kompakt visning. Hjelpeteksten til «Gjester med tilgang» ligger bak et informasjonsikon.
-- **Åpne og lukke:** «Gjester med tilgang» er lukket fra start. Overskriften er knappen, og den viser antall gjester.
+- **Åpne og lukke:** «Gjester med tilgang» er lukket fra start. Overskriften er knappen, og den viser antall gjester. Et rødt merke viser antall mislykkede fjerninger.
 - **Fast innhold:** Gjest, Status og «Fjern» kan ikke skjules.
 
 ## Ikke med
