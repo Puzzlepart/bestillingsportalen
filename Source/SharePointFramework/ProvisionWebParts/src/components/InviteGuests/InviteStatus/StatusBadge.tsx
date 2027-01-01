@@ -23,14 +23,14 @@ const LABEL_BY_STATUS: Record<GuestRequestStatus, keyof typeof strings> = {
 
 export const StatusBadge: React.FC<IStatusBadgeProps> = ({ status, errorMessage }) => {
   const badge = (
-    <Badge appearance='filled' color={COLOR_BY_STATUS[status]}>
+    <Badge appearance='tint' color={COLOR_BY_STATUS[status]}>
       {strings[LABEL_BY_STATUS[status]]}
     </Badge>
   )
   if (status === 'Failed' && errorMessage) {
     return (
       <Tooltip content={errorMessage} relationship='description' withArrow>
-        {badge}
+        <span tabIndex={0}>{badge}</span>
       </Tooltip>
     )
   }

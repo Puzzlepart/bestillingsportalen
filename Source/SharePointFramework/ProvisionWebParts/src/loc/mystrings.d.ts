@@ -8,6 +8,7 @@ declare interface IProvisionWebPartsStrings {
   ShowHideGroupName: string
   DrawerShowHideGroupName: string
   StatusShowHideGroupName: string
+  GuestAccessShowHideGroupName: string
   AdvancedGroupName: string
   BooleanOn: string
   BooleanOff: string
@@ -48,6 +49,13 @@ declare interface IProvisionWebPartsStrings {
   ShowColumnSPGroupActionFieldLabel: string
   ShowColumnSPGroupNameFieldLabel: string
   ShowColumnSPPermissionLevelFieldLabel: string
+  ShowColumnRequestedByFieldLabel: string
+  ShowColumnCreatedFieldLabel: string
+  ShowGuestColumnCompanyFieldLabel: string
+  ShowGuestColumnAccessFieldLabel: string
+  ShowGuestColumnInvitedFieldLabel: string
+  ShowGuestColumnInvitedByFieldLabel: string
+  GuestColumnsDescription: string
   ShowM365GroupRoleSectionFieldLabel: string
   ShowSPGroupSectionFieldLabel: string
   TitleFieldLabel: string
@@ -84,12 +92,8 @@ declare interface IProvisionWebPartsStrings {
   PerGuestProfileLabel: string
   PerGuestRoleLabel: string
   ViewSettingsLabel: string
-  ViewStatusButton: string
-  StatusDialogTitle: string
-  StatusSummaryTotal: string
   StatusSummaryPending: string
   StatusSummaryFailed: string
-  CloseButton: string
   GuestRequestListTitleFieldLabel: string
   GuestRequestListTitleFieldDescription: string
   GuestRequestSiteUrlFieldLabel: string
@@ -137,6 +141,7 @@ declare interface IProvisionWebPartsStrings {
   SendInvitationsButton: string
   RefreshButton: string
   RetryButton: string
+  RetryFailedMessage: string
 
   StatusHeader: string
   StatusEmpty: string
@@ -146,13 +151,14 @@ declare interface IProvisionWebPartsStrings {
   StatusDialogNoSearchResultsLabel: string
   StatusDialogSpinnerLabel: string
 
-  ColumnEmail: string
+  ColumnGuest: string
   ColumnStatus: string
   ColumnRequestedBy: string
   ColumnCreated: string
   ColumnError: string
   CopyRedeemUrlLabel: string
-  CopyRedeemUrlCopied: string
+  CopyEmailLabel: string
+  CopiedLabel: string
 
   StatusPending: string
   StatusInvited: string
@@ -233,6 +239,7 @@ declare interface IProvisionWebPartsStrings {
     StatusRemoved: string
     StatusPartial: string
     StatusFailed: string
+    FailedCount: string
     SentText: string
     RemoveButton: string
     RemoveLabel: string

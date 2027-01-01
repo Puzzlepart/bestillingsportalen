@@ -17,8 +17,12 @@ import {
 
 import * as strings from 'ProvisionWebPartsStrings'
 import styles from './GuestAccess.module.scss'
+import list from '../list.module.scss'
 import { isAwaitingResult } from './removeChoices'
+import { useInviteGuestsContext } from '../context'
+import { formatDateTime } from '../DateText'
 import { format } from '../../../utils/format'
+import type { GetGroupLabel } from '../../../services/parties/groupLabels'
 import type { GuestRemovalStatus, IGuestRemoval } from '../../../models/IGuestRemoval'
 
 const COLOR_BY_STATUS: Record<
@@ -101,10 +105,13 @@ export const RemovalResult: React.FC<{ removal: IGuestRemoval; now: number }> = 
   )
 }
 
-const scopeLabel = (removal: IGuestRemoval): string => {
+const scopeLabel = (removal: IGuestRemoval, getGroupLabel: GetGroupLabel): string => {
   switch (removal.RemovalScope) {
     case 'SPGroup':
-      return format(strings.GuestAccess.GroupTemplate, removal.SPGroupName)
+      return format(
+        strings.GuestAccess.GroupTemplate,
+        removal.SPGroupName && getGroupLabel(removal.SPGroupName).label
+      )
     case 'M365Group':
       return strings.GuestAccess.M365Group
     case 'Account':
@@ -114,20 +121,12 @@ const scopeLabel = (removal: IGuestRemoval): string => {
   }
 }
 
-export const formatDateTime = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-
 /** Every removal asked for on this site. The list is the log. */
 export const RemovalHistory: React.FC<{ removals: IGuestRemoval[]; now: number }> = ({
   removals,
   now
 }) => {
+  const { getGroupLabel } = useInviteGuestsContext()
   if (removals.length === 0) return null
   const s = strings.GuestAccess
   return (
@@ -135,34 +134,32 @@ export const RemovalHistory: React.FC<{ removals: IGuestRemoval[]; now: number }
       <AccordionItem value='history'>
         <AccordionHeader as='h4'>{s.HistoryLabel}</AccordionHeader>
         <AccordionPanel className={styles.historyPanel}>
-          <Table noNativeElements aria-label={s.HistoryLabel} className={styles.table}>
-            <TableHeader className={styles.header}>
+          <Table noNativeElements aria-label={s.HistoryLabel} className={list.table}>
+            <TableHeader className={list.header}>
               <TableRow>
                 <TableHeaderCell>{s.ColumnName}</TableHeaderCell>
                 <TableHeaderCell>{s.ColumnScope}</TableHeaderCell>
                 <TableHeaderCell>{s.ColumnRemovedBy}</TableHeaderCell>
                 <TableHeaderCell>{s.ColumnDate}</TableHeaderCell>
-                <TableHeaderCell className={styles.wide}>{s.ColumnResult}</TableHeaderCell>
+                <TableHeaderCell className={list.wide}>{s.ColumnResult}</TableHeaderCell>
               </TableRow>
             </TableHeader>
             <TableBody>
               {removals.map((removal) => (
-                <TableRow key={removal.Id} className={styles.row}>
-                  <TableCell className={styles.nameCell}>
+                <TableRow key={removal.Id} className={list.row}>
+                  <TableCell className={list.nameCell}>
                     {removal.GuestName || removal.Title}
                   </TableCell>
-                  <TableCell className={styles.cell} data-label={s.ColumnScope}>
-                    <span>{scopeLabel(removal)}</span>
+                  <TableCell className={list.cell} data-label={s.ColumnScope}>
+                    <span>{scopeLabel(removal, getGroupLabel)}</span>
                   </TableCell>
-                  <TableCell className={styles.cell} data-label={s.ColumnRemovedBy}>
+                  <TableCell className={list.cell} data-label={s.ColumnRemovedBy}>
                     <span>{removal.Author?.Title || s.NoValue}</span>
                   </TableCell>
-                  <TableCell className={styles.cell} data-label={s.ColumnDate}>
+                  <TableCell className={list.cell} data-label={s.ColumnDate}>
                     <span>{formatDateTime(removal.Created)}</span>
                   </TableCell>
-                  <TableCell
-                    className={`${styles.cell} ${styles.wide}`}
-                    data-label={s.ColumnResult}>
+                  <TableCell className={`${list.cell} ${list.wide}`} data-label={s.ColumnResult}>
                     <RemovalResult removal={removal} now={now} />
                   </TableCell>
                 </TableRow>

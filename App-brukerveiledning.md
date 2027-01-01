@@ -179,6 +179,8 @@ Innhold som er delt på mappe- eller filnivå, kommer ikke med i e-posten. Del s
 
 ### 4. Følg status
 
+Invitasjonene står i listen «Invitasjoner». Velg overskriften for å åpne eller lukke listen. Tallet i parentes er antall invitasjoner, og merkene ved siden av viser hvor mange som venter eller har feilet.
+
 | Status  | Betydning                                                               |
 | ------- | ----------------------------------------------------------------------- |
 | Pending | Forespørselen venter på behandling.                                     |
@@ -188,8 +190,8 @@ Innhold som er delt på mappe- eller filnivå, kommer ikke med i e-posten. Del s
 Avhengig av konfigurasjonen kan du:
 
 - kopiere innløsningslenken for en fullført invitasjon
-- prøve en mislykket forespørsel på nytt
-- søke etter gjestens e-postadresse
+- velge **Prøv på nytt** på raden til en mislykket forespørsel
+- søke etter gjestens navn eller e-postadresse
 - oppdatere statuslisten manuelt
 
 Når du prøver på nytt, opprettes en ny forespørsel. Den gamle mislykkede forespørselen flyttes til papirkurven.
@@ -200,7 +202,11 @@ Har organisasjonen slått på fjerning av gjester, viser webdelen **Gjesteinvita
 
 ### Se gjestene på området
 
-Listen viser gjestene på området, også de som ikke er invitert med webdelen. «Selskap», «Invitert» og «Invitert av» er bare fylt ut for gjester som er invitert med webdelen. «Tilgang via» viser gruppene gjesten er i. I tillegg kan det stå:
+Listen er lukket når du åpner siden. Velg overskriften «Gjester med tilgang» for å åpne eller lukke den. Tallet i parentes er antall gjester. Har en fjerning mislyktes, står det et rødt merke ved overskriften. Åpne listen for å se hvilken gjest det gjelder.
+
+Listen viser gjestene på området, også de som ikke er invitert med webdelen. Hold musepekeren over en gjest, eller velg gjesten, for å se e-postadresse og selskap. Du kan kopiere adressen med knappen ved siden av. Noen kolonner kan være skjult på siden du står på.
+
+«Selskap», «Invitert» og «Invitert av» er bare fylt ut for gjester som er invitert med webdelen. «Selskap» er skjult som standard, men står i personkortet. «Tilgang via» viser gruppene gjesten er i. En samarbeidspart vises med ikonet sitt, og parttypen står når du holder musepekeren over navnet. I tillegg kan det stå:
 
 | Tilgang via                                                | Betydning                                                                                                    |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |

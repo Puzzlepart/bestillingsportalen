@@ -3,6 +3,7 @@ import type { IGuestRow } from '../../../services/guestRows'
 import {
   canRetry,
   getDefaultChoice,
+  countFailedRemovals,
   getRemovalState,
   getRemoveChoices,
   isAwaitingResult
@@ -144,5 +145,22 @@ describe('isAwaitingResult', () => {
     expect(isAwaitingResult(removal('Pending'), NOW)).toBe(true)
     expect(isAwaitingResult(removal('Pending'), AFTER_AN_HOUR)).toBe(false)
     expect(isAwaitingResult(removal('Failed'), NOW)).toBe(false)
+  })
+})
+
+describe('countFailedRemovals', () => {
+  it('counts the guests whose row says that the removal failed', () => {
+    const recent = new Date(NOW - 60 * 1000).toISOString()
+    const old = new Date(NOW - 2 * 60 * 60 * 1000).toISOString()
+    const rows = [
+      row({}),
+      row({ latestRemoval: removal('Failed') }),
+      row({ latestRemoval: removal('PartiallyRemoved') }),
+      row({ latestRemoval: removal('Removed') }),
+      row({ latestRemoval: { ...removal('Pending'), Created: recent } }),
+      row({ latestRemoval: { ...removal('Pending'), Created: old } })
+    ]
+    expect(countFailedRemovals(rows, NOW)).toBe(2)
+    expect(countFailedRemovals([], NOW)).toBe(0)
   })
 })

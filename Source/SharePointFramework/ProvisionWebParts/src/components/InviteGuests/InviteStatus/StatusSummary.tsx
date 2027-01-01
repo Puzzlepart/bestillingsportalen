@@ -2,30 +2,16 @@ import * as React from 'react'
 import { Badge } from '@fluentui/react-components'
 
 import * as strings from 'ProvisionWebPartsStrings'
-import styles from './InviteStatus.module.scss'
 import { useInviteGuestsContext } from '../context'
+import { format } from '../../../utils/format'
 
-const format = (template: string | undefined, value: number): string =>
-  template ? template.replace('{0}', String(value)) : String(value)
-
+/** The invitations that wait or have failed. The heading has the total. */
 export const StatusSummary: React.FC = () => {
-  const ctx = useInviteGuestsContext()
-  const { total, pending, failed } = React.useMemo(() => {
-    const requests = ctx.requests || []
-    return {
-      total: requests.length,
-      pending: requests.filter((r) => r.Status === 'Pending').length,
-      failed: requests.filter((r) => r.Status === 'Failed').length
-    }
-  }, [ctx.requests])
-
-  if (total === 0) return null
-
+  const { requests } = useInviteGuestsContext()
+  const pending = requests.filter((r) => r.Status === 'Pending').length
+  const failed = requests.filter((r) => r.Status === 'Failed').length
   return (
-    <div className={styles.summary}>
-      <Badge appearance='tint' color='informative'>
-        {format(strings.StatusSummaryTotal, total)}
-      </Badge>
+    <>
       {pending > 0 && (
         <Badge appearance='tint' color='warning'>
           {format(strings.StatusSummaryPending, pending)}
@@ -36,6 +22,6 @@ export const StatusSummary: React.FC = () => {
           {format(strings.StatusSummaryFailed, failed)}
         </Badge>
       )}
-    </div>
+    </>
   )
 }

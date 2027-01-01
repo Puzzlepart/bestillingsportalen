@@ -709,7 +709,7 @@ Slutter `ResultMessage` med «Kontakt administrator.», kan ikke et nytt forsøk
 | Egenskap                | Betydning                                |
 | ----------------------- | ---------------------------------------- |
 | `title`, `description`  | Webdelens overskrift og introduksjon.    |
-| `displayMode`           | Status inline eller i dialog.            |
+| `displayMode`           | `inline`: listen «Invitasjoner» er åpen når siden åpnes. `dialog`: listen er lukket. |
 | `inviteMode`            | Én eller flere gjester.                  |
 | `guestRequestSiteUrl`   | Området som inneholder `Guest Requests`. |
 | `guestRequestListTitle` | Listenavn; standard er `Guest Requests`. |
@@ -754,13 +754,26 @@ URL-parameteren `?inviteGroup=<gruppe-ID>` åpner panelet med gruppen valgt, hvi
 | Egenskap                      | Betydning                               |
 | ----------------------------- | --------------------------------------- |
 | `showAccessPreview`           | Viser beregnet tilgang før innsending.  |
-| `showStatusSummary`           | Viser statusoppsummering.               |
+| `showStatusSummary`           | Viser merker for venter og feilet ved overskriften «Invitasjoner». |
 | `showCopyRedeemUrl`           | Tillater kopiering av innløsningslenke. |
 | `showRetryButton`             | Tillater ny forespørsel ved feil.       |
 | `showColumnM365Role`          | Viser M365-rolle i status.              |
 | `showColumnSPGroupAction`     | Viser gruppehandling i status.          |
 | `showColumnSPGroupName`       | Viser gruppenavn i status.              |
 | `showColumnSPPermissionLevel` | Viser tillatelsesnivå i status.         |
+| `showColumnRequestedBy`       | Viser hvem som sendte invitasjonen i status. Standard er på. |
+| `showColumnCreated`           | Viser når invitasjonen ble sendt i status. Standard er på. |
+
+### Kolonner i «Gjester med tilgang»
+
+Alle unntatt `showGuestColumnCompany` er på som standard, også på sider som er lagret før egenskapene kom. Gjesten og «Fjern» vises alltid.
+
+| Egenskap                   | Betydning                             |
+| -------------------------- | ------------------------------------- |
+| `showGuestColumnCompany`   | Viser selskapet. Standard er av.      |
+| `showGuestColumnAccess`    | Viser hva gjesten har tilgang via.    |
+| `showGuestColumnInvited`   | Viser når gjesten ble invitert.       |
+| `showGuestColumnInvitedBy` | Viser hvem som inviterte gjesten.     |
 
 ## 11. `ExternalParties`-arkitektur (Samarbeidsparter)
 

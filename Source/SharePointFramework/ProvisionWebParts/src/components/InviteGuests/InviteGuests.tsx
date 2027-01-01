@@ -18,6 +18,7 @@ import { PersonAdd24Regular } from '@fluentui/react-icons'
 import * as strings from 'ProvisionWebPartsStrings'
 import styles from './InviteGuests.module.scss'
 import { InviteGuestsContext } from './context'
+import { useGroupLabels } from './useGroupLabels'
 import { useInviteGuests } from './useInviteGuests'
 import { getInviteGuestsView, type InviteAccess } from './inviteAccess'
 import { GuestAccess } from './GuestAccess'
@@ -56,6 +57,12 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
     showColumnSPGroupAction,
     showColumnSPGroupName,
     showColumnSPPermissionLevel,
+    showColumnRequestedBy,
+    showColumnCreated,
+    showGuestColumnCompany,
+    showGuestColumnAccess,
+    showGuestColumnInvited,
+    showGuestColumnInvitedBy,
     showM365GroupRoleSection,
     showSPGroupSection,
     hiddenSpGroups,
@@ -85,6 +92,12 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
   const view = getInviteGuestsView(access)
   const canInvite = view === 'invite'
   const state = useInviteGuests({ service, siteUrl, siteTitle })
+  const getGroupLabel = useGroupLabels({
+    siteService,
+    siteTitle,
+    enabled: canInvite && !state.loading,
+    requests: state.requests
+  })
 
   // Only owners of the site can invite guests: the AddGuestToSite runbook
   // refuses requests from anyone else. See getInviteGuestsView for what others see.
@@ -170,6 +183,12 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       showColumnSPGroupAction,
       showColumnSPGroupName,
       showColumnSPPermissionLevel,
+      showColumnRequestedBy,
+      showColumnCreated,
+      showGuestColumnCompany,
+      showGuestColumnAccess,
+      showGuestColumnInvited,
+      showGuestColumnInvitedBy,
       showM365GroupRoleSection,
       showSPGroupSection,
       hiddenSpGroups,
@@ -181,6 +200,7 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       guestAccessService,
       guestRemovalService,
       requests: state.requests,
+      getGroupLabel,
       loading: state.loading,
       error: state.error,
       refresh: state.refresh,
@@ -214,6 +234,12 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       showColumnSPGroupAction,
       showColumnSPGroupName,
       showColumnSPPermissionLevel,
+      showColumnRequestedBy,
+      showColumnCreated,
+      showGuestColumnCompany,
+      showGuestColumnAccess,
+      showGuestColumnInvited,
+      showGuestColumnInvitedBy,
       showM365GroupRoleSection,
       showSPGroupSection,
       hiddenSpGroups,
@@ -225,6 +251,7 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
       guestAccessService,
       guestRemovalService,
       state,
+      getGroupLabel,
       onInvite
     ]
   )
@@ -261,17 +288,15 @@ export const InviteGuests: React.FC<IInviteGuestsProps> = (props) => {
           <div className={styles.inviteGuests}>
             <div className={styles.titleRow}>
               <WebPartTitle title={title} description={description} />
-              {canInvite && (
-                <Button
-                  appearance='primary'
-                  icon={<PersonAdd24Regular />}
-                  iconPosition='before'
-                  onClick={() => setDrawerOpen(true)}
-                  className={styles.inviteButton}
-                  aria-haspopup='dialog'>
-                  {strings.InviteButton}
-                </Button>
-              )}
+              <Button
+                appearance='primary'
+                icon={<PersonAdd24Regular />}
+                iconPosition='before'
+                onClick={() => setDrawerOpen(true)}
+                className={styles.inviteButton}
+                aria-haspopup='dialog'>
+                {strings.InviteButton}
+              </Button>
             </div>
 
             {state.error && (
@@ -329,6 +354,12 @@ InviteGuests.defaultProps = {
   showColumnSPGroupAction: false,
   showColumnSPGroupName: true,
   showColumnSPPermissionLevel: false,
+  showColumnRequestedBy: true,
+  showColumnCreated: true,
+  showGuestColumnCompany: false,
+  showGuestColumnAccess: true,
+  showGuestColumnInvited: true,
+  showGuestColumnInvitedBy: true,
   showM365GroupRoleSection: true,
   showSPGroupSection: true,
   hiddenSpGroups: '',
